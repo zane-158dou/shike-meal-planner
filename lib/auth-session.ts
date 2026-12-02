@@ -51,8 +51,9 @@ export async function createSession(request: Request, identity: Identity) {
   return stored(async db => {
     // One transaction: concurrent first logins converge on the same local account.
     const result = await db.batch<Account>([
-      db.prepare(`INSERT INTO auth_accounts(id,issuer,subject,email) VALUES(?,?,?,?)
-        ON CONFLICT(issuer,subject) DO UPDATE SET email=excluded.email`).bind(crypto.randomUUID(), issuer, subject, email),
+      db.prepare(`INSERT INTO auth_accounts(id,issuer,subject,email) SELECT ?,?,?,? WHERE NOT EXISTS
+        (SELECT 1 FROM provider_erasure_queue WHERE issuer=? AND subject=?)
+        ON CONFLICT(issuer,subject) DO UPDATE SET email=excluded.email`).bind(crypto.randomUUID(), issuer, subject, email,issuer,subject),
       db.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(old ? await digest(old) : null),
       db.prepare(`INSERT INTO auth_sessions(token_hash,account_id,expires_at)
         SELECT ?,id,? FROM auth_accounts WHERE issuer=? AND subject=?`).bind(await digest(token), Date.now() + lifetime * 1000, issuer, subject),

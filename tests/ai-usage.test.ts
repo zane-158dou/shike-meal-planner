@@ -10,6 +10,7 @@ function migrated() {
   const db = new DatabaseSync(':memory:');
   db.exec(sql('drizzle/0000_ai_usage.sql'));
   db.exec(sql('drizzle/0001_ai_usage_audit.sql'));
+  for (const file of ['0002_auth_sessions','0003_account_profiles','0004_history_sync_memory']) db.exec(sql(`drizzle/${file}.sql`));
   return db;
 }
 

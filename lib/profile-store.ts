@@ -53,7 +53,7 @@ async function stored<T>(fn: (db: D1Database) => Promise<T>): Promise<T> {
     if (!DB) throw new Error('missing D1 binding');
     return await fn(DB);
   }
-  catch { throw new ApiError('档案服务暂不可用。', 503, 'PROFILE_UNAVAILABLE'); }
+  catch(e) { if(e instanceof ApiError)throw e;throw new ApiError('档案服务暂不可用。', 503, 'PROFILE_UNAVAILABLE'); }
 }
 
 /** Trusted server callers must pass the authenticated account, never a request-supplied ID. */
@@ -87,7 +87,7 @@ export function getNutritionSnapshotForAccount(id:string, snapshotId:string):Pro
   });
 }
 type Row = { nickname:string; dietary:string|null; updatedAt:string; id:string; createdAt:string; formulaVersion:string; input:string; result:string };
-async function finish(db:D1Database, id:string, writes:D1PreparedStatement[]):Promise<ProfileData> {
+async function finish(db:D1Database, id:string, writes:D1PreparedStatement[], guarded=false):Promise<ProfileData> {
   const rows = await db.batch<Row>([...writes,
     db.prepare('SELECT nickname,dietary,updated_at AS updatedAt FROM account_profiles WHERE account_id=?').bind(id),
     db.prepare(`SELECT id,created_at AS createdAt,formula_version AS formulaVersion,input,result FROM nutrition_snapshots
@@ -95,6 +95,7 @@ async function finish(db:D1Database, id:string, writes:D1PreparedStatement[]):Pr
   ]);
   if (rows.some(r => !r.success)) throw new Error('profile transaction');
   const p = rows[writes.length].results[0];
+  if(guarded && !rows[0].meta.changes) throw new ApiError('另一设备已更新档案，请重新读取后再编辑。',409,'PROFILE_VERSION_CONFLICT');
   const history = rows[writes.length+1].results.map(decodeSnapshot);
   const current = history[0] ?? null;
   return { nickname:p?.nickname ?? '', dietary:p?.dietary ? JSON.parse(p.dietary) : null, updatedAt:p?.updatedAt ?? null,
@@ -102,31 +103,33 @@ async function finish(db:D1Database, id:string, writes:D1PreparedStatement[]):Pr
 }
 
 export const getProfile = (id:string) => stored(db => finish(db,id,[]));
-export async function putProfile(id:string, raw:unknown) {
+export async function putProfile(id:string, raw:unknown, expected:string|null=null) {
   const patch = preparePatch(raw);
   return stored(async db => {
     const now = new Date().toISOString();
+    const guard=`WHERE ? IS NULL OR ?=coalesce((SELECT updated_at FROM account_profiles WHERE account_id=?),'empty')`;
+    const nextTime=`CASE WHEN excluded.updated_at>updated_at THEN excluded.updated_at ELSE strftime('%Y-%m-%dT%H:%M:%fZ',updated_at,'+0.001 seconds') END`;
     if ('defaults' in patch) {
       const { defaults, softPatch = {} } = patch;
       const initial: DietaryProfile = { defaults, hard: constraintSchema.parse({}), soft: { ...emptySoft, ...softPatch } };
       // Apply the patch to the live row, not the possibly stale profile last read by this tab.
-      const write = db.prepare(`INSERT INTO account_profiles(account_id,dietary,updated_at) VALUES(?,?,?)
+      const write = db.prepare(`INSERT INTO account_profiles(account_id,dietary,updated_at) SELECT ?,?,? ${guard}
         ON CONFLICT(account_id) DO UPDATE SET dietary=json_set(coalesce(account_profiles.dietary,excluded.dietary),
           '$.defaults', json_extract(excluded.dietary,'$.defaults'),
           '$.soft', json_patch(coalesce(json_extract(account_profiles.dietary,'$.soft'),json_extract(excluded.dietary,'$.soft')),?)),
-          updated_at=excluded.updated_at`).bind(id,JSON.stringify(initial),now,JSON.stringify(softPatch));
-      return finish(db,id,[write]);
+          updated_at=${nextTime}`).bind(id,JSON.stringify(initial),now,expected,expected,id,JSON.stringify(softPatch));
+      return finish(db,id,[write],expected!==null);
     }
-    const writes = [db.prepare(`INSERT INTO account_profiles(account_id,nickname,dietary,updated_at) VALUES(?,coalesce(?,''),?,?)
-      ON CONFLICT(account_id) DO UPDATE SET nickname=coalesce(?,nickname),dietary=coalesce(excluded.dietary,dietary),updated_at=excluded.updated_at`)
-      .bind(id, patch.nickname ?? null, patch.dietary ? JSON.stringify(patch.dietary) : null, now, patch.nickname ?? null)];
+    const writes = [db.prepare(`INSERT INTO account_profiles(account_id,nickname,dietary,updated_at) SELECT ?,coalesce(?,''),?,? ${guard}
+      ON CONFLICT(account_id) DO UPDATE SET nickname=coalesce(?,nickname),dietary=coalesce(excluded.dietary,dietary),updated_at=${nextTime}`)
+      .bind(id, patch.nickname ?? null, patch.dietary ? JSON.stringify(patch.dietary) : null, now, expected,expected,id,patch.nickname ?? null)];
     if (patch.input) {
       const input = JSON.stringify(patch.input);
       // Compare and append inside the same D1 batch: identical concurrent saves cannot duplicate history.
       writes.push(db.prepare(`INSERT INTO nutrition_snapshots(id,account_id,created_at,formula_version,input,result)
-        SELECT ?,?,?,?,?,? WHERE ? IS NOT (SELECT input FROM nutrition_snapshots WHERE account_id=? ORDER BY seq DESC LIMIT 1)`)
+        SELECT ?,?,?,?,?,? WHERE changes()=1 AND ? IS NOT (SELECT input FROM nutrition_snapshots WHERE account_id=? ORDER BY seq DESC LIMIT 1)`)
         .bind(crypto.randomUUID(),id,now,'mifflin-shike-v1',input,JSON.stringify(patch.result),input,id));
     }
-    return finish(db,id,writes);
+    return finish(db,id,writes,expected!==null);
   });
 }

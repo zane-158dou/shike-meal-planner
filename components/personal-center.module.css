@@ -10,7 +10,7 @@
 .identityText p { color:var(--sage); font-size:.83rem; }
 .badge,.check,.checks label,.nav button,.days button { display:inline-flex; align-items:center; gap:8px; }
 .badge { border:1px solid #809580; border-radius:20px; padding:3px 10px; font-size:.78rem; }
-.nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:4px; background:var(--canvas); border:1px solid var(--rule); border-radius:var(--radius-sm); }
+.nav { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr)); gap:4px; padding:4px; background:var(--canvas); border:1px solid var(--rule); border-radius:var(--radius-sm); }
 .nav button,.days button { justify-content:center; min-height:44px; padding:4px; border:1px solid transparent; border-radius:6px; background:transparent; font-size:.9rem; color:var(--muted); transition:background-color 110ms var(--ease); }
 .nav button:hover,.days button:hover { background:var(--sage); }
 .nav button[aria-pressed=true] { border-color:var(--rule); background:var(--surface); color:var(--primary); font-weight:700; }

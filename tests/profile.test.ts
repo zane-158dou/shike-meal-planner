@@ -75,6 +75,13 @@ test('dedupe canonical inputs even when interleaved; immutable links outlive lat
   assert.equal((await put('a',{nickname:'rollback',fitness})).status,503);assert.deepEqual(await data(await get('a')),d);
 });
 
+test('stale profile changes cannot overwrite another device or append a snapshot',async()=>{
+  const header='X-Shike-Profile-Version';const a=await data(await put('a',{fitness},{[header]:'empty'}));
+  const b=await data(await put('a',{nickname:'second device'},{[header]:a.updatedAt!}));
+  assert.notEqual(b.updatedAt,a.updatedAt);assert.equal((await put('a',{fitness:{...fitness,weightKg:75}},{[header]:a.updatedAt!})).status,409);
+  assert.deepEqual(await data(await get('a')),b);
+});
+
 test('strict same-origin JSON, byte limit, engine gates, all nested keys and bounds',async()=>{
   assert.equal((await api.PUT(new Request(url,{method:'PUT',headers:{cookie:'__Host-shike_session='+token('a')}}))).status,403);
   assert.equal((await put('a',{}, {origin:'https://evil.test'})).status,403);

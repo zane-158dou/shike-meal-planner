@@ -1,7 +1,7 @@
 import { DEFAULT_DEEPSEEK_MODEL, estimateDeepSeekCost, type TokenUsage } from "@/lib/ai-usage";
 import { ApiError, runtimeSecret } from "@/lib/server-helpers";
 
-type UsageContext = { planId?: string; requestId?: string; operation?: "generate" | "replace"; model?: string };
+type UsageContext = { accountId?:string; planId?: string; requestId?: string; operation?: "generate" | "replace"; model?: string };
 type UsageEntry = { db: D1Database; id: string; planId: string; startedMs: number };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const MAX_CALLS_PER_PLAN = 4;
@@ -25,12 +25,12 @@ export async function reserveDeepSeekCall(context: UsageContext = {}): Promise<U
   }
   try {
     const saved = await env.DB.prepare(`
-      INSERT INTO ai_usage (id, plan_id, operation, day, started_at, model, status)
-      SELECT ?, ?, ?, ?, ?, ?, 'pending'
+      INSERT INTO ai_usage (id, plan_id, operation, day, started_at, model, status, account_id)
+      SELECT ?, ?, ?, ?, ?, ?, 'pending', ?
       WHERE (SELECT COUNT(*) FROM ai_usage WHERE day = ?) < ?
         AND (SELECT COUNT(*) FROM ai_usage WHERE plan_id = ?) < ?
       ON CONFLICT(id) DO NOTHING
-    `).bind(id, planId, operation, day, startedAt.toISOString(), model, day, limit, planId, MAX_CALLS_PER_PLAN).run();
+    `).bind(id, planId, operation, day, startedAt.toISOString(), model, context.accountId??null, day, limit, planId, MAX_CALLS_PER_PLAN).run();
     if (!saved.meta.changes) {
       if (context.requestId && await env.DB.prepare("SELECT 1 FROM ai_usage WHERE id = ?").bind(id).first()) {
         throw new ApiError("此 AI 请求已提交，请勿重复操作。", 409, "AI_DUPLICATE_REQUEST");

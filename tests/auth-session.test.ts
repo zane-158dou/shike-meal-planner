@@ -13,7 +13,7 @@ const secret = 'test-only-secret-at-least-32-characters';
 const g = globalThis as typeof globalThis & { authFixture?: ReturnType<typeof fixture> };
 function fixture() {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(migration('0002_auth_sessions'));
+  sql.exec(migration('0002_auth_sessions')); sql.exec(migration('0005_deletion_guards'));
   const DB = {
     prepare(query: string) { return { bind(...args: SQLInputValue[]) {
       const stmt = sql.prepare(query);
@@ -96,6 +96,13 @@ test('server-only identity, hash-only sessions, per-device rotation, revoke and 
   f.sql.prepare('UPDATE auth_sessions SET expires_at=? WHERE account_id=?').run(Date.now()-1,first.user.id);
   await assert.rejects(api.requireAccount(get(second.cookie)),{code:'AUTH_REQUIRED'});
   assert.deepEqual(await (await api.session(get(other.cookie))).json(),{user:other.user});
+});
+
+test('a pending provider erasure cannot recreate the local identity or issue a session',async()=>{
+  const f=fresh();f.sql.prepare('INSERT INTO provider_erasure_queue VALUES(?,?,?)').run(f.issuer,f.subject,'now');
+  const denied=await post('verify',{email,code});assert.equal(denied.status,503);assert.equal(denied.headers.get('set-cookie'),null);
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM auth_accounts').get()?.n,0);
+  assert.equal(f.sql.prepare('SELECT count(*) AS n FROM auth_sessions').get()?.n,0);
 });
 
 test('strict origin, bounded JSON, protected fields, invalid verification and identity mismatch', async () => {

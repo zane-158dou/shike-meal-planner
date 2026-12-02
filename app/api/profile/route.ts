@@ -34,6 +34,6 @@ export async function PUT(request: Request) {
     assertExpected(request,account);
     let patch: unknown;
     try { patch = JSON.parse(text); } catch { throw new ApiError('请求中的 JSON 无法解析。', 400, 'INVALID_JSON'); }
-    return jsonResponse(await putProfile(account.id, patch));
+    return jsonResponse(await putProfile(account.id, patch, request.headers.get('X-Shike-Profile-Version')));
   } catch (e) { return errorResponse(e); }
 }

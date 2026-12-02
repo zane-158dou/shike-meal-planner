@@ -29,6 +29,20 @@
       "when": 1796252010028,
       "tag": "0003_account_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796253372521,
+      "tag": "0004_history_sync_memory",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796253640486,
+      "tag": "0005_deletion_guards",
+      "breakpoints": true
     }
   ]
 }

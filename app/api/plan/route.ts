@@ -6,6 +6,7 @@ import { preferencesSchema, recipeSchema, mealName } from '@/lib/fitness-plannin
 import { optimizeRecipe } from '@/lib/nutrition-optimizer';
 import { DEFAULT_DEEPSEEK_MODEL, planTokenBudget, readTokenUsage, type TokenUsage } from "@/lib/ai-usage";
 import { reserveDeepSeekCall, recordDeepSeekCall } from "@/lib/ai-usage-store";
+import {confirmedMemory} from '@/lib/food-memory';
 import { ApiError, errorResponse, fetchJson, jsonResponse, readJson, runtimeSecret, stringField } from "@/lib/server-helpers";
 import { containsAvoided, catalogCandidates, type Recipe } from "@/lib/meal-engine";
 
@@ -64,13 +65,14 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     const fitnessInstructions = fitnessPlan ? "\n健身规划模式：必须根据 fitnessTargets 中每个 day 的训练/休息状态、对应 meal 的 kcal / protein / carbs / fat 规划单人完整餐食，合理调整食材份量，优先蛋白质来源、蔬菜、主食和适量脂肪。仅安排已选餐次，不把全天热量都塞进单餐。目录为空，每个餐次必须新生成一份独立菜谱，ID 不得重复使用，以便区分份量；食材尽量使用生重 g 和明确可采购的名称。若 nutritionCare 有内容，仅作为一般口味和饮食照顾，不作医学诊断或治疗承诺。不输出未核验的实际卡路里或营养数值，也不声称菜谱已精确达到目标。不得建议极端限食、禁食、补剂或药物。": "";
     const fitnessTargets = fitnessPlan ? fitnessPlan.days.map(d => ({ day: d.day, training: d.training, target: d.target, meals: d.meals })) : undefined;
     const endpoint = provider === "deepseek" ? "https://api.deepseek.com/chat/completions" : "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
+    const remembered=account?await confirmedMemory(account.id):[];
     const messages = [
       { role: 'system', content: system + fitnessInstructions + (context ? '仅使用 foods 中列明的食品名称和可食部分重量（g）。严格遵守 constraints。无需输出营养数值、认证或安全保证。' : '') },
-      { role: 'user', content: JSON.stringify({ preferences, note: prompt, catalog, ...(dietary ? {savedHardConstraints:{...dietary.hard,avoid:dietary.defaults.avoid},softPreferences:dietary.soft} : {}), ...(context ? { fitnessTargets, constraints: context.constraints, foods: admissibleFoods(preferences,context.constraints,prompt), ...(fitnessPlan?.periodSupport ? { nutritionCare: '优先温和均衡、含铁与维生素C的搭配。' } : {}) } : {}) }) },
+      { role: 'user', content: JSON.stringify({ preferences, note: prompt, catalog, ...(remembered.length?{confirmedSoftPreferences:remembered}:{}), ...(dietary ? {savedHardConstraints:{...dietary.hard,avoid:dietary.defaults.avoid},softPreferences:dietary.soft} : {}), ...(context ? { fitnessTargets, constraints: context.constraints, foods: admissibleFoods(preferences,context.constraints,prompt), ...(fitnessPlan?.periodSupport ? { nutritionCare: '优先温和均衡、含铁与维生素C的搭配。' } : {}) } : {}) }) },
     ];
     const budget = planTokenBudget(messages);
     if (!budget) throw new ApiError('规划输入过长，请精简备注或减少餐次。', 413, 'AI_INPUT_BUDGET');
-    if (managedDeepSeek) usageEntry = await reserveDeepSeekCall({ model, requestId: typeof body.requestId === 'string' ? body.requestId : undefined, planId: typeof body.planId === 'string' ? body.planId : undefined });
+    if (managedDeepSeek) usageEntry = await reserveDeepSeekCall({ accountId:account!.id,model, requestId: typeof body.requestId === 'string' ? body.requestId : undefined, planId: typeof body.planId === 'string' ? body.planId : undefined });
     providerResult = await fetchJson(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -138,11 +140,11 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
       }
       checkProfileRecipes(slots.map(s=>s.recipe),preferences,dietary);
       outcome='ok';
-      return jsonResponse({recipes:slots.map(s=>s.recipe),slots,fitnessPlan,nutritionReports,explanation:`模型提出候选菜谱，程序依据食品数据库核算。请查看每餐覆盖度及偏差。${notice}`,source:'ai',model,usage});
+      return jsonResponse({recipes:slots.map(s=>s.recipe),slots,fitnessPlan,nutritionReports,explanation:`模型提出候选菜谱，程序依据食品数据库核算。请查看每餐覆盖度及偏差。${notice}`,source:'ai',model,usage,...(usageEntry?{usageId:usageEntry.id}:{})});
     }
     checkProfileRecipes(recipes,preferences,dietary);
     outcome = "ok";
-    return jsonResponse({ recipes, slots, explanation: plan.explanation, source: "ai", model, usage, ...(fitnessPlan ? { fitnessPlan } : {}) });
+    return jsonResponse({ recipes, slots, explanation: plan.explanation, source: 'ai', model, usage, ...(usageEntry?{usageId:usageEntry.id}:{}), ...(fitnessPlan ? { fitnessPlan } : {}) });
   } catch (error) {
     if (error instanceof ApiError) outcome = error.code;
     else if (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)) outcome = "UPSTREAM_TIMEOUT";
