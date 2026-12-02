@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>离线收藏 · 食刻</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f8f6f0;color:#203c31;font:1rem/1.65 system-ui,sans-serif}main{max-width:44rem;margin:auto;padding:2rem 1rem max(2rem,env(safe-area-inset-bottom))}h1{margin:0}small{letter-spacing:.14em}details{background:white;margin:1rem 0;border:1px solid #d6ddd3;border-radius:1rem;padding:1rem}summary{cursor:pointer;font-weight:650;min-height:2.75rem;overflow-wrap:anywhere}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}a{color:#205640}
+</style></head><body><main><small>食刻 SHIKE · 离线阅读</small><h1>我的收藏</h1><p>这里仅显示已收藏在此浏览器中的食谱。联网后可继续编辑或生成采购清单。</p><section aria-label="收藏列表" id="list"></section><a href="/">重新打开食刻</a></main><script>
+const list = document.getElementById('list');
+try {
+  const saved = JSON.parse(localStorage.getItem('shike.share.favorites.v1') || '[]');
+  for (const entry of saved) {
+    if (typeof entry.offlineText !== 'string') continue;
+    const card = document.createElement('details'), title = document.createElement('summary'), text = document.createElement('pre');
+    title.textContent = entry.offlineText.split('\n')[0]; text.textContent = entry.offlineText;
+    card.append(title, text); list.append(card);
+  }
+  if (!list.childElementCount) list.textContent = '还没有收藏。在计划的「保存与分享」中收藏后，就能在这里阅读。';
+} catch { list.textContent = '无法读取此浏览器中的收藏。请联网后打开食刻。'; }
+</script></body></html>
