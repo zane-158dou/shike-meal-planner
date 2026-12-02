@@ -370,3 +370,22 @@ button[aria-pressed="true"]:is(.store-filters button, .route-modes button, .libr
 @media (prefers-reduced-motion: reduce) {
   .modal[open] { animation: none; }
 }
+
+.fit-panel { margin-top: var(--space-md); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-sm); }
+.fit-header { width: 100%; min-height: 68px; display: flex; align-items: center; gap: 12px; padding: 9px 14px; text-align: start; color: var(--primary); }
+.fit-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 auto; border-radius: var(--radius-sm); background: var(--sage); }
+.fit-heading { display: grid; flex: 1; min-width: 0; }
+.fit-heading > span { font-size: .875rem; color: var(--muted); }
+.fit-chevron-open { transform: rotate(180deg); }
+.fit-body { border-top: 1px solid var(--rule); display: grid; gap: var(--space-md); padding: var(--space-md); }
+.fit-fields, .fit-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fit-weekdays { display: flex; flex-wrap: wrap; gap: 6px; }
+.fit-weekdays button { min-width: var(--tap); min-height: var(--tap); background: var(--surface); color: var(--primary); border: 1px solid var(--input-border); border-radius: var(--radius-sm); }
+.fit-weekdays button[aria-pressed="true"] { background: var(--primary); color: var(--white); }
+.fit-check { display: flex; align-items: start; gap: 10px; min-height: var(--tap); padding: 10px 0; }
+.fit-check span, .fit-day, .fit-results, .fit-targets, .fit-targets > div, .fit-metrics > div { display: grid; gap: 5px; min-width: 0; }
+.fit-results { gap: 12px; background: var(--sage); padding: 12px; border-radius: var(--radius-sm); }
+.fit-metrics b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.fit-metrics em { font-size: .875rem; font-style: normal; }
+.fit-day { padding-block: 8px; border-block-start: 1px solid var(--input-border); }
+.fit-meal-target { display: grid; gap: 2px; margin-top: var(--space-sm); padding: 8px; border-radius: var(--radius-sm); background: var(--sage); font-size: .875rem; }

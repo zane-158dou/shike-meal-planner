@@ -7,6 +7,8 @@ import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, reconcileShopp
 import { PRESET_LOCATIONS, getEmbedUrl, getSearchUrl, getNavigationUrl, shoppingSuggestions, wgs84ToGcj02, validCoordinate, type MapLocation } from "@/lib/amap";
 import { FoodArt } from "./food-art";
 import { ShikeDialog } from "./shike-dialog";
+import { FitnessPanel } from "./fitness-panel";
+import type { FitnessProfile, FitnessPlan } from "@/lib/fitness";
 import type { TokenUsage } from "@/lib/ai-usage";
 
 type View = "plan" | "shopping" | "map" | "recipes";
@@ -74,7 +76,9 @@ export default function ShikeApp() {
   const [toast,setToast]=useState("");
   const [error,setError]=useState("");
   const [aiError,setAiError]=useState("");
-  const [planning,setPlanning]=useState(false);
+  const [planning,setPlanning]=useState<"daily"|"fitness"|null>(null);
+  const [fitnessError,setFitnessError]=useState("");
+  const [fitnessApplied,setFitnessApplied]=useState<FitnessPlan|null>(null);
   const [locating,setLocating]=useState(false);
   const [geocoding,setGeocoding]=useState(false);
   const [settings,setSettings]=useState(false);
@@ -114,6 +118,7 @@ export default function ShikeApp() {
   const [itemUnit,setItemUnit]=useState("份");
   const backupInput=useRef<HTMLInputElement>(null);
   const seed=useRef(0);
+  const isAiPlan = planSource.startsWith("AI 规划") || planSource.startsWith("AI 健身规划");
   const menuHeading=useRef<HTMLHeadingElement>(null);
   const externalSearch=useRef<HTMLAnchorElement>(null);
   const checkedRef=useRef(checked);
@@ -232,7 +237,7 @@ export default function ShikeApp() {
     menuHeading.current?.focus({preventScroll:true});
     menuHeading.current?.scrollIntoView({block:"start"});
   }
-  function generate(){try{const p=getPrefs();const result=generatePlan(p,recipes,++seed.current);updatePurchases(result,p.people,"用餐计划已更新，食材清单已同步。");setSlots(result);setPreferences(p);setPlanSource("本地菜谱规划");setExplanation("");setAiUsage(null);setError("");setAiError("");showMenu();}catch(e){setError((e as Error).message);}}
+  function generate(){try{const p=getPrefs();const result=generatePlan(p,recipes,++seed.current);updatePurchases(result,p.people,"用餐计划已更新，食材清单已同步。");setSlots(result);setFitnessApplied(null);setPreferences(p);setPlanSource("本地菜谱规划");setExplanation("");setAiUsage(null);setError("");setAiError("");showMenu();}catch(e){setError((e as Error).message);}}
   async function generateAI() {
     if (planning) return;
     setAiError("");
@@ -241,7 +246,7 @@ export default function ShikeApp() {
       setToast("先连接你的模型，就能按自然语言定制计划。");
       return;
     }
-    setPlanning(true);
+    setPlanning("daily");
     setError("");
     try {
       const p = getPrefs();
@@ -253,6 +258,7 @@ export default function ShikeApp() {
         throw new Error("收到的方案不完整，请重试。");
       }
       setSlots(result.slots);
+      setFitnessApplied(null);
       setPreferences(p);
       updatePurchases(result.slots,p.people,"AI 计划已生成，采购清单已同步。");
       setPlanSource(`AI 规划 · ${result.model}`);
@@ -268,14 +274,51 @@ export default function ShikeApp() {
         setAiError("暂时无法连接用餐规划服务，请稍后重试。");
       }
     } finally {
-      setPlanning(false);
+      setPlanning(null);
     }
   }
-  function replace(slotId:string){try{const changed=swapRecipe(slots,slotId,preferences,recipes,++seed.current);updatePurchases(changed,preferences.people,"已换一道，采购清单已更新。");setSlots(changed);setPlanSource("菜谱组合规划");setExplanation("");setAiUsage(null);setError("");}catch(e){setError((e as Error).message);}}
+  async function generateFitnessAI(p: Preferences, profile: FitnessProfile) {
+    if (planning) return;
+    setFitnessError("");
+    setError("");
+    if (!hasAI) { openSettings("ai"); return; }
+    setPlanning("fitness");
+    try {
+      const connection = { provider, ...(!managedModel && apiKey.trim() ? { apiKey } : {}) };
+      const result = await post<{slots:MealSlot[];model:string;explanation:string;usage:TokenUsage|null;fitnessPlan:FitnessPlan}>(
+        "/api/plan", {preferences:p,fitness:profile,...connection},
+      );
+      if (!Array.isArray(result.slots) || result.slots.length !== p.days*p.meals.length ||
+          !result.slots.every(slot=>safeRecipe(slot.recipe)) || !Array.isArray(result.fitnessPlan?.days)) {
+        throw new Error("健身方案不完整，请重试。");
+      }
+      updatePurchases(result.slots,p.people,"健身餐已生成，采购清单已同步。");
+      setSlots(result.slots);
+      setPreferences(p);
+      setDraft(p);
+      setAvoidText(p.avoid.join("、"));
+      setStartDate(profile.startDate);
+      setFitnessApplied(result.fitnessPlan);
+      setPlanSource("AI 健身规划 · "+result.model);
+      setExplanation(result.explanation+"（菜谱营养未经成分数据库核算，请参考食材标签或专业工具。）");
+      setAiUsage(result.usage??null);
+      showMenu();
+    } catch (error) {
+      if (error instanceof Error && error.name==="TimeoutError") {
+        setFitnessError("模型请求超时，请减少天数后重试。");
+      } else {
+        setFitnessError(error instanceof Error && !(error instanceof TypeError)
+          ? error.message : "暂时无法连接 AI 规划服务，请稍后重试。");
+      }
+    } finally {
+      setPlanning(null);
+    }
+  }
+  function replace(slotId:string){try{const changed=swapRecipe(slots,slotId,preferences,recipes,++seed.current);updatePurchases(changed,preferences.people,"已换一道，采购清单已更新。");setSlots(changed);setFitnessApplied(null);setPlanSource("菜谱组合规划");setExplanation("");setAiUsage(null);setError("");}catch(e){setError((e as Error).message);}}
   function toggleItem(id:string){setChecked(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
   async function copyList(){try{await navigator.clipboard.writeText(shoppingText(ingredients,checkedSet));setToast("采购清单已复制。");}catch{download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet));setToast("已改为下载清单文件。");}}
   function exportBackup(){download("shike-meal-plan.json",JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation},null,2),"application/json");setToast("计划已导出，可在连接设置中恢复。");}
-  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setPurchaseNotice("");setResetSnapshot(null);setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
+  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setFitnessApplied(null);setPurchaseNotice("");setResetSnapshot(null);setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
   function locate() {
     if (locating) return;
     setError("");
@@ -300,7 +343,7 @@ export default function ShikeApp() {
   async function geocode(){if(!address.trim())return;if(!hasAmap){setToast("精确地址解析需要高德 Web 服务 Key，也可以填写高德坐标。");return;}setGeocoding(true);try{const d=await post<{locations:{name:string;lng:number;lat:number;level:string;city?:string}[]}>("/api/places",{action:"geocode",key:amapKey,address,city:location.city});setGeoCandidates(d.locations||[]);if(!d.locations?.length)setToast("没有找到该地址，请补充城市和街道。");}catch(e){setError((e as Error).message);}finally{setGeocoding(false);}}
   function addItem(){const q=Number(itemQty);if(!itemName.trim()||!Number.isFinite(q)||q<=0||q>50000){setToast("请填写食材名称和有效数量。");return;}if(extras.length>=100){setToast("自定义食材最多 100 项。");return;}setExtras(s=>[...s,{id:`custom-${Date.now()}`,name:itemName.trim().slice(0,50),quantity:q,unit:itemUnit.trim().slice(0,10)||"份",category:"蔬菜水果",recipes:["手动添加"]}]);setItemName("");setItemQty("1");setAddItemOpen(false);setToast("食材已加入清单。");}
   function openRecipe(r:Recipe){setDetail(r);setTargetSlot("");setError("");}
-  function applyRecipe(){if(!detail||!targetSlot||planning)return;if(containsAvoided(detail,preferences.avoid)){setError("这道菜包含你已排除的食材，请选择其他菜谱。");return;}const next=slots.map(s=>s.id===targetSlot?{...s,recipe:detail}:s);updatePurchases(next,preferences.people,"已替换计划中的菜谱。");setSlots(next);setPlanSource("自选菜谱组合");setExplanation("");setAiUsage(null);setDetail(null);}
+  function applyRecipe(){if(!detail||!targetSlot||planning)return;if(containsAvoided(detail,preferences.avoid)){setError("这道菜包含你已排除的食材，请选择其他菜谱。");return;}const next=slots.map(s=>s.id===targetSlot?{...s,recipe:detail}:s);updatePurchases(next,preferences.people,"已替换计划中的菜谱。");setSlots(next);setFitnessApplied(null);setPlanSource("自选菜谱组合");setExplanation("");setAiUsage(null);setDetail(null);}
 
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
@@ -329,22 +372,26 @@ export default function ShikeApp() {
               <p>告诉食刻你的口味和安排，把接下来几餐和采购清单一起排好。</p>
               <label htmlFor="planner-input">AI 用餐需求</label>
               <textarea id="planner-input" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={2000} placeholder="例如：这周做三顿清淡晚餐，少洗锅，食材尽量复用。" rows={2}/>
-              <button className="preference-link" onClick={() => setPreferencesOpen(true)} aria-haspopup="dialog" disabled={planning}>
+              <button className="preference-link" onClick={() => setPreferencesOpen(true)} aria-haspopup="dialog" disabled={!!planning}>
                 <SlidersHorizontal size={18}/>
                 <span><b>用餐偏好</b><small>{draft.people} 人 · {draft.days} 天 · {draft.meals.join("、")}</small></span>
                 <ChevronRight size={17}/>
               </button>
               <div className="planner-actions">
-                <button className="primary" onClick={generateAI} disabled={planning||!configReady||!ready}>
-                  {planning?<LoaderCircle size={18} className="spin"/>:<Sparkles size={18}/>} {planning?"正在规划…":"AI 定制计划"}
+                <button className="primary" onClick={generateAI} disabled={!!planning||!configReady||!ready}>
+                  {planning==="daily"?<LoaderCircle size={18} className="spin"/>:<Sparkles size={18}/>} {planning==="daily"?"正在规划…":"AI 定制计划"}
                 </button>
-                <button className="secondary" onClick={generate} disabled={planning||!ready}><CookingPot size={18}/>本地菜谱规划</button>
+                <button className="secondary" onClick={generate} disabled={!!planning||!ready}><CookingPot size={18}/>本地菜谱规划</button>
               </div>
               <p className="planner-note">{planning?"正在生成新菜单，当前计划仍可查看。":"使用 AI 时会将用餐需求与偏好发送给所选模型。"}</p>
               {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
             </div>
             <div className="planner-image" aria-hidden="true"><Image src="/editorial-kitchen.webp" alt="" width={1050} height={788} fetchPriority="high" unoptimized/></div>
           </section>
+          <FitnessPanel
+            startDate={startDate} busy={!!planning} generating={planning==="fitness"} ready={configReady&&ready}
+            available={hasAI} error={fitnessError} onSettings={()=>openSettings("ai")} onGenerate={generateFitnessAI}
+          />
           <section className="menu-section" aria-labelledby="menu-heading">
             <div className="section-heading">
               <div><h2 id="menu-heading" ref={menuHeading} tabIndex={-1}>我的菜单</h2><p>{preferences.people} 人 · {preferences.days} 天 · {slots.length} 餐</p></div>
@@ -352,7 +399,11 @@ export default function ShikeApp() {
             </div>
             <div className="plan-toolbar">
               <span className="source-label">{planSource}</span>
-              <label className="date-field">开始日期<input aria-label="计划开始日期" type="date" value={startDate} onChange={e=>{if(e.target.value)setStartDate(e.target.value);}}/></label>
+              <label className="date-field">开始日期<input aria-label="计划开始日期" type="date" value={startDate} onChange={e=>{
+                if(!e.target.value)return;
+                setStartDate(e.target.value);
+                if(fitnessApplied){setFitnessApplied(null);setToast("日期已调整。请重新生成健身计划以匹配训练日。");}
+              }}/></label>
             </div>
             {purchaseNotice&&<p className="purchase-notice">{purchaseNotice}</p>}
             <div className="menu-days">
@@ -360,20 +411,27 @@ export default function ShikeApp() {
                 <div className="day-heading"><CalendarDays size={17}/><h3>{dateLabel(startDate,day)}</h3></div>
                 <div className="day-meals">{orderedSlots.filter(slot => slot.day===day).map(slot => {
                   const { description } = recipePresentation(slot.recipe);
+                  const fitDay = fitnessApplied?.days.find(item => item.day === day);
+                  const target = fitDay?.meals.find(item => item.meal === slot.meal)?.target;
                   return <article className="recipe-card menu-recipe" key={slot.id}>
                     <div className="menu-recipe-copy">
                       <div className="meal-meta"><span>{slot.meal}</span><span><Clock3 size={14}/>{slot.recipe.minutes} 分钟</span></div>
                       <button className="recipe-title" onClick={()=>openRecipe(slot.recipe)}>{slot.recipe.title}</button>
                       {description&&<p>{description}</p>}
+                      {target&&<div className="fit-meal-target">
+                        <b>{fitDay?.training?"训练日":"休息日"} · 餐次目标 {target.kcal} kcal</b>
+                        <span>蛋白质 {target.protein}g · 碳水 {target.carbs}g · 脂肪 {target.fat}g</span>
+                        <small>目标值，菜谱未实测。</small>
+                      </div>}
                     </div>
-                    <button className="subtle swap-action" onClick={()=>replace(slot.id)} disabled={planning} aria-label={"替换"+slot.recipe.title}><RefreshCw size={16}/>换一道</button>
+                    <button className="subtle swap-action" onClick={()=>replace(slot.id)} disabled={!!planning} aria-label={"替换"+slot.recipe.title}><RefreshCw size={16}/>换一道</button>
                   </article>;
                 })}</div>
               </section>)}
             </div>
-            {(explanation||planSource.startsWith("AI 规划"))&&<div className="plan-notes">
+            {(explanation||isAiPlan)&&<div className="plan-notes">
               {explanation&&<div><h3>搭配思路</h3><p>{explanation}</p></div>}
-              {planSource.startsWith("AI 规划")&&<details className="token-usage">
+              {isAiPlan&&<details className="token-usage">
                 <summary>本次 Token 用量</summary>
                 {aiUsage ? <dl>
                   <div><dt>输入</dt><dd>{aiUsage.inputTokens.toLocaleString("zh-CN")}</dd></div>
@@ -580,7 +638,7 @@ export default function ShikeApp() {
         {settingsTab==="data"&&<div className="settings-content backup-settings">
           <p>将计划、个人菜谱和采购进度保存在一份食刻 JSON 备份中。</p>
           <button className="primary full" onClick={exportBackup}><Download size={18}/>导出完整计划备份</button>
-          <button className="secondary full" onClick={()=>backupInput.current?.click()} disabled={planning}><Upload size={18}/>恢复计划备份</button>
+          <button className="secondary full" onClick={()=>backupInput.current?.click()} disabled={!!planning}><Upload size={18}/>恢复计划备份</button>
           <input className="visually-hidden" type="file" accept=".json,application/json" ref={backupInput} onChange={e=>restoreBackup(e.target.files?.[0])} tabIndex={-1} aria-label="恢复食刻计划备份"/>
           <p className="fine-print">恢复会替换当前设备上的计划和采购进度。</p>
         </div>}
@@ -601,7 +659,7 @@ export default function ShikeApp() {
             <option value="" disabled>请选择餐次</option>
             {orderedSlots.map(s=><option key={s.id} value={s.id}>{dateLabel(startDate,s.day)} {s.meal} · {s.recipe.title}</option>)}
           </select>
-          <button className="primary" onClick={applyRecipe} disabled={!targetSlot||planning}><RefreshCw size={17}/>替换为这道菜</button>
+          <button className="primary" onClick={applyRecipe} disabled={!targetSlot||!!planning}><RefreshCw size={17}/>替换为这道菜</button>
         </div>
       </div>
     </ShikeDialog>}

@@ -344,3 +344,30 @@ test("AI can select a canonical catalog recipe without regenerating ingredients"
   assert.equal(chosen.servings,4);
   assert.equal(chosen.ingredients?.find(i=>i.name==="鸡蛋")?.quantity,8);
 });
+
+
+test("fitness profile is validated before upstream and limited to a single person", async () => {
+  const fitness = {age:25,heightCm:175,weightKg:70,sex:"male",activity:"sedentary",goal:"maintain",trainingDays:[3],trainingCalories:400,startDate:"2026-12-02",periodSupport:false,confirmed:true};
+  await post("plan", {preferences,fitness,apiKey:"test-only"},400,"INVALID_FITNESS_PROFILE");
+  await post("plan", {preferences:{...preferences,people:1},fitness:{...fitness,confirmed:false},apiKey:"test-only"},400,"INVALID_FITNESS_PROFILE");
+});
+
+test("fitness prompts transmit derived targets, not raw body profile, and retain constraints", async () => {
+  const fitness = {age:25,heightCm:175,weightKg:70,sex:"male",activity:"sedentary",goal:"maintain",trainingDays:[3],trainingCalories:400,startDate:"2026-12-02",periodSupport:true,confirmed:true};
+  globalThis.fetch = async (_url, options) => {
+    const payload=JSON.parse(String(options?.body));
+    const user=JSON.parse(payload.messages[1].content);
+    assert.equal(user.fitnessTargets[0].training,true);
+    assert.equal(user.fitnessTargets[0].target.kcal,2409);
+    assert.equal(user.fitnessTargets[0].meals[0].target.kcal,964);
+    assert.equal(user.catalog.length,0);
+    assert.ok(user.nutritionCare);
+    for(const key of ["age","heightCm","weightKg","sex","startDate","periodSupport","trainingCalories","confirmed"]) assert.ok(!Object.hasOwn(user,key));
+    assert.ok(!payload.messages[1].content.includes("weightKg"));
+    return modelResponse({recipes:[{...recipe,servings:1}]});
+  };
+  const result=await post("plan",{preferences:{...preferences,people:1},fitness,apiKey:"test-only"});
+  assert.equal(result.slots.length,1);
+  assert.ok(!JSON.stringify(result).includes("weightKg"));
+  await post("plan",{preferences:{...preferences,people:1,avoid:["番茄"]},fitness,apiKey:"test-only"},502,"AI_CONSTRAINT_MISMATCH");
+});
