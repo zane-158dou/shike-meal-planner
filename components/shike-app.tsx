@@ -5,6 +5,7 @@ import { BookOpen, CalendarDays, ShoppingBasket, MapPin, Settings2, Leaf, Sparkl
 import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, formatQuantity, shoppingText, importMealieJson, validatePreferences, containsAvoided, type Preferences, type Recipe, type MealSlot, type ShoppingItem } from "@/lib/meal-engine";
 import { PRESET_LOCATIONS, getEmbedUrl, getSearchUrl, getNavigationUrl, shoppingSuggestions, wgs84ToGcj02, validCoordinate, type MapLocation } from "@/lib/amap";
 import { FoodArt, GroceryArt } from "./food-art";
+import type { TokenUsage } from "@/lib/ai-usage";
 
 type View = "plan" | "shopping" | "map" | "recipes";
 type Place = {id:string;name:string;address:string;lng:number;lat:number;distance:number|null;type:string;phone:string};
@@ -45,7 +46,8 @@ export default function ShikeApp() {
   const [settingsTab,setSettingsTab]=useState("ai");
   const [config,setConfig]=useState<Config>({deepseek:false,qwen:false,amap:false,mealie:false});
   const [provider,setProvider]=useState("deepseek");
-  const [model,setModel]=useState("deepseek-flash");
+  const [configReady,setConfigReady]=useState(false);
+  const [aiUsage,setAiUsage]=useState<TokenUsage|null>(null);
   const [apiKey,setApiKey]=useState("");
   const [amapKey,setAmapKey]=useState("");
   const [mealieUrl,setMealieUrl]=useState("");
@@ -80,7 +82,14 @@ export default function ShikeApp() {
   const hasAmap=!!amapKey.trim()||config.amap;
   const placeQuery = useMemo(() => ({ location, keyword, radius, amapKey }), [location, keyword, radius, amapKey]);
   const placeSearch = placeResult?.query === placeQuery && placeResult.revision === searchRevision ? placeResult : null;
-  const hasAI=!!apiKey.trim()||(provider==="deepseek"?config.deepseek:config.qwen);
+  const hasAI=config.deepseek||!!apiKey.trim()||(provider==="qwen"&&config.qwen);
+  const settingsTabs = [
+    ...(!config.deepseek ? [{id:"ai",label:"AI 规划"}] : []),
+    ...(!config.amap ? [{id:"map",label:"地图增强"}] : []),
+    {id:"mealie",label:"Mealie"},
+    {id:"data",label:"计划备份"},
+  ];
+  const activeSettingsTab = settingsTabs.some(tab => tab.id === settingsTab) ? settingsTab : "data";
   const recipes=useMemo(()=>[...RECIPES,...customRecipes],[customRecipes]);
   const ingredients=useMemo(()=>[...aggregateIngredients(slots,preferences.people),...extras],[slots,preferences.people,extras]);
   const checkedSet=useMemo(()=>new Set(checked),[checked]);
@@ -92,7 +101,7 @@ export default function ShikeApp() {
   useEffect(()=>{
     setStartDate(today());
     try { const raw=localStorage.getItem(STORAGE); if(raw){ const s=JSON.parse(raw);if(s.version===1&&s.preferences&&Array.isArray(s.slots)&&s.slots.length>0&&s.slots.length<=21&&s.slots.every((slot:MealSlot)=>safeRecipe(slot.recipe)&&Number.isInteger(slot.day)&&slot.day>=0&&slot.day<7&&["早餐","午餐","晚餐"].includes(slot.meal))){validatePreferences(s.preferences);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((x:unknown)=>typeof x==="string"):[]);if(Array.isArray(s.extras))setExtras(s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&Number.isFinite(i.quantity)&&i.quantity>0&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)).slice(0,100));if(Array.isArray(s.customRecipes))setCustomRecipes(s.customRecipes.filter(safeRecipe).slice(0,120));if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);if(typeof s.planSource==="string")setPlanSource(s.planSource);if(typeof s.explanation==="string")setExplanation(s.explanation);}} } catch { setToast("未能恢复上次计划，已打开新的用餐计划。"); }
-    setReady(true); fetch("/api/config").then(r=>r.ok?r.json():null).then(d=>{if(d&&typeof d==="object"){const c=d as Record<string,unknown>;setConfig({deepseek:c.deepseek===true,qwen:c.qwen===true,amap:c.amap===true,mealie:c.mealie===true});}}).catch(()=>{});
+    setReady(true); fetch("/api/config").then(r=>r.ok?r.json():null).then(d=>{if(d&&typeof d==="object"){const c=d as Record<string,unknown>;setConfig({deepseek:c.deepseek===true,qwen:c.qwen===true,amap:c.amap===true,mealie:c.mealie===true});}}).catch(()=>{}).finally(()=>setConfigReady(true));
   },[]);
   useEffect(()=>{if(!ready)return;try{localStorage.setItem(STORAGE,JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation}));}catch{setToast("浏览器存储空间不足，请导出计划备份。");}},[ready,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(""),4200);return()=>clearTimeout(t);},[toast]);
@@ -154,9 +163,9 @@ export default function ShikeApp() {
     setKeyword(query);
     if (query === keyword) setSearchRevision(revision => revision + 1);
   }
-  function openSettings(tab="ai"){setSettingsTab(tab);setSettings(true);setError("");}
+  function openSettings(tab="data"){setSettingsTab(tab);setSettings(true);setError("");}
   function getPrefs(){return {...draft,avoid:avoidText.split(/[,，、;；\n]/).map(s=>s.trim()).filter(Boolean).slice(0,20)};}
-  function generate(){try{const p=getPrefs();const result=generatePlan(p,recipes,++seed.current);setSlots(result);setPreferences(p);setChecked([]);setPlanSource("本地菜谱规划");setExplanation("");setError("");setToast("用餐计划已更新，食材清单已同步。");}catch(e){setError((e as Error).message);}}
+  function generate(){try{const p=getPrefs();const result=generatePlan(p,recipes,++seed.current);setSlots(result);setPreferences(p);setChecked([]);setPlanSource("本地菜谱规划");setExplanation("");setAiUsage(null);setError("");setToast("用餐计划已更新，食材清单已同步。");}catch(e){setError((e as Error).message);}}
   async function generateAI() {
     setAiError("");
     if (!hasAI) {
@@ -168,8 +177,9 @@ export default function ShikeApp() {
     setError("");
     try {
       const p = getPrefs();
-      const result = await post<{ slots: MealSlot[]; model: string; explanation: string }>("/api/plan", {
-        preferences: p, prompt, provider, model, apiKey,
+      const connection = config.deepseek ? {} : { provider, ...(apiKey.trim() ? { apiKey } : {}) };
+      const result = await post<{ slots: MealSlot[]; model: string; explanation: string; usage: TokenUsage | null }>("/api/plan", {
+        preferences: p, prompt, ...connection,
       });
       if (!Array.isArray(result.slots) || !result.slots.length || !result.slots.every(slot => safeRecipe(slot.recipe))) {
         throw new Error("收到的方案不完整，请重试。");
@@ -179,6 +189,7 @@ export default function ShikeApp() {
       setChecked([]);
       setPlanSource(`AI 规划 · ${result.model}`);
       setExplanation(result.explanation);
+      setAiUsage(result.usage ?? null);
       setToast("AI 计划已生成，采购清单已同步。");
     } catch (error) {
       if (error instanceof Error && error.name === "TimeoutError") {
@@ -192,18 +203,18 @@ export default function ShikeApp() {
       setBusy("");
     }
   }
-  function replace(slotId:string){try{const changed=swapRecipe(slots,slotId,preferences,recipes,++seed.current);setSlots(changed);setChecked([]);setPlanSource("菜谱组合规划");setExplanation("");setToast("已换一道，采购清单已重新计算。");}catch(e){setError((e as Error).message);}}
+  function replace(slotId:string){try{const changed=swapRecipe(slots,slotId,preferences,recipes,++seed.current);setSlots(changed);setChecked([]);setPlanSource("菜谱组合规划");setExplanation("");setAiUsage(null);setToast("已换一道，采购清单已重新计算。");}catch(e){setError((e as Error).message);}}
   function toggleItem(id:string){setChecked(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
   async function copyList(){try{await navigator.clipboard.writeText(shoppingText(ingredients,checkedSet));setToast("采购清单已复制。");}catch{download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet));setToast("已改为下载清单文件。");}}
   function exportBackup(){download("shike-meal-plan.json",JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation},null,2),"application/json");setToast("计划已导出，可在连接设置中恢复。");}
   async function importFile(file?:File){if(!file)return;try{if(file.size>2*1024*1024)throw new Error("请选择小于 2 MB 的 JSON 文件。");const incoming=importMealieJson(JSON.parse(await file.text()));setCustomRecipes(old=>{const byId=new Map(old.map(r=>[r.id,r]));incoming.forEach(r=>byId.set(r.id,r));return [...byId.values()].slice(-120);});setToast(`已导入 ${incoming.length} 份食谱，可加入用餐计划。`);setRecipeFilter("已导入");navigate("recipes");setSettings(false);}catch(e){setError((e as Error).message);}if(fileInput.current)fileInput.current.value="";}
-  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
+  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
   async function connectMealie(){setBusy("mealie");setError("");try{const d=await post<{recipes:unknown[];message?:string}>("/api/mealie",{baseUrl:mealieUrl,token:mealieToken});if(!d.recipes?.length){setToast(d.message||"Mealie 暂时没有可访问的食谱。");return;}const incoming=importMealieJson(d.recipes);setCustomRecipes(old=>{const m=new Map(old.map(r=>[r.id,r]));incoming.forEach(r=>m.set(r.id,r));return [...m.values()].slice(-120);});setToast(d.message||`已从 Mealie 导入 ${incoming.length} 份食谱。`);setSettings(false);navigate("recipes");setRecipeFilter("已导入");}catch(e){setError((e as Error).message);}finally{setBusy("");}}
   async function locate(){if(!navigator.geolocation){setToast("浏览器不支持定位，请选择城市或填写坐标。");setLocationOpen(true);return;}setBusy("location");navigator.geolocation.getCurrentPosition(p=>{const [lng,lat]=wgs84ToGcj02(p.coords.longitude,p.coords.latitude);setLocation({name:"我的当前位置",city:"",lng,lat,source:"geolocation"});setLocationOpen(false);setBusy("");setToast("已更新位置；定位精度以设备与高德地图为准。");},e=>{setBusy("");setToast(e.code===1?"定位未授权，可选择城市或填写高德坐标。":"暂时无法取得位置，请选择城市或填写坐标。");setLocationOpen(true);},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});}
   async function geocode(){if(!address.trim())return;if(!hasAmap){setToast("精确地址解析需要高德 Web 服务 Key，也可以填写高德坐标。");return;}setBusy("geocode");try{const d=await post<{locations:{name:string;lng:number;lat:number;level:string;city?:string}[]}>("/api/places",{action:"geocode",key:amapKey,address,city:location.city});setGeoCandidates(d.locations||[]);if(!d.locations?.length)setToast("没有找到该地址，请补充城市和街道。");}catch(e){setError((e as Error).message);}finally{setBusy("");}}
   function addItem(){const q=Number(itemQty);if(!itemName.trim()||!Number.isFinite(q)||q<=0||q>50000){setToast("请填写食材名称和有效数量。");return;}if(extras.length>=100){setToast("自定义食材最多 100 项。");return;}setExtras(s=>[...s,{id:`custom-${Date.now()}`,name:itemName.trim().slice(0,50),quantity:q,unit:itemUnit.trim().slice(0,10)||"份",category:"蔬菜水果",recipes:["手动添加"]}]);setItemName("");setItemQty("1");setAddItemOpen(false);setToast("食材已加入清单。");}
   function openRecipe(r:Recipe,slot?:string){setDetail(r);setTargetSlot(slot||slots[0]?.id||"");setError("");}
-  function applyRecipe(){if(!detail||!targetSlot)return;if(containsAvoided(detail,preferences.avoid)){setError("这道菜包含你已排除的食材，请选择其他菜谱。");return;}setSlots(old=>old.map(s=>s.id===targetSlot?{...s,recipe:detail}:s));setChecked([]);setPlanSource("自选菜谱组合");setExplanation("");setDetail(null);setToast("已加入计划，请核对这道菜的食材是否符合你的偏好。");}
+  function applyRecipe(){if(!detail||!targetSlot)return;if(containsAvoided(detail,preferences.avoid)){setError("这道菜包含你已排除的食材，请选择其他菜谱。");return;}setSlots(old=>old.map(s=>s.id===targetSlot?{...s,recipe:detail}:s));setChecked([]);setPlanSource("自选菜谱组合");setExplanation("");setAiUsage(null);setDetail(null);setToast("已加入计划，请核对这道菜的食材是否符合你的偏好。");}
 
   return <div className={`app-shell view-${view}`}>
     <aside className="sidebar">
@@ -233,16 +244,16 @@ export default function ShikeApp() {
             <div className="plan-content"><section className="section-heading"><div><div className="eyebrow muted">YOUR DAILY MENU</div><h2>这几天，吃点什么？</h2><p>{preferences.people} 人 · {preferences.days} 天 · {slots.length} 餐，已经为你安排妥当</p></div><button className="subtle" onClick={exportBackup}><Download size={16}/>导出计划</button></section>
               <div className="plan-toolbar"><span className="source-label"><Leaf size={14}/>{planSource}</span><label className="date-field">开始日期<input aria-label="计划开始日期" type="date" value={startDate} onChange={e=>{if(e.target.value)setStartDate(e.target.value);}}/></label></div>
               <div className="recipe-grid">{slots.map(slot=><article className="recipe-card" key={slot.id}><div className="recipe-visual"><FoodArt tone={slot.recipe.tone}/><span className="day-tag">第 {slot.day+1} 天 · {slot.meal}</span><button className="icon-button recipe-open" aria-label={`查看${slot.recipe.title}做法`} onClick={()=>openRecipe(slot.recipe,slot.id)}><BookOpen size={16}/></button></div><div className="recipe-body"><div className="recipe-date">{dateLabel(startDate,slot.day)}</div><button className="recipe-title" onClick={()=>openRecipe(slot.recipe,slot.id)}>{slot.recipe.title}</button><p>{slot.recipe.description}</p><div className="recipe-tags">{slot.recipe.tags.slice(0,2).map(t=><span key={t}>{t}</span>)}</div><div className="recipe-footer"><span><Clock3 size={14}/>{slot.recipe.minutes} 分钟</span><button onClick={()=>replace(slot.id)} aria-label={`替换${slot.recipe.title}`}><RefreshCw size={14}/>换一道</button></div></div></article>)}</div>
-              {explanation&&<div className="ai-explanation"><Sparkles size={19}/><div><b>这份搭配的思路</b><p>{explanation}</p></div></div>}
+              {explanation&&<div className="ai-explanation"><Sparkles size={19}/><div><b>这份搭配的思路</b><p>{explanation}</p>{aiUsage&&<p>本次用量 · 输入 {aiUsage.inputTokens.toLocaleString("zh-CN")} · 输出 {aiUsage.outputTokens.toLocaleString("zh-CN")} · 合计 {aiUsage.totalTokens.toLocaleString("zh-CN")} tokens</p>}</div></div>}
               <section className="ai-panel">
                 <div className="ai-panel-title">
                   <div><span className="spark-box"><Sparkles size={18}/></span><div><h3>有想法？交给 AI 定制</h3><p>告诉它你的口味、安排和特殊偏好。</p></div></div>
-                  <span className={`connection-badge ${hasAI?"connected":""}`}>{hasAI?"已设置模型 Key":"可选 · 自备模型 Key"}</span>
+
                 </div>
                 <textarea aria-label="AI 用餐需求" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={2000} placeholder="例如：这几天想吃清淡一些，晚餐别太复杂，尽量复用食材。" rows={2}/>
                 <div className="ai-bottom">
                   <span>仅点击 AI 定制时调用模型</span>
-                  <button className="dark-button" onClick={generateAI} disabled={!!busy}>
+                  <button className="dark-button" onClick={generateAI} disabled={!!busy||!configReady}>
                     {busy==="ai"?<LoaderCircle size={16} className="spin"/>:<Sparkles size={16}/>} {busy==="ai"?"正在规划…":"AI 定制计划"}
                   </button>
                 </div>
@@ -352,13 +363,42 @@ export default function ShikeApp() {
     <input className="visually-hidden" type="file" accept=".json,application/json" ref={backupInput} onChange={e=>restoreBackup(e.target.files?.[0])} tabIndex={-1} aria-label="恢复食刻计划备份"/>
     {toast&&<div className="toast" role="status"><Check size={18}/>{toast}</div>}
 
-    {settings&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSettings(false);}}><div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={modalRef}><div className="modal-heading"><div><span className="eyebrow muted">MAKE IT YOURS</span><h2 id="settings-title">连接与设置</h2></div><button className="icon-button" onClick={()=>setSettings(false)} aria-label="关闭设置"><X size={21}/></button></div><div className="settings-tabs">{[{id:"ai",label:"AI 规划"},{id:"map",label:"地图增强"},{id:"mealie",label:"Mealie"},{id:"data",label:"计划备份"}].map(t=><button key={t.id} className={settingsTab===t.id?"selected":""} onClick={()=>{setSettingsTab(t.id);setError("");}}>{t.label}</button>)}</div>
-      {error&&<div className="inline-error" role="alert">{error}</div>}
-      {settingsTab==="ai"&&<div className="settings-content"><div className="settings-intro"><Sparkles size={25}/><div><h3>让模型理解你的用餐想法</h3><p>内置菜谱规划免费可用；自然语言定制使用你自己的模型服务，费用由对应服务商计收。</p></div></div><div className="field"><label htmlFor="provider">模型服务</label><div className="select-wrap"><select id="provider" value={provider} onChange={e=>{setProvider(e.target.value);setModel(e.target.value==="deepseek"?"deepseek-flash":"qwen-plus");setApiKey("");}}><option value="deepseek">DeepSeek</option><option value="qwen">通义千问 · 阿里云百炼</option></select><ChevronDown size={15}/></div></div><div className="field"><label htmlFor="model">模型名称</label><input id="model" value={model} onChange={e=>setModel(e.target.value)} maxLength={100}/></div><div className="field"><label htmlFor="model-key">API Key {hasAI&&<span>已配置</span>}</label><input id="model-key" type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={config[provider as "deepseek"|"qwen"]?"已使用服务端配置，可留空":"填写你的 API Key"}/></div><p className="key-note"><KeyRound size={15}/>这里填写的密钥仅留在当前页面内存中，刷新后需重填。调用时由本站服务端转发给所选服务商，不写入计划备份。</p><button className="primary full" onClick={()=>{setSettings(false);setToast(hasAI?"模型配置已就绪，可在计划页使用 AI 定制。":"可以先使用本地菜谱规划。");}}>完成设置</button></div>}
-      {settingsTab==="map"&&<div className="settings-content"><div className="settings-intro"><MapPin size={25}/><div><h3>地图已可用，按需增强</h3><p>嵌入地图与高德跳转无需 Key。配置 Web 服务 Key 后，可在本站解析地址、读取门店列表并直接选择路线。</p></div></div><div className="field"><label htmlFor="amap-key">高德 Web 服务 API Key</label><input id="amap-key" type="password" autoComplete="off" value={amapKey} onChange={e=>setAmapKey(e.target.value)} placeholder={config.amap?"已使用服务端配置，可留空":"不是 JS API Key"}/></div><a className="text-link" href="https://console.amap.com/dev/key/app" target="_blank" rel="noopener noreferrer">前往高德开放平台申请<ExternalLink size={14}/></a><p className="key-note"><KeyRound size={15}/>密钥仅保留在当前页面。地图查询会把搜索中心位置和关键词发送给高德。</p><button className="primary full" onClick={()=>{setSettings(false);navigate("map");setToast("地图配置已更新。");}}>返回地图</button></div>}
-      {settingsTab==="mealie"&&<div className="settings-content"><div className="settings-intro"><BookOpen size={25}/><div><h3>带上你自己的食谱库</h3><p>读取你已部署的 Mealie 食谱，导入后可在这里选餐和生成清单。本站独立运行，没有替你部署 Mealie 服务。</p></div></div><div className="field"><label htmlFor="mealie-url">Mealie 地址</label><input id="mealie-url" type="url" value={mealieUrl} onChange={e=>setMealieUrl(e.target.value)} placeholder="https://mealie.example.com"/></div><div className="field"><label htmlFor="mealie-token">Mealie API Token</label><input id="mealie-token" type="password" autoComplete="off" value={mealieToken} onChange={e=>setMealieToken(e.target.value)} placeholder={config.mealie?"已有服务端配置，可留空":"在 Mealie 个人设置中创建"}/></div><p className="fine-print">支持可从互联网访问的 HTTPS 地址，每次最多导入 20 份。不覆盖你在 Mealie 中的原始数据。</p><button className="primary full" onClick={connectMealie} disabled={!!busy}>{busy==="mealie"?<LoaderCircle size={17} className="spin"/>:<BookOpen size={17}/>} {busy==="mealie"?"正在读取食谱…":"连接并导入食谱"}</button><div className="or-divider"><span>也可以不连接服务器</span></div><button className="secondary full" onClick={()=>fileInput.current?.click()}><Upload size={16}/>导入 Mealie 食谱 JSON</button></div>}
-      {settingsTab==="data"&&<div className="settings-content"><div className="settings-intro"><Download size={25}/><div><h3>让计划跟你一起走</h3><p>计划与采购进度保存在这台设备的浏览器中。导出后，可在另一台设备恢复；备份不包含 API 密钥或精确位置。</p></div></div><button className="primary full" onClick={exportBackup}><Download size={17}/>导出完整计划备份</button><button className="secondary full spaced" onClick={()=>backupInput.current?.click()}><Upload size={17}/>恢复计划备份</button><div className="data-summary"><span>当前计划</span><b>{slots.length} 餐 · {ingredients.length} 项食材</b><span>导入食谱</span><b>{customRecipes.length} 份</b></div></div>}
-    </div></div>}
+    {settings&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)setSettings(false);}}>
+      <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={modalRef}>
+        <div className="modal-heading"><h2 id="settings-title">连接与设置</h2><button className="icon-button" onClick={()=>setSettings(false)} aria-label="关闭设置"><X size={21}/></button></div>
+        {!configReady&&<div className="settings-content" role="status">正在加载设置…</div>}
+        {configReady&&<>
+          <div className="settings-tabs">{settingsTabs.map(t=><button key={t.id} className={activeSettingsTab===t.id?"selected":""} onClick={()=>{setSettingsTab(t.id);setError("");}}>{t.label}</button>)}</div>
+          {error&&<div className="inline-error" role="alert">{error}</div>}
+          {activeSettingsTab==="ai"&&<div className="settings-content">
+            <div className="field"><label htmlFor="provider">模型服务</label><div className="select-wrap"><select id="provider" value={provider} onChange={e=>{setProvider(e.target.value);setApiKey("");}}><option value="deepseek">DeepSeek</option><option value="qwen">通义千问 · 阿里云百炼</option></select><ChevronDown size={15}/></div></div>
+            {!(provider==="qwen"&&config.qwen)&&<>
+              <div className="field"><label htmlFor="model-key">API Key</label><input id="model-key" type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></div>
+              <p className="key-note"><KeyRound size={15}/>密钥仅保留在当前页面，用于向所选模型服务发送请求。</p>
+            </>}
+            <button className="primary full" onClick={()=>{setSettings(false);setToast(hasAI?"模型已连接，可使用 AI 定制。":"可以先使用本地菜谱规划。");}}>完成设置</button>
+          </div>}
+          {activeSettingsTab==="map"&&<div className="settings-content">
+            <div className="settings-intro"><MapPin size={25}/><div><h3>在食刻查看高德门店</h3><p>连接高德 Web 服务后，可在食刻解析地址和查看门店列表。</p></div></div>
+            <div className="field"><label htmlFor="amap-key">高德 Web 服务 API Key</label><input id="amap-key" type="password" autoComplete="off" value={amapKey} onChange={e=>setAmapKey(e.target.value)}/></div>
+            <a className="text-link" href="https://console.amap.com/dev/key/app" target="_blank" rel="noopener noreferrer">高德开放平台<ExternalLink size={14}/></a>
+            <p className="key-note"><KeyRound size={15}/>密钥仅保留在当前页面。地图查询会把搜索中心和关键词发送给高德。</p>
+            <button className="primary full" onClick={()=>{setSettings(false);navigate("map");}}>返回地图</button>
+          </div>}
+          {activeSettingsTab==="mealie"&&<div className="settings-content">
+            <button className="secondary full" onClick={()=>fileInput.current?.click()}><Upload size={16}/>导入 Mealie 食谱 JSON</button>
+            {config.mealie ? <button className="primary full spaced" onClick={connectMealie} disabled={!!busy}>{busy==="mealie"?"正在读取食谱…":"从已连接的 Mealie 导入"}</button> :
+              <details className="coordinate-details">
+                <summary>从 Mealie 服务器导入</summary>
+                <div className="field"><label htmlFor="mealie-url">Mealie 地址</label><input id="mealie-url" type="url" value={mealieUrl} onChange={e=>setMealieUrl(e.target.value)} placeholder="https://mealie.example.com"/></div>
+                <div className="field"><label htmlFor="mealie-token">Mealie API Token</label><input id="mealie-token" type="password" autoComplete="off" value={mealieToken} onChange={e=>setMealieToken(e.target.value)}/></div>
+                <button className="primary full" onClick={connectMealie} disabled={!!busy||!mealieUrl.trim()||!mealieToken.trim()}>{busy==="mealie"?"正在读取食谱…":"连接并导入食谱"}</button>
+              </details>}
+          </div>}
+          {activeSettingsTab==="data"&&<div className="settings-content"><div className="settings-intro"><Download size={25}/><div><h3>计划备份</h3><p>导出后，可在另一台设备恢复计划和采购进度。</p></div></div><button className="primary full" onClick={exportBackup}><Download size={17}/>导出完整计划备份</button><button className="secondary full spaced" onClick={()=>backupInput.current?.click()}><Upload size={17}/>恢复计划备份</button><div className="data-summary"><span>当前计划</span><b>{slots.length} 餐 · {ingredients.length} 项食材</b><span>导入食谱</span><b>{customRecipes.length} 份</b></div></div>}
+        </>}
+      </div>
+    </div>}
 
     {detail&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)setDetail(null);}}><div className="modal recipe-modal" role="dialog" aria-modal="true" aria-labelledby="recipe-detail-title" ref={modalRef}><div className="detail-art"><FoodArt tone={detail.tone}/><button className="icon-button" onClick={()=>setDetail(null)} aria-label="关闭食谱详情"><X size={21}/></button></div><div className="detail-content">{error&&<p className="inline-error" role="alert">{error}</p>}<span className="source-label">{detail.source||"我的食谱"}</span><h2 id="recipe-detail-title">{detail.title}</h2><p>{detail.description}</p><div className="detail-meta"><span><Clock3 size={16}/>{detail.minutes} 分钟</span><span><Users size={16}/>{preferences.people} 人份</span>{detail.tags.slice(0,3).map(t=><span key={t}>{t}</span>)}</div><h3>准备这些食材</h3><div className="detail-ingredients">{detail.ingredients.map((i,k)=><div key={k}><span>{i.name}</span><b>{formatQuantity(i.quantity*preferences.people/detail.servings,i.unit)}</b></div>)}</div><h3>开始下厨</h3><ol className="cooking-steps">{detail.steps.map((step,i)=><li key={i}><span>{i+1}</span><p>{step}</p></li>)}</ol><div className="detail-apply"><div className="select-wrap"><select aria-label="选择要替换的餐次" value={targetSlot} onChange={e=>setTargetSlot(e.target.value)}>{slots.map(s=><option key={s.id} value={s.id}>第 {s.day+1} 天 {s.meal} · {s.recipe.title}</option>)}</select><ChevronDown size={15}/></div><button className="primary" onClick={applyRecipe}><Plus size={16}/>用这道菜</button></div><p className="fine-print">手动选菜会替换上述餐次，请自行确认忌口和搭配。</p></div></div></div>}
 
