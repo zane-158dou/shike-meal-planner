@@ -1,0 +1,14 @@
+.trigger { white-space: nowrap; }
+@media (max-width: 360px) { .trigger.trigger { padding-inline: 8px; } .trigger svg { display: none; } }
+.dialog { max-inline-size: 28rem; }
+.body, .form { display: grid; gap: var(--space-md); min-inline-size: 0; }
+.body { padding: var(--space-md); }
+.note, .identity { overflow-wrap: anywhere; }
+.note, .identity small, .status { color: var(--muted); font-size: .9rem; line-height: 1.6; }
+.links { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.links > :last-child { margin-inline-start: auto; }
+.identity { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; background: var(--sage); padding: 16px; border-radius: var(--radius-sm); color: var(--primary); }
+.identity small { display: block; }
+.status:empty { margin-block-start: calc(-1 * var(--space-md)); }
+@media (min-width: 640px) { .body { padding: 24px; } }
+@media (prefers-reduced-motion: reduce) { .dialog svg { animation: none !important; } }

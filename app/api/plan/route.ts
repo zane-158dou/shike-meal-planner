@@ -41,7 +41,12 @@ export async function POST(request: Request) {
     const suppliedKey = stringField(body.apiKey, 4096);
     const configuredKey = await runtimeSecret(provider === "deepseek" ? "DEEPSEEK_API_KEY" : "DASHSCOPE_API_KEY");
     const apiKey = suppliedKey || configuredKey;
-    const managedDeepSeek = provider === "deepseek" && !!configuredKey && apiKey === configuredKey;
+    const sharedCredential = Boolean(configuredKey && apiKey === configuredKey);
+    if (sharedCredential) {
+      const { requireAccount } = await import('@/lib/auth-session');
+      await requireAccount(request);
+    }
+    const managedDeepSeek = provider === "deepseek" && sharedCredential;
     if (!apiKey) throw new ApiError("请先在连接设置中填写模型 API Key，再使用 AI 规划。也可以直接使用本地菜谱规划。", 400, "AI_KEY_REQUIRED");
     const model = managedDeepSeek ? DEFAULT_DEEPSEEK_MODEL
       : stringField(body.model, 100) || (provider === "deepseek" ? DEFAULT_DEEPSEEK_MODEL : "qwen-plus");

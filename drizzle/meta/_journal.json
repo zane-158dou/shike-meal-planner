@@ -15,6 +15,13 @@
       "when": 1796213948205,
       "tag": "0001_ai_usage_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796251091738,
+      "tag": "0002_auth_sessions",
+      "breakpoints": true
     }
   ]
 }

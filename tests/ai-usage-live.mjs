@@ -8,8 +8,12 @@ if (!live || !process.env.DEEPSEEK_API_KEY?.trim()) {
 }
 if (!Number.isInteger(port) || port < 1 || port > 65535) process.exit(2);
 const origin = `http://127.0.0.1:${port}`;
-const local = (path, init = {}) => fetch(origin + path, { ...init, redirect:'error', signal:AbortSignal.timeout(80_000) });
+const session = process.env.SHIKE_LOCAL_SESSION || '';
+if (!/^[0-9a-f]{64}$/.test(session)) { console.error('BLOCKED: log into your local test Worker and set SHIKE_LOCAL_SESSION for this run. No requests sent.'); process.exit(2); }
+const local = (path, init = {}) => fetch(origin + path, { ...init, headers: { ...init.headers, Cookie: `__Host-shike_session=${session}` }, redirect:'error', signal:AbortSignal.timeout(80_000) });
 try {
+  const account = await local('/api/auth/session');
+  if (!account.ok || !(await account.json()).user?.id) throw Error();
   const config = await local('/api/config');
   if (!config.ok || (await config.json()).deepseek !== true) throw Error();
 } catch { console.error('BLOCKED: local app unavailable or no managed key configured. No plan requests sent.'); process.exit(2); }
