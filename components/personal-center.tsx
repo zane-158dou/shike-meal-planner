@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, BookOpen, Leaf, Pencil, ShieldCheck, Utensils } from 'lucide-react';
+import {MemoryControls} from './memory-controls';
+import {PrivacyControls} from './privacy-controls';
 import { sports, validateFitnessProfile, type FitnessProfile } from '../lib/fitness';
 import type { DietaryProfile, ProfileData } from '../lib/profile-types';
 import s from './personal-center.module.css';
@@ -69,17 +71,18 @@ function Nutrition({profile}:{profile:ProfileData}){
     <p className={s.hint}>计算于 {date(snap.createdAt)} · 公式 {snap.formulaVersion}</p></section>;
 }
 
-const tabs=[{name:'档案总览',icon:BookOpen},{name:'饮食档案',icon:Utensils},{name:'健身档案',icon:Activity}];
+const tabs=[{name:'档案总览',icon:BookOpen},{name:'饮食档案',icon:Utensils},{name:'健身档案',icon:Activity},{name:'记忆与隐私',icon:ShieldCheck}];
 export function PersonalCenter({member,profile,isCurrent,onProfileChange,onExpired}:{member:{id:string;email:string;membership:string;role:string};profile:ProfileData|null;isCurrent:()=>boolean;onProfileChange:(p:ProfileData)=>void;onExpired:()=>void}){
   const [tab,setTab]=useState(0);const [editing,setEditing]=useState(false);const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');const [error,setError]=useState('');const active=useRef<AbortController|null>(null);
   useEffect(()=>()=>active.current?.abort(),[]);
   async function request(patch?:Patch){if(active.current)return;const ctrl=new AbortController();active.current=ctrl;setBusy(true);setMessage('');setError('');try{
-    const res=await fetch('/api/profile',{method:patch?'PUT':'GET',credentials:'same-origin',cache:'no-store',headers:{'X-Shike-Expected-Account':member.id,...(patch?{'Content-Type':'application/json'}:{})},...(patch?{body:JSON.stringify(patch)}:{}),signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(20000)])});if(!isCurrent()||ctrl.signal.aborted)return;if(res.status===401){onExpired();return;}const data=await res.json() as (ProfileData & {error?:unknown})|null;if(!isCurrent()||ctrl.signal.aborted)return;if(!res.ok)throw Error(typeof data?.error==='string'?data.error:'档案请求失败。');if(!data||!Array.isArray(data.history)||typeof data.nickname!=='string')throw Error('未收到有效档案。');onProfileChange(data);setMessage(patch?'档案已保存。':'档案已重新读取。');setEditing(false);
+    const res=await fetch('/api/profile',{method:patch?'PUT':'GET',credentials:'same-origin',cache:'no-store',headers:{'X-Shike-Expected-Account':member.id,...(patch?{'Content-Type':'application/json','X-Shike-Profile-Version':profile?.updatedAt??'empty'}:{})},...(patch?{body:JSON.stringify(patch)}:{}),signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(20000)])});if(!isCurrent()||ctrl.signal.aborted)return;if(res.status===401){onExpired();return;}const data=await res.json() as (ProfileData & {error?:unknown})|null;if(!isCurrent()||ctrl.signal.aborted)return;if(!res.ok)throw Error(typeof data?.error==='string'?data.error:'档案请求失败。');if(!data||!Array.isArray(data.history)||typeof data.nickname!=='string')throw Error('未收到有效档案。');onProfileChange(data);setMessage(patch?'档案已保存。':'档案已重新读取。');setEditing(false);
   }catch(e){if(!ctrl.signal.aborted&&isCurrent())setError(e instanceof Error&&!(e instanceof TypeError)&&e.name!=='TimeoutError'?e.message:'无法连接档案服务，请稍后重试。');}finally{if(!ctrl.signal.aborted){active.current=null;setBusy(false);}}}
   return <div className={s.stack}><header className={s.identity}><div className={s.emblem}><Leaf size={28} aria-hidden="true"/></div><div className={s.identityText}><span className={s.kicker}>SHIKE / 个人档案</span><h3>{profile?.nickname||'我的食刻档案'}</h3><p>{member.email}</p></div><span className={s.badge}><ShieldCheck size={15}/>{member.membership==='plus'?'Plus 会员':'免费账户'}{member.role==='admin'?' · 管理员':''}</span></header>
     {profile?<><nav className={s.nav} aria-label="个人档案栏目">{tabs.map(({name,icon:Icon},i)=><button key={name} disabled={busy} aria-pressed={tab===i} onClick={()=>{setTab(i);setMessage('');setError('');}}><Icon size={16} aria-hidden="true"/>{name}</button>)}</nav>
       <div hidden={tab!==0} className={s.stack}><Nutrition profile={profile}/><div className={s.meta}><div><strong>账户昵称</strong><p>{profile.nickname||'未设置昵称'}</p></div><button className="secondary" type="button" disabled={busy} onClick={()=>setEditing(!editing)}><Pencil size={14}/>{editing?'取消':'编辑昵称'}</button></div>{editing&&<form className={s.stack} onSubmit={e=>{e.preventDefault();void request({nickname:str(new FormData(e.currentTarget),'nickname')});}}><Label title="昵称"><input name="nickname" maxLength={32} defaultValue={profile.nickname}/></Label><Save busy={busy} label="保存昵称"/></form>}<div className={s.sync}><p className={s.hint}>档案更新时间：{profile.updatedAt?date(profile.updatedAt):'尚未保存'}</p><button className="text-link" disabled={busy} onClick={()=>void request()}>{busy?'正在处理…':'重新读取'}</button></div></div>
       <div hidden={tab!==1}><DietForm key={JSON.stringify(profile.dietary)} data={profile.dietary} save={request} busy={busy}/></div><div hidden={tab!==2}><FitnessForm key={JSON.stringify(profile.fitness)} data={profile.fitness} save={request} busy={busy}/></div>
+      {tab===3&&<div className={s.stack}><MemoryControls key={member.id} accountId={member.id}/><PrivacyControls accountId={member.id} onDeleted={onExpired}/></div>}
     </>:<section className={s.block}><h3>读取账户档案</h3><p className={s.hint}>若未显示，请重新读取。不会更改已保存的数据。</p><button className="secondary" disabled={busy} onClick={()=>void request()}>{busy?'正在读取…':'重新读取档案'}</button></section>}
     {message&&<p role="status" className={s.success}>{message}</p>}{error&&<p role="alert" className="inline-error">{error}</p>}</div>;
 }

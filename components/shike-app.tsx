@@ -16,6 +16,10 @@ import { FitnessPanel } from "./fitness-panel";
 import { buildFitnessPlan, type FitnessProfile, type FitnessPlan } from "@/lib/fitness";
 import { FitnessResults, ReportDetails, PortionEditor, type Reports } from './fitness-results';
 import type { TokenUsage } from "@/lib/ai-usage";
+import { GuestImportPrompt } from './guest-import-prompt';
+import { signalReplacement } from '@/lib/memory-client';
+import { HistoryLibrary } from './history-library';
+import { Journal, newTrack, historyRequest, type Saved, type Favorite, type Source, type Track, type SyncState } from './history-client';
 
 type View = "plan" | "shopping" | "map" | "recipes";
 type Place = {id:string;name:string;address:string;lng:number;lat:number;distance:number|null;type:string;phone:string};
@@ -48,6 +52,8 @@ function dateLabel(start:string,day:number) { const d=new Date(`${start}T12:00:0
 function today() { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
 // Earlier workspaces and backups can contain recipes with up to 100 ingredients.
 function safeRecipe(r:unknown):r is Recipe { if(!r||typeof r!=="object")return false;const v=r as Recipe;return typeof v.id==="string"&&typeof v.title==="string"&&typeof v.description==="string"&&Number.isFinite(v.servings)&&v.servings>0&&Number.isFinite(v.minutes)&&Array.isArray(v.tags)&&v.tags.every(t=>typeof t==="string")&&Array.isArray(v.steps)&&v.steps.every(t=>typeof t==="string")&&Array.isArray(v.ingredients)&&v.ingredients.length>0&&v.ingredients.length<=100&&v.ingredients.every(i=>typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Number.isFinite(i.quantity)&&i.quantity>=0); }
+function completeMenu(slots:MealSlot[],p:Preferences){return Array.isArray(slots)&&slots.length===p.days*p.meals.length&&slots.every(s=>s&&typeof s.id==='string'&&s.id&&Number.isInteger(s.day)&&s.day>=0&&s.day<p.days&&p.meals.includes(s.meal)&&safeRecipe(s.recipe))&&new Set(slots.map(s=>s.id)).size===slots.length&&new Set(slots.map(s=>`${s.day}:${s.meal}`)).size===slots.length}
+function sameInputs(a:FitnessProfile,b:FitnessProfile){const ordered=(value:FitnessProfile)=>JSON.stringify(value,(_k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);return ordered(a)===ordered(b)}
 
 // Keep the original recipe in storage and backups, including its provenance.
 function recipePresentation(recipe: Recipe): Recipe {
@@ -117,6 +123,7 @@ export default function ShikeApp() {
     <nav className="desktop-nav" aria-label="主要导航"><button onClick={()=>{navigate('plan');requestAnimationFrame(()=>{const b=document.getElementById('fit-entry');if(b?.getAttribute('aria-expanded')==='false')b.click();b?.focus();b?.scrollIntoView({block:'start'})})}}><Sparkles size={18}/>健身饮食</button>{NAV.map(({id,label,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={view===id?'page':undefined}><Icon size={18}/>{label}</button>)}</nav>
     <div style={{display:'flex',alignItems:'center',gap:8}}><AccountEntry key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange}/><button className="icon-button settings-trigger" onClick={()=>actions.current?.settings()} aria-label="设置"><Settings2 size={22}/></button></div>
   </div></header>{message&&<div className="toast" role="status">{message}</div>}{profileError&&<p role="alert">{profileError}<button onClick={()=>setReload(n=>n+1)}>重试</button></p>}
+  {member&&<GuestImportPrompt key={`import-${member}`} accountId={member}/>}
   <Workspace key={member??'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} setView={setView}/></>;
 }
 
@@ -154,6 +161,18 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const [fitnessApplied,setFitnessApplied]=useState<FitnessPlan|null>(null);
   const [reports,setReports]=useState<Reports>({});
   const profileRef=useRef<FitnessProfile|null>(null), fitAbort=useRef<AbortController|null>(null);
+  const [historyOpen,setHistoryOpen]=useState(false),[sync,setSync]=useState<SyncState>('idle');
+  const [active,setActive]=useState<{track:Track;source:Source}|null>(null);
+  const latestCurrent=useRef(current),journal=useRef<Journal|null>(null);
+  useEffect(()=>{latestCurrent.current=current;},[current]);
+  useEffect(()=>{if(!member)return;let live=true;journal.current=new Journal(member,()=>live&&latestCurrent.current(),setSync);return()=>{live=false;journal.current=null}},[member]);
+  const knownNutrition=profile?.current;
+  function beginHistory(title:string,source:Source,id?:string){if(member&&current())setActive({track:newTrack(title,id),source})}
+  useEffect(()=>{if(!active||!journal||!current()||!slots.length||!startDate)return;
+    journal.current?.append(active.track,{...active.source,preferences,slots,startDate,checked,extras,explanation,mode:fitnessApplied?'fitness':'ordinary',...(fitnessApplied?{fitnessPlan:fitnessApplied,reports:Object.fromEntries(slots.map(s=>[s.recipe.id,reports[s.recipe.id]]))}:{})});
+  },[active,journal,current,preferences,slots,startDate,checked,extras,explanation,fitnessApplied,reports]);
+  function swapped(before:Recipe|undefined,after:Recipe|undefined){if(!member||!current()||!before||!after)return;const kept=new Set(after.ingredients.map(i=>i.name.trim()));const removed=before.ingredients.find(i=>i.name.trim()&&!kept.has(i.name.trim()));if(removed)void signalReplacement(member,removed.name).catch(()=>{});}
+  function manualOrdinary(){setActive(a=>a?{track:a.track,source:{method:'manual'}}:null)}
   const [locating,setLocating]=useState(false);
   const [geocoding,setGeocoding]=useState(false);
   const [settings,setSettings]=useState(false);
@@ -344,7 +363,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     if(!current())return false;if(r.status===401&&member){expire();return false;}
     const d:unknown=await r.json().catch(()=>null);if(!r.ok||!d||typeof d!=='object'||!('ok' in d)||d.ok!==true)throw Error(errorText(d,'未能核验账户饮食限制，原菜单未更改。'));return current();
   }
-  async function generate(){if(!accountReady||planning)return;try{setPlanning('local');const p=getPrefs();const result=chooseLocal(p,(pool,s)=>generatePlan(p,pool,s));if(!await checkLocal(p,result))return;updatePurchases(result,p.people,'用餐计划已更新，食材清单已同步。');setSlots(result);setFitnessApplied(null);setPreferences(p);setPlanSource('本地菜谱规划');setExplanation('');setAiUsage(null);setError('');setAiError('');showMenu();}catch(e){setError((e as Error).message);}finally{setPlanning(null);}}
+  async function generate(input?:Preferences){if(!accountReady||planning)return;try{setPlanning('local');const p=input??getPrefs();const result=chooseLocal(p,(pool,s)=>generatePlan(p,pool,s));if(!await checkLocal(p,result))return;beginHistory(`${startDate} 日常菜单`,{method:'local'});updatePurchases(result,p.people,'用餐计划已更新，食材清单已同步。');setSlots(result);setFitnessApplied(null);setPreferences(p);setPlanSource('本地菜谱规划');setExplanation('');setAiUsage(null);setError('');setAiError('');showMenu();}catch(e){setError((e as Error).message);}finally{setPlanning(null);}}
   async function generateAI(input?:Resume) {
     if (planning||!current()||member===undefined) return;
     setAiError("");
@@ -357,14 +376,16 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     setError("");
     try {
       const p = input?.p??getPrefs();
+      const planId=member?crypto.randomUUID():undefined;
       const connection = { provider, ...(apiKey.trim() ? { apiKey:apiKey.trim() } : {}) };
-      const result = await post<{ slots: MealSlot[]; model: string; explanation: string; usage: TokenUsage | null }>("/api/plan", {
-        preferences: p, prompt:input?.note??prompt, ...connection,
+      const result = await post<{ slots: MealSlot[]; model: string; explanation: string; usage: TokenUsage | null; usageId?:string }>("/api/plan", {
+        planId,requestId:globalThis.crypto?.randomUUID?.(),preferences: p, prompt:input?.note??prompt, ...connection,
       },undefined,member?'same-origin':'omit',member);
       if(!current())return;
-      if (!Array.isArray(result.slots) || !result.slots.length || !result.slots.every(slot => safeRecipe(slot.recipe))) {
+      if (!completeMenu(result.slots,p)) {
         throw new Error("收到的方案不完整，请重试。");
       }
+      beginHistory(`${startDate} AI 菜单`,{method:'ai',model:result.model,usageId:result.usageId},planId);
       setSlots(result.slots);
       setFitnessApplied(null);
       setPreferences(p);
@@ -395,15 +416,18 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     const timer=setTimeout(()=>abort.abort(new DOMException('Timeout','TimeoutError')),70000);
     setPlanning("fitness");
     try {
+      const planId=member?crypto.randomUUID():undefined;
       const connection = { provider, ...(apiKey.trim() ? { apiKey:apiKey.trim() } : {}) };
-      const result = await post<{slots:MealSlot[];model:string;source:string;explanation:string;usage:TokenUsage|null;fitnessPlan:FitnessPlan;nutritionReports:Reports}>(
-        "/api/plan", {requestId:globalThis.crypto?.randomUUID?.(),preferences:p,fitness:profile,prompt:note,localOnly:!hasAI,...connection},abort.signal,member?'same-origin':'omit',member,
+      const result = await post<{slots:MealSlot[];model:string;source:string;explanation:string;usage:TokenUsage|null;usageId?:string;fitnessPlan:FitnessPlan;nutritionReports:Reports}>(
+        "/api/plan", {planId,requestId:globalThis.crypto?.randomUUID?.(),preferences:p,fitness:profile,prompt:note,localOnly:!hasAI,...connection},abort.signal,member?'same-origin':'omit',member,
       );
       if(!current())return;
-      if (!Array.isArray(result.slots) || result.slots.length !== p.days*p.meals.length ||
+      if (abort.signal.aborted)throw abort.signal.reason;
+      if (!completeMenu(result.slots,p) ||
           !result.slots.every(slot=>safeRecipe(slot.recipe)&&result.nutritionReports?.[slot.recipe.id]) || !Array.isArray(result.fitnessPlan?.days)) {
         throw new Error("健身方案不完整，请重试。");
       }
+      beginHistory(`${profile.startDate} 健身菜单`,{method:result.source==='ai'?'ai':'fitness',model:result.source==='ai'?result.model:undefined,usageId:result.usageId,nutritionSnapshotId:knownNutrition&&sameInputs(profile,knownNutrition.input)?knownNutrition.id:undefined},planId);
       updatePurchases(result.slots,p.people,"健身餐已生成，采购清单已同步。");
       setSlots(result.slots);
       setPreferences(p);
@@ -411,7 +435,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       profileRef.current=profile;setReports(result.nutritionReports);
       setFitnessApplied(result.fitnessPlan);
       setPlanSource(result.source==='ai'?`AI 健身规划 · ${result.model}`:'本地健身规划');
-      setExplanation('');
+      setExplanation(member?result.explanation??'':'');
       setAiUsage(result.usage??null);
       showMenu();
     } catch (error) {
@@ -430,26 +454,29 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     }
   }
   async function updateFitMeal(slot:MealSlot,action:'replace'|'recalculate',recipe=slot.recipe){
-    if(!fitnessApplied||!profileRef.current||planning)return;
+    if(!fitnessApplied||planning)return;if(!profileRef.current){setError('此历史计划未关联原始健身输入。请重新确认健身目标再复算。');return;}
     setPlanning('fitness');setError('');
     try{const r=await post<{recipe:Recipe;report:Reports[string]}>('/api/fitness',{action,day:slot.day,meal:slot.meal,fitness:{...profileRef.current,startDate},preferences,recipe},undefined,member?'same-origin':'omit',member);
       if(!safeRecipe(r.recipe)||!r.report)throw Error('复算结果不完整，原餐次未更改。');
       if(!current())return;
+      if(action==='replace')swapped(slot.recipe,r.recipe);
       const next=slots.map(s=>s.id===slot.id?{...s,recipe:r.recipe}:s);updatePurchases(next,preferences.people,'餐次已复算，采购数量已同步。');setSlots(next);setReports(prev=>({...prev,[r.recipe.id]:r.report}));if(detail)setDetail(r.recipe);
     }catch(e){if(current()){if(member&&e instanceof SharedLoginRequired)expire();else setError((e as Error).message);}}finally{setPlanning(null)}
   }
   function redate(date:string){
     if(!date||planning)return;
+    if(fitnessApplied&&!profileRef.current){setError('请先重新确认健身目标再修改日期。');return;}
     if(fitnessApplied&&profileRef.current){try{const plan=buildFitnessPlan({...profileRef.current,startDate:date},preferences.days,preferences.meals);const next={...reports};
       for(const s of slots){const r=reports[s.recipe.id],target=plan.days[s.day].meals.find(m=>m.meal===s.meal)!.target;
         const delta={kcal:r.after.kcal-target.kcal,protein:r.after.protein-target.protein,carbs:r.after.carbs-target.carbs,fat:r.after.fat-target.fat};
         const ok=(Object.keys(delta) as (keyof typeof delta)[]).every(k=>Math.abs(delta[k])<=target[k]*(['kcal','protein'].includes(k)?.10:.15));
         next[s.recipe.id]={...r,target,deviation:delta,status:r.coverage<1?r.status:ok?'已核算':'未达到规划目标',warnings:[...r.warnings.filter(w=>!w.includes('容差')&&!w.startsWith('日期已变更')),'日期已变更；保留食材用量，按新餐次目标复核。']};}
       setReports(next);setFitnessApplied(plan);
+      if(date!==startDate)setActive(a=>a?{...a,source:{...a.source,nutritionSnapshotId:undefined}}:null);
     }catch(e){setError((e as Error).message);return}}
     setStartDate(date);
   }
-  async function replace(slotId:string){if(planning||!accountReady)return;try{setPlanning('local');const changed=chooseLocal(preferences,(pool,s)=>swapRecipe(slots,slotId,preferences,pool,s));if(!await checkLocal(preferences,changed))return;updatePurchases(changed,preferences.people,'已换一道，采购清单已更新。');setSlots(changed);setFitnessApplied(null);setPlanSource('菜谱组合规划');setExplanation('');setAiUsage(null);setError('');}catch(e){setError((e as Error).message);}finally{setPlanning(null);}}
+  async function replace(slotId:string){if(planning||!accountReady)return;try{setPlanning('local');const changed=chooseLocal(preferences,(pool,s)=>swapRecipe(slots,slotId,preferences,pool,s));if(!await checkLocal(preferences,changed))return;swapped(slots.find(s=>s.id===slotId)?.recipe,changed.find(s=>s.id===slotId)?.recipe);manualOrdinary();updatePurchases(changed,preferences.people,'已换一道，采购清单已更新。');setSlots(changed);setFitnessApplied(null);setPlanSource('菜谱组合规划');setExplanation('');setAiUsage(null);setError('');}catch(e){setError((e as Error).message);}finally{setPlanning(null);}}
   function toggleItem(id:string){setChecked(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
   async function copyList(){try{await navigator.clipboard.writeText(shoppingText(ingredients,checkedSet));setToast('采购清单已复制。');}catch{if(!current())return;download('食刻-采购清单.txt',shoppingText(ingredients,checkedSet));setToast('已改为下载清单文件。');}}
   function exportBackup(){try {const share=member?null:readShareArchive(localStorage);download('shike-meal-plan.json',JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation,...(share&&(share.favorites.length||Object.keys(share.checks).length)?{share}:{})},null,2),'application/json');setToast('计划已导出。');} catch {setError('无法生成备份。');}}
@@ -478,7 +505,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   async function geocode(){if(!address.trim())return;if(!hasAmap){setToast("精确地址解析需要高德 Web 服务 Key，也可以填写高德坐标。");return;}setGeocoding(true);try{const d=await post<{locations:{name:string;lng:number;lat:number;level:string;city?:string}[]}>("/api/places",{action:"geocode",key:amapKey,address,city:location.city});setGeoCandidates(d.locations||[]);if(!d.locations?.length)setToast("没有找到该地址，请补充城市和街道。");}catch(e){setError((e as Error).message);}finally{setGeocoding(false);}}
   function addItem(){const q=Number(itemQty);if(!itemName.trim()||!Number.isFinite(q)||q<=0||q>50000){setToast("请填写食材名称和有效数量。");return;}if(extras.length>=100){setToast("自定义食材最多 100 项。");return;}setExtras(s=>[...s,{id:`custom-${Date.now()}`,name:itemName.trim().slice(0,50),quantity:q,unit:itemUnit.trim().slice(0,10)||"份",category:"蔬菜水果",recipes:["手动添加"]}]);setItemName("");setItemQty("1");setAddItemOpen(false);setToast("食材已加入清单。");}
   function openRecipe(r:Recipe){setDetail(r);setTargetSlot("");setError("");}
-  async function applyRecipe(){if(!detail||!targetSlot||planning||!accountReady)return;if(containsAvoided(detail,preferences.avoid)||(member&&!recipeAllowedByProfile(detail,preferences,profile?.dietary??null))){setError('这道菜不符合饮食限制，请选择其他菜谱。');return;}try{setPlanning('local');const next=slots.map(s=>s.id===targetSlot?{...s,recipe:detail}:s);if(!await checkLocal(preferences,next))return;updatePurchases(next,preferences.people,'已替换计划中的菜谱。');setSlots(next);setFitnessApplied(null);setPlanSource('自选菜谱组合');setExplanation('');setAiUsage(null);setDetail(null);}catch(e){setError((e as Error).message);}finally{setPlanning(null);}}
+  async function applyRecipe(){if(!detail||!targetSlot||planning||!accountReady)return;if(containsAvoided(detail,preferences.avoid)||(member&&!recipeAllowedByProfile(detail,preferences,profile?.dietary??null))){setError('这道菜不符合饮食限制，请选择其他菜谱。');return;}try{setPlanning('local');const next=slots.map(s=>s.id===targetSlot?{...s,recipe:detail}:s);if(JSON.stringify(slots.find(s=>s.id===targetSlot)?.recipe)===JSON.stringify(detail)){setToast('该餐次已使用这道菜。');return}if(!await checkLocal(preferences,next))return;swapped(slots.find(s=>s.id===targetSlot)?.recipe,detail);manualOrdinary();updatePurchases(next,preferences.people,'已替换计划中的菜谱。');setSlots(next);setFitnessApplied(null);setPlanSource('自选菜谱组合');setExplanation('');setAiUsage(null);setDetail(null);}catch(e){setError((e as Error).message);}finally{setPlanning(null);}}
   const pendingResume=useRef<Resume|null>(null);
   useImperativeHandle(actions,()=>({settings:()=>openSettings(),resume:(input:Resume)=>{
     if(!member||!current())return;pendingResume.current=input;setToast('正在准备重新生成…');
@@ -491,9 +518,19 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
 
   const sharedRecipe = sharing && typeof sharing !== "string" ? sharing : null;
   const sharedSlot = sharedRecipe ? slots.find(s=>s.recipe===sharedRecipe) ?? {id:`library-${sharedRecipe.id}`,day:0,meal:"食谱",recipe:sharedRecipe} : null;
+  const [favoriting,setFavoriting]=useState(false);
+  async function addFavorite(recipe?:Recipe){if(!member||!current()||favoriting)return;setFavoriting(true);try{await historyRequest(member,'',{action:'favorite',id:crypto.randomUUID(),kind:recipe?'recipe':'combo',title:recipe?.title??`${startDate} 菜谱组合`,payload:recipe?{recipe}:{slots}});if(current())setToast('已加入账户收藏。')}catch(e){if(current())setError((e as Error).message)}finally{if(current())setFavoriting(false)}}
+  function fitnessInput(s:Saved['snapshot']){return s.nutritionSnapshotId?[profile?.current,...(profile?.history??[])].find(n=>n?.id===s.nutritionSnapshotId)?.input:null}
+  async function restoreHistory(record:Saved){const s=record.snapshot;if(!member||!accountReady||planning||!await checkLocal(s.preferences,s.slots))return;
+    beginHistory(record.title+'（恢复）',{method:s.method,model:s.model,nutritionSnapshotId:s.nutritionSnapshotId});setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join('、'));setSlots(s.slots);setStartDate(s.startDate);setExtras(s.extras);setChecked(s.checked);setReports(s.reports??{});setFitnessApplied(s.fitnessPlan??null);profileRef.current=fitnessInput(s)??null;setExplanation(s.explanation??'');setPlanSource(s.mode==='fitness'?'历史健身规划':'历史菜单');setAiUsage(null);setPurchaseNotice('');setResetSnapshot(null);setHistoryOpen(false);navigate('plan');setToast('已恢复菜单与采购进度。');}
+  async function regenerateHistory({snapshot:s}:Saved){if(!member||!current()||planning||!accountReady)return;const p=s.preferences;setHistoryOpen(false);navigate('plan');setDraft(p);setAvoidText(p.avoid.join('、'));if(s.mode==='fitness'){const input=fitnessInput(s);if(!input){setToast('已载入用餐偏好，请重新确认健身目标后生成。');requestAnimationFrame(()=>{if(!current())return;const b=document.getElementById('fit-entry');if(b?.getAttribute('aria-expanded')==='false')b.click();b?.focus()});return}await generateFitnessAI(p,{...input,startDate:s.startDate},'')}else if(s.method==='ai')await generateAI({p,note:''});else await generate(p)}
+  async function applyFavorite(item:Favorite){if(!member||!current()||!accountReady||planning)return;if(item.kind==='recipe'&&slots.length&&!fitnessApplied){setHistoryOpen(false);openRecipe(item.payload.recipe);return}
+    const meal=preferences.meals[0];const next=item.kind==='combo'?item.payload.slots:[{id:`0-${meal}`,day:0,meal,recipe:item.payload.recipe}];const p={...preferences,days:1+Math.max(...next.map(s=>s.day)),meals:MEALS.filter(m=>next.some(s=>s.meal===m))};validatePreferences(p);if(!await checkLocal(p,next))return;beginHistory(item.title,{method:'manual'});updatePurchases(next,p.people,'已使用账户收藏。');setPreferences(p);setDraft(p);setSlots(next);setFitnessApplied(null);setAiUsage(null);setExplanation('');setPlanSource('收藏菜谱组合');setHistoryOpen(false);navigate('plan');}
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
+        {member&&<div className="plan-toolbar"><button className="secondary" disabled={!accountReady||!!planning} aria-haspopup="dialog" onClick={()=>setHistoryOpen(true)}>计划历史与收藏</button><span role="status">{{idle:'',invalid:'未保存：请核对饮食限制、餐次和自定义食材后修改。',syncing:'正在同步…',synced:'已同步',pending:'待同步：未保存的修改暂存在本页',conflict:'版本冲突：未覆盖云端修改'}[sync]}</span>{sync==='pending'&&<button onClick={()=>void journal.current?.run()}>重试同步</button>}{sync==='conflict'&&<button onClick={()=>journal.current?.fork()}>另存本地修改为副本</button>}</div>}
+        {member&&historyOpen&&<HistoryLibrary account={member} current={current} close={()=>setHistoryOpen(false)} restore={restoreHistory} regenerate={regenerateHistory} useFavorite={applyFavorite} updated={(id,expected,v,title,deleted)=>{if(active?.track.id!==id||active.track.version!==expected)return;if(deleted){setActive(null);setSync('idle')}else setActive({...active,track:{...active.track,version:v,title:title??active.track.title}})}}/>}
         {error&&!settings&&!detail&&!locationOpen&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{error}</span><button onClick={()=>setError("")} aria-label="关闭错误提示"><X size={17}/></button></div>}
         {saveFailed&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>此设备无法保存当前计划。</span><button className="subtle" onClick={exportBackup}>导出备份</button></div>}
         {view==="plan"&&<>
@@ -512,7 +549,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                 <button className="primary" onClick={()=>void generateAI()} disabled={!!planning||!configReady||!ready||!accountReady||member===undefined}>
                   {planning==="daily"?<LoaderCircle size={18} className="spin"/>:<Sparkles size={18}/>} {planning==="daily"?"正在规划…":"AI 定制计划"}
                 </button>
-                <button className="secondary" onClick={generate} disabled={!!planning||!ready||!accountReady}><CookingPot size={18}/>本地菜谱规划</button>
+                <button className="secondary" onClick={()=>void generate()} disabled={!!planning||!ready||!accountReady}><CookingPot size={18}/>本地菜谱规划</button>
               </div>
               <p className="planner-note">{planning?"正在生成新菜单，当前计划仍可查看。":"使用 AI 时会将用餐需求与偏好发送给所选模型。"}</p>
               {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
@@ -532,6 +569,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <div className="plan-toolbar">
               <span className="source-label">{planSource}</span>
               <button className="secondary" disabled={!slots.length} onClick={()=>setSharing("plan")} aria-haspopup="dialog"><Download size={17}/>保存与分享</button>
+              {member&&active&&<><button className="secondary" disabled={favoriting} onClick={()=>void addFavorite()}>收藏菜谱组合</button><label>当前菜单人数 <select aria-label="当前菜单人数" disabled={!!planning} value={preferences.people} onChange={e=>{const people=Number(e.target.value);updatePurchases(slots,people,'已按人数更新采购数量。');setPreferences(p=>({...p,people}));setDraft(p=>({...p,people}));}}>{Array.from({length:8},(_,i)=><option key={i} value={i+1}>{i+1} 人</option>)}</select></label></>}
               <label className="date-field">开始日期<input aria-label="计划开始日期" type="date" disabled={!!planning} value={startDate} onChange={e=>redate(e.target.value)}/></label>
             </div>
             {purchaseNotice&&<p className="purchase-notice">{purchaseNotice}</p>}
@@ -779,6 +817,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         {detailPresentation.description&&<p>{detailPresentation.description}</p>}
         <h3>食材</h3><div className="detail-ingredients">{detailPresentation.ingredients.map((i,k)=><div key={k}><span>{i.name}</span><b>{formatQuantity(i.quantity*preferences.people/detailPresentation.servings,i.unit)}</b></div>)}</div>
         {fitnessApplied&&detail&&reports[detail.id]&&<><ReportDetails r={reports[detail.id]}/><PortionEditor key={JSON.stringify(detail.ingredients)} recipe={detail} busy={!!planning} save={r=>{const s=slots.find(v=>v.recipe.id===detail.id);if(s)void updateFitMeal(s,'recalculate',r)}}/></>}
+        {member&&detail&&<button className="secondary" disabled={favoriting} onClick={()=>void addFavorite(detail)}>收藏到我的账户</button>}
         <button className="secondary" onClick={()=>{if(detail){setSharing(detail);setDetail(null);}}} aria-haspopup="dialog"><Download size={17}/>保存这道食谱</button>
         <h3>做法</h3><ol className="cooking-steps">{detailPresentation.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
         {planSource.includes('健身')?<div>{error&&<p role="alert" className="inline-error">{error}</p>}<p className="fine-print">请在健身餐单使用「换一道」，以保留饮食限制并重新核算。</p></div>:<div className="detail-apply">

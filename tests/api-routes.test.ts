@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 type ApiRoute = { POST?: (request: Request) => Promise<Response>; GET?: () => Promise<Response> };
-type ApiName = 'plan' | 'places' | 'config' | 'profile/check-recipes' | 'fitness';
+type ApiName = 'plan' | 'places' | 'config' | 'profile/check-recipes' | 'fitness' | 'memory';
 type PostApiName = 'plan' | 'places';
 type Failure = { error: string; code?: string };
 type TestPayloads = {
@@ -33,7 +33,7 @@ type TestPayloads = {
   };
 };
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const names: ApiName[] = ['plan', 'places', 'config', 'profile/check-recipes', 'fitness'];
+const names: ApiName[] = ['plan', 'places', 'config', 'profile/check-recipes', 'fitness','memory'];
 const routes = {} as Record<ApiName, ApiRoute>;
 const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY"];
 const originalEnvironment = new Map(environmentKeys.map((key) => [key, process.env[key]]));
@@ -117,6 +117,7 @@ beforeEach(() => {
   signedIn = false;
   for (const key of environmentKeys) delete process.env[key];
   ledger.exec('DELETE FROM ai_usage; DELETE FROM nutrition_snapshots; DELETE FROM account_profiles');
+  ledger.exec('DELETE FROM food_memory; DELETE FROM account_memory_settings');
   workerGlobals.shikeTestDb = d1;
   // An unmocked call must fail the test instead of reaching a real service.
   globalThis.fetch = async () => { throw new Error("Unexpected live network call in API test"); };
@@ -173,11 +174,26 @@ test("a valid DeepSeek response becomes normalized 0-based meal slots", async ()
   assert.ok(!JSON.stringify(data).includes("test-only"));
 });
 
+test('memory requires opt-in and confirmation; disabling, forgetting and account isolation affect provider context',async()=>{
+  const act=(body:unknown,headers:Record<string,string>={})=>routes.memory.POST!(request('memory',body,{Origin:'https://shike.example.com',...headers}));
+  const swap={action:'swap',ingredient:'西兰花'};
+  assert.equal((await act(swap)).status,401);await signInForLedgerTest();
+  assert.equal((await act(swap)).status,409);assert.equal((await act({action:'enable',enabled:true},{'X-Shike-Expected-Account':'other'})).status,401);
+  assert.equal((await act({action:'enable',enabled:true})).status,200);
+  for(let i=0;i<3;i++)assert.equal((await act(swap)).status,200);
+  async function context(){let input:{confirmedSoftPreferences?:unknown}={};globalThis.fetch=async(_url,opt)=>{input=JSON.parse(JSON.parse(String(opt?.body)).messages[1].content);return modelResponse();};await post('plan',{preferences,apiKey:'fixture-personal'});return input.confirmedSoftPreferences;}
+  assert.equal(await context(),undefined);assert.equal((await act({action:'confirm',ingredient:'西兰花',value:'dislike'})).status,200);
+  assert.deepEqual(await context(),[{ingredient:'西兰花',preference:'dislike'}]);assert.equal((await act({action:'enable',enabled:false})).status,200);assert.equal(await context(),undefined);
+  assert.equal((await act({action:'forget',ingredient:'西兰花'})).status,200);assert.equal(ledger.prepare('SELECT COUNT(*) AS n FROM food_memory').get()?.n,0);
+});
+
 test('saved egg allergy is authoritative for local adoption, AI output and fitness recalculation', async () => {
   const path='profile/check-recipes';
   const check=()=>routes[path].POST!(request(path,{preferences,recipes:[recipe]}));
   assert.equal((await check()).status,401);
   await signInForLedgerTest();
+  ledger.prepare('INSERT INTO account_memory_settings(account_id,enabled) VALUES(?,1)').run('fixture');
+  ledger.prepare('INSERT INTO food_memory(account_id,ingredient,confirmed,updated_at) VALUES(?,?,?,?)').run('fixture','鸡蛋','like','t');
   const dietary={defaults:preferences,hard:{allergies:['egg'],exclusions:[],dietaryPattern:'omnivore',lactoseFree:false},soft:{liked:['鸡蛋'],disliked:[],pantry:[],cuisines:[],equipment:[],methods:[],flavors:[],skill:''}};
   ledger.prepare('INSERT INTO account_profiles(account_id,dietary,updated_at) VALUES(?,?,?)').run('fixture',JSON.stringify(dietary),'fixture-time');
   assert.equal((await check()).status,422);
