@@ -37,6 +37,7 @@ export default function ShikeApp() {
   const [ready,setReady]=useState(false);
   const [toast,setToast]=useState("");
   const [error,setError]=useState("");
+  const [aiError,setAiError]=useState("");
   const [busy,setBusy]=useState("");
   const [settings,setSettings]=useState(false);
   const [settingsTab,setSettingsTab]=useState("ai");
@@ -75,7 +76,7 @@ export default function ShikeApp() {
   const seed=useRef(0);
   const modalRef=useRef<HTMLDivElement>(null);
   const hasAmap=!!amapKey||config.amap;
-  const hasAI=!!apiKey||(provider==="deepseek"?config.deepseek:config.qwen);
+  const hasAI=!!apiKey.trim()||(provider==="deepseek"?config.deepseek:config.qwen);
   const recipes=useMemo(()=>[...RECIPES,...customRecipes],[customRecipes]);
   const ingredients=useMemo(()=>[...aggregateIngredients(slots,preferences.people),...extras],[slots,preferences.people,extras]);
   const checkedSet=useMemo(()=>new Set(checked),[checked]);
@@ -103,7 +104,41 @@ export default function ShikeApp() {
   function openSettings(tab="ai"){setSettingsTab(tab);setSettings(true);setError("");}
   function getPrefs(){return {...draft,avoid:avoidText.split(/[,，、;；\n]/).map(s=>s.trim()).filter(Boolean).slice(0,20)};}
   function generate(){try{const p=getPrefs();const result=generatePlan(p,recipes,++seed.current);setSlots(result);setPreferences(p);setChecked([]);setPlanSource("本地菜谱规划");setExplanation("");setError("");setToast("用餐计划已更新，食材清单已同步。");}catch(e){setError((e as Error).message);}}
-  async function generateAI(){if(!hasAI){openSettings("ai");setToast("先连接你的模型，就能按自然语言定制计划。");return;}setBusy("ai");setError("");try{const p=getPrefs();const result=await post<{slots:MealSlot[];model:string;explanation:string}>("/api/plan",{preferences:p,prompt,provider,model,apiKey});if(!Array.isArray(result.slots)||!result.slots.every((s:MealSlot)=>safeRecipe(s.recipe)))throw new Error("收到的方案不完整，请重试。");setSlots(result.slots);setPreferences(p);setChecked([]);setPlanSource(`AI 规划 · ${result.model}`);setExplanation(result.explanation);setToast("AI 计划已生成，采购清单已同步。");}catch(e){setError((e as Error).name==="TimeoutError"?"模型请求超时，请减少天数后重试。":(e as Error).message);}finally{setBusy("");}}
+  async function generateAI() {
+    setAiError("");
+    if (!hasAI) {
+      openSettings("ai");
+      setToast("先连接你的模型，就能按自然语言定制计划。");
+      return;
+    }
+    setBusy("ai");
+    setError("");
+    try {
+      const p = getPrefs();
+      const result = await post<{ slots: MealSlot[]; model: string; explanation: string }>("/api/plan", {
+        preferences: p, prompt, provider, model, apiKey,
+      });
+      if (!Array.isArray(result.slots) || !result.slots.length || !result.slots.every(slot => safeRecipe(slot.recipe))) {
+        throw new Error("收到的方案不完整，请重试。");
+      }
+      setSlots(result.slots);
+      setPreferences(p);
+      setChecked([]);
+      setPlanSource(`AI 规划 · ${result.model}`);
+      setExplanation(result.explanation);
+      setToast("AI 计划已生成，采购清单已同步。");
+    } catch (error) {
+      if (error instanceof Error && error.name === "TimeoutError") {
+        setAiError("模型请求超时，请减少天数后重试。");
+      } else if (error instanceof Error && !(error instanceof TypeError)) {
+        setAiError(error.message);
+      } else {
+        setAiError("暂时无法连接用餐规划服务，请稍后重试。");
+      }
+    } finally {
+      setBusy("");
+    }
+  }
   function replace(slotId:string){try{const changed=swapRecipe(slots,slotId,preferences,recipes,++seed.current);setSlots(changed);setChecked([]);setPlanSource("菜谱组合规划");setExplanation("");setToast("已换一道，采购清单已重新计算。");}catch(e){setError((e as Error).message);}}
   function toggleItem(id:string){setChecked(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
   async function copyList(){try{await navigator.clipboard.writeText(shoppingText(ingredients,checkedSet));setToast("采购清单已复制。");}catch{download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet));setToast("已改为下载清单文件。");}}
@@ -147,7 +182,20 @@ export default function ShikeApp() {
               <div className="plan-toolbar"><span className="source-label"><Leaf size={14}/>{planSource}</span><label className="date-field">开始日期<input aria-label="计划开始日期" type="date" value={startDate} onChange={e=>{if(e.target.value)setStartDate(e.target.value);}}/></label></div>
               <div className="recipe-grid">{slots.map(slot=><article className="recipe-card" key={slot.id}><div className="recipe-visual"><FoodArt tone={slot.recipe.tone}/><span className="day-tag">第 {slot.day+1} 天 · {slot.meal}</span><button className="icon-button recipe-open" aria-label={`查看${slot.recipe.title}做法`} onClick={()=>openRecipe(slot.recipe,slot.id)}><BookOpen size={16}/></button></div><div className="recipe-body"><div className="recipe-date">{dateLabel(startDate,slot.day)}</div><button className="recipe-title" onClick={()=>openRecipe(slot.recipe,slot.id)}>{slot.recipe.title}</button><p>{slot.recipe.description}</p><div className="recipe-tags">{slot.recipe.tags.slice(0,2).map(t=><span key={t}>{t}</span>)}</div><div className="recipe-footer"><span><Clock3 size={14}/>{slot.recipe.minutes} 分钟</span><button onClick={()=>replace(slot.id)} aria-label={`替换${slot.recipe.title}`}><RefreshCw size={14}/>换一道</button></div></div></article>)}</div>
               {explanation&&<div className="ai-explanation"><Sparkles size={19}/><div><b>这份搭配的思路</b><p>{explanation}</p></div></div>}
-              <section className="ai-panel"><div className="ai-panel-title"><div><span className="spark-box"><Sparkles size={18}/></span><div><h3>有想法？交给 AI 定制</h3><p>告诉它你的口味、安排和特殊偏好。</p></div></div><span className={`connection-badge ${hasAI?"connected":""}`}>{hasAI?"模型已配置":"可选 · 自备模型 Key"}</span></div><textarea aria-label="AI 用餐需求" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={2000} placeholder="例如：这几天想吃清淡一些，晚餐别太复杂，尽量复用食材。" rows={2}/><div className="ai-bottom"><span>仅点击 AI 定制时调用模型</span><button className="dark-button" onClick={generateAI} disabled={!!busy}>{busy==="ai"?<LoaderCircle size={16} className="spin"/>:<Sparkles size={16}/>} {busy==="ai"?"正在规划…":"AI 定制计划"}</button></div></section>
+              <section className="ai-panel">
+                <div className="ai-panel-title">
+                  <div><span className="spark-box"><Sparkles size={18}/></span><div><h3>有想法？交给 AI 定制</h3><p>告诉它你的口味、安排和特殊偏好。</p></div></div>
+                  <span className={`connection-badge ${hasAI?"connected":""}`}>{hasAI?"已设置模型 Key":"可选 · 自备模型 Key"}</span>
+                </div>
+                <textarea aria-label="AI 用餐需求" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={2000} placeholder="例如：这几天想吃清淡一些，晚餐别太复杂，尽量复用食材。" rows={2}/>
+                <div className="ai-bottom">
+                  <span>仅点击 AI 定制时调用模型</span>
+                  <button className="dark-button" onClick={generateAI} disabled={!!busy}>
+                    {busy==="ai"?<LoaderCircle size={16} className="spin"/>:<Sparkles size={16}/>} {busy==="ai"?"正在规划…":"AI 定制计划"}
+                  </button>
+                </div>
+                {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
+              </section>
               <button className="next-step-card" onClick={()=>navigate("shopping")}><span className="basket-circle"><ShoppingBasket size={24}/></span><span><b>食材清单已经准备好</b><small>{ingredients.length} 项食材已合并，带上清单就出发。</small></span><span className="next-step-label">查看清单<ChevronRight size={17}/></span></button>
             </div>
           </div>
