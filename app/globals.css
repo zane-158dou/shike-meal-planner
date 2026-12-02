@@ -25,3 +25,37 @@ input,select,textarea,.keyword-field input,.ai-panel textarea{font-size:16px}
 }
 .date-field input{font-size:13px;width:133px}.hero-chips{gap:20px}.step-strip b{font-size:15px}.next-step-card b{font-size:15px}.ingredient-row b{font-size:16px}.recipe-footer{flex-wrap:wrap;row-gap:7px}.sidebar-label{font-size:14px}.panel-heading>span{font-size:12px}.section-heading p{font-size:14px}.ai-panel h3{font-size:16px}.map-location b{font-size:16px}.map-location small{font-size:12px}.next-step-label{font-size:14px}.page-footer{color:#849075}.fine-print,.field small,.key-note{color:#7f8c73}.recipe-body>p{color:#7f8b73}.recipe-date,.recipe-tags span{color:#82916f}.step-strip small{color:#809071}.channel-option small{color:#7c8c6e}
 @media(max-width:620px){.hero{min-height:290px}.hero-copy>p{max-width:240px;font-size:14px}.hero h1{font-size:30px}.grocery-art{bottom:35px;width:165px;right:-20px}.step-strip b{font-size:13px}.step-strip small{font-size:11px}.diet-options{grid-template-columns:repeat(2,1fr)}.diet-options button{flex-direction:row;font-size:14px;gap:7px}.recipe-title{font-size:16px}.recipe-footer>span,.recipe-footer>button{font-size:12px}.recipe-body>p{font-size:13px;min-height:48px}.day-tag{font-size:11px}.next-step-label{font-size:12px}.next-step-card b{font-size:14px}.next-step-card small{font-size:12px}.next-step-card{align-items:flex-start}.next-step-card .basket-circle{display:none}.section-heading p{font-size:13px}.date-field{font-size:12px}.date-field input{font-size:12px;width:125px}.map-filters{flex-wrap:wrap}.map-filters>.keyword-field{flex-basis:100%}.map-filters>.radius-select{flex:1}.map-filters .primary{font-size:14px;padding:10px 16px}.map-frame{height:420px}.map-location b{font-size:14px;max-width:190px}.map-location small{font-size:11px}.map-footer{flex-wrap:wrap}.map-footer>span{font-size:12px;max-width:none}.map-caption p{font-size:12px}.channel-option b{font-size:15px}.channel-option small{font-size:13px}.ai-bottom{align-items:flex-start}.ai-bottom>span{font-size:12px}.mobile-nav button{font-size:11px}.page-footer{font-size:11px}}
+
+
+/* SHIKE FIT — responsive enhancement, scoped to the existing plan page. */
+.fit-panel{margin:18px 0;padding:0;overflow:hidden}
+.fit-header{width:100%;display:flex;align-items:center;gap:14px;padding:20px;text-align:left;background:transparent;border:0;color:inherit;cursor:pointer}
+.fit-icon{display:grid;place-items:center;width:48px;height:48px;flex-shrink:0;border-radius:16px;background:#e2f0df;color:#2f6746}
+.fit-heading{display:grid;gap:4px;flex:1;min-width:0}
+.fit-heading small{font-size:10px;letter-spacing:.12em;color:#577766;font-weight:700}
+.fit-heading strong{font-size:20px;font-weight:750}
+.fit-heading>span{font-size:13px;opacity:.75}
+.fit-chevron{flex-shrink:0;transition:transform .2s}
+.fit-chevron-open{transform:rotate(180deg)}
+.fit-body{border-top:1px solid rgba(100,120,110,.2);padding:20px;display:grid;gap:16px}
+.fit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fit-body .field{margin:0;min-width:0}
+.fit-body .field input,.fit-body .field select{box-sizing:border-box;width:100%;min-width:0;min-height:42px;border:1px solid rgba(100,120,110,.32);border-radius:10px;padding:9px 10px;background:transparent;color:inherit;font:inherit}
+.fit-weekdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.fit-weekdays button{min-height:42px;border-radius:10px;border:1px solid rgba(100,120,110,.35);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.fit-weekdays button.selected{color:#fff;background:#336449;border-color:#336449}
+.fit-check{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid rgba(100,120,110,.2);border-radius:12px;font-size:13px}
+.fit-check input{margin-top:3px;accent-color:#336449;flex-shrink:0;width:18px;height:18px}
+.fit-check span,.fit-targets>div,.fit-day{display:grid;gap:5px;min-width:0}
+.fit-check small,.fit-results small,.fit-meal-target small{line-height:1.5;opacity:.78}
+.fit-results{display:grid;gap:12px;background:rgba(117,166,116,.12);padding:14px;border-radius:14px}
+.fit-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fit-metrics>div{display:grid;gap:6px;min-width:0}
+.fit-metrics b{font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums}
+.fit-metrics em{font-size:11px;font-style:normal}
+.fit-targets{display:grid;gap:10px;font-size:13px;line-height:1.5}
+.fit-schedule summary{cursor:pointer;font-weight:650;font-size:13px}
+.fit-day{padding:10px 0;border-bottom:1px solid rgba(100,120,110,.2);font-size:12px;line-height:1.5}
+.fit-meal-target{display:grid;gap:3px;font-size:12px;padding:8px;margin:8px 0;border-radius:8px;background:rgba(117,166,116,.12)}
+.fit-body .fine-print{margin:0;line-height:1.6}
+@media(max-width:480px){.fit-header{padding:15px;gap:10px}.fit-body{padding:14px;gap:14px}.fit-fields{gap:10px}.fit-heading strong{font-size:18px}.fit-metrics b{font-size:22px}.fit-body .field input,.fit-body .field select{font-size:16px}.fit-icon{width:42px;height:42px}.fit-weekdays{gap:4px}}
