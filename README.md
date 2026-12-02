@@ -2,12 +2,11 @@
 
 **把用餐计划变成食材清单，再用高德地图找到附近的采购地点。**
 
-食刻是面向家庭日常采购的独立 Web 应用，也是「阿里黑客 song」项目的高德地图首版。它提供可直接使用的本地菜谱规划、食材汇总与采购勾选，并可选连接 AI 模型、Mealie 和高德 Web 服务。
+食刻是面向家庭日常采购的独立 Web 应用，也是「阿里黑客 song」项目的高德地图首版。它提供可直接使用的本地菜谱规划、食材汇总与采购勾选，并可选连接 AI 模型和高德 Web 服务。
 
-- **已部署 Site：** <https://shike-amap-zane.my-team-3593.chatgpt.site>（私人访问，需要所有者登录）
+- **已部署 Site：** <https://shike-amap-zane.my-team-3593.chatgpt.site>（访问权限由 Sites 管理）
 - **GitHub 源码：** <https://github.com/zane-158dou/shike-meal-planner>
 - **版本：** v1.0.0。此仓库存放食刻的独立应用源码，可单独检出运行。
-- **验证：** 35 项自动化测试、TypeScript 类型检查和生产构建通过；浏览器已验证规划与采购保存。高德嵌入地图在云测试环境可能出现安全验证，可使用外部高德入口。真实模型、高德 REST 和 Mealie 实例调用需配置有效密钥后进一步验证。
 
 ## 先用起来
 
@@ -28,20 +27,19 @@
 | 换菜与自选 | 替换单个餐次，从菜谱详情中手动加入计划 | 手动选择需核对整体搭配与备餐条件 |
 | 食材汇总 | 按实际用餐人数缩放，合并重复食材与兼容单位，保留菜谱来源 | 西红柿/番茄等别名统一；kg/g、L/ml、斤可换算；水不进入采购单 |
 | 采购清单 | 按类别查看、勾选、隐藏已购、追加与删除自定义食材、复制或下载文本 | 勾选表示用户自己的采购进度，不代表商家已确认库存 |
-| 计划保存 | 在当前浏览器保存计划、导入菜谱与勾选；导出和恢复 JSON 备份 | 使用 `localStorage`，没有跨设备云同步 |
+| 计划保存 | 在当前浏览器保存计划、个人菜谱与采购进度，支持导出和恢复食刻备份 | 使用 `localStorage`，没有跨设备云同步 |
 | 高德采购地图 | 官方嵌入式周边搜索，设置关键词与半径，打开高德地图 | 直接展示高德结果；不编造商家、库存、价格或到达时间 |
 | 定位 | 用户点击后申请浏览器定位；选择示例城区；手动输入高德坐标 | 浏览器 GPS 坐标在境内做近似 WGS84→GCJ-02 转换；也可直接使用高德坐标 |
 | 高德增强查询 | 配置 Web 服务 Key 后，查询结构化门店列表、解析地址、生成步行/驾车/公交路线链接 | 门店距离是周边搜索返回距离，不能当作实际步行距离 |
 | 可选 AI 定制 | 连接 DeepSeek 或通义千问，按自然语言说明生成结构化餐次和菜谱 | 只在用户点击 AI 按钮时调用；模型失败会报错，不用本地规则冒充成功 |
-| Mealie 互通 | 导入 Mealie JSON，或连接自己已有实例读取菜谱 | 是独立伴随应用，不是完整部署或 fork 的 Mealie |
 
 ### 预算、偏好与实际商品的区别
 
 预算是**选材参考**。本地规划在预算较低时优先选择带「实惠」标签的菜谱，并不计算门店实际售价，也不承诺最终采购金额。AI 生成同样不会提供编造的库存、实时价格或最低价。
 
-排除食材按明确名称和常见别名检查；「素食」偏好允许蛋奶，内置的素食菜谱以纯植物搭配为主。导入菜谱保留原有标签。菜谱标签、估计备餐时间和用户提供的食材说明都不是商家或营养机构的测量数据。
+排除食材按明确名称和常见别名检查。「素食」偏好允许蛋奶，内置的素食菜谱以纯植物搭配为主。菜谱标签、估计备餐时间和用户提供的食材说明都不是商家或营养机构的测量数据。
 
-没有合适的本地菜谱时，系统提示调整条件或导入更多菜谱，不会悄悄忽略排除食材。
+没有合适的本地菜谱时，系统会提示调整备餐时间或饮食偏好，并继续遵循排除食材条件。
 
 ## 为什么没有 Key 也能使用高德
 
@@ -95,31 +93,9 @@ https://www.amap.com/ssr/embed/search
 
 官方参考：[DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)、[阿里云百炼 OpenAI 兼容接口](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)。
 
-## 与 Mealie 的关系
+## 已有食谱与计划备份
 
-食刻实现独立的规划和采购界面，**没有在 Sites 上运行完整的 Mealie Python 服务端，也没有复制 Mealie 的服务端代码**。
-
-有两种接入方式：
-
-### 1. 导入 JSON
-
-在「我的食谱」选择 Mealie JSON 文件。支持：
-
-- 单份 Mealie Recipe 对象；
-- Recipe 对象数组；
-- `{ "data": [...] }` 或 `{ "recipes": [...] }` 包装。
-
-会读取 `recipeIngredient` 中的 `food.name`、`unit.name`、`quantity` 与 `note`，以及 `recipeInstructions`、份数和时长。一次最多导入 100 份菜谱，文件不超过 2 MB，当前设备保留最多 120 份自定义菜谱。
-
-无法结构化的食材原文会保留，数量明确显示为待确认，避免把「盐适量」等内容错误换算为克重。
-
-### 2. 连接自己的 Mealie 实例
-
-在设置中填写 Mealie HTTPS 地址和 API Token，或配置服务端环境变量。当前版本读取列表并拉取前 20 份可访问菜谱的详情，不修改原始 Mealie 数据。
-
-地址需是云端能够访问的 HTTPS 域名；本机地址、局域网 IP、带账号密码的 URL 和重定向不接受。服务器保存的 Mealie Token 只会发送到与其配置匹配的实例地址。
-
-Mealie Token 的创建方式及完整数据协议，以 [Mealie 官方 API 使用说明](https://mealie.io/documentation/getting-started/api-usage/) 和各实例的 `/docs` 为准。
+此前保存的个人菜谱仍可在「我的食谱 → 个人菜谱」查看并用于用餐计划。食刻继续读取 `shike.workspace.v1` 和 `version: 1` 的食刻计划备份，保留菜谱内容、原始来源信息和采购进度。可在「连接与设置 → 计划备份」导出或恢复 `shike-meal-plan.json`，恢复文件需在 16 MiB 以内。
 
 ## 本地开发
 
@@ -154,8 +130,6 @@ npm start
 | `DEEPSEEK_API_KEY` | DeepSeek 模型服务 Key |
 | `DASHSCOPE_API_KEY` | 阿里云百炼 / 通义千问服务 Key |
 | `AMAP_WEB_KEY` | 高德「Web 服务」类型 Key |
-| `MEALIE_BASE_URL` | 已有 Mealie 实例 HTTPS 基址 |
-| `MEALIE_API_TOKEN` | 与该 Mealie 实例匹配的 API Token |
 
 Key 不应写入源码、`NEXT_PUBLIC_*`、GitHub 或 `.openai/hosting.json`。本地 `.env*` / `.dev.vars*` 已列入 Git 忽略规则。配置的存在不等于凭据已验证，需要实际发起对应操作才能确认服务可用。
 
@@ -165,13 +139,22 @@ Key 不应写入源码、`NEXT_PUBLIC_*`、GitHub 或 `.openai/hosting.json`。�
 npm test
 ```
 
-测试覆盖规划约束、份数缩放、重复食材与单位合并、Mealie 导入、地图链接编码和坐标等核心逻辑。可进行额外类型检查：
+测试覆盖规划约束、份数缩放、食材与单位合并、高德链接与坐标，以及 AI 和高德服务端接口。可同时检查类型和生产构建。
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
+npm run build
 ```
 
 测试文件通过 Node 直接执行 TypeScript，因此项目的 `noEmit` 类型检查需允许 `.ts` 扩展名导入，即 `allowImportingTsExtensions: true`。
+
+浏览器端到端测试需要 Python 3.11+ 和 Playwright。运行 `npm start` 后，在另一终端执行以下命令。默认测试 `http://127.0.0.1:8787`，可通过 `SHIKE_E2E_URL` 指定本地测试地址。AI 和高德增强结果由测试提供，可在未配置服务密钥的环境运行。
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python tests/shike-e2e.py
+```
 
 ## 代码结构
 
@@ -180,15 +163,14 @@ npx tsc --noEmit
 | `components/shike-app.tsx` | 计划、清单、地图、食谱库和设置界面 |
 | `components/food-art.tsx` | 原创菜品与采购主题 SVG 插画 |
 | `app/globals.css` | 响应式视觉样式 |
-| `lib/meal-engine.ts` | 内置菜谱、本地筛选、换菜、食材合并与 Mealie JSON 导入 |
+| `lib/meal-engine.ts` | 内置菜谱、本地筛选、换菜与食材合并 |
 | `lib/amap.ts` | 高德链接、示例位置、采购类别建议与坐标转换 |
 | `app/api/config/route.ts` | 仅返回服务是否配置，不返回 Key |
 | `app/api/plan/route.ts` | 可选模型规划请求和返回数据验证 |
 | `app/api/places/route.ts` | 可选高德地址解析、周边查询与坐标转换 |
-| `app/api/mealie/route.ts` | 只读获取 Mealie 菜谱 |
 | `lib/server-helpers.ts` | 请求大小、超时、同源检查、错误与秘密读取边界 |
 | `worker/index.ts` | Cloudflare Worker 入口 |
-| `tests/` | 核心逻辑测试 |
+| `tests/` | 核心逻辑、API 与浏览器端到端测试 |
 | `.openai/hosting.json` | 当前 Site 的部署身份与配置 |
 | `scripts/` | Vinext/Sites 的安装、执行配置和构建支持 |
 
@@ -210,17 +192,17 @@ npx tsc --noEmit
 - 默认计划与采购勾选保留在当前浏览器；清理浏览器数据会删除本机保存内容，可先导出备份。
 - AI 提示与偏好仅在点击 AI 定制时发往所选模型；模型 Key 通过本站服务端转发到固定服务商地址。
 - 定位需要用户主动点击并授权；加载高德地图或发起高德查询时，搜索位置会传给高德。
-- 会话中填写的 API Key、Mealie Token 和位置不进入计划导出文件，也不写入本地计划存储。
+- 会话中填写的 API Key 和位置不进入计划导出文件，也不写入本地计划存储。
 - 应用没有实现盒马/淘宝闪购下单、Agent Pay、自动扣款、库存跟踪或真实商品比价。
 
 ## 第三方与内容来源
 
-- 界面、原创菜谱和 SVG 插画为本项目编写，不使用 Mealie 的截图充当自己的界面。
-- Mealie 是独立项目，协议与版权信息见 [官方仓库](https://github.com/mealie-recipes/mealie)；本项目仅提供 API/JSON 互通。
+- 界面、原创菜谱和 SVG 插画为食刻项目编写。
+- 旧版个人菜谱可能包含 Mealie 来源信息。Mealie 的协议与版权信息见 [Mealie 官方仓库](https://github.com/mealie-recipes/mealie)。
 - 地图、POI、路线及高德品牌属于相应权利方，实际使用遵守[高德开放平台文档和条款](https://developer.amap.com/)。
 - UI 图标使用 [Lucide](https://lucide.dev/)，运行时主要依赖 React、[Vinext](https://github.com/cloudflare/vinext) 和 Cloudflare Workers；各依赖遵循其各自许可。
 - 仓库保留 `vendor/` 与 `scripts/vite/` 中第三方附带的许可说明。本文不替项目所有者新增源码授权协议。
 
 ## 中式食谱目录扩充（开发分支）
 
-新增 `lib/chinese-recipes.ts` 中 90 份原创家常备餐参考，保留原 24 份。包含早餐、盖饭、面食、汤粥、蒸菜、焖饭等。每份包含独立 ID、两人份用量、单位、类别、标签、预计时间和操作步骤；部分方案使用已熟食材或预先浸泡，时间为参考，不是实测或营养认证。AI 规划发送经现有显式条件筛选的候选摘要，优先选择目录 ID，由服务端解析原始菜谱并缩放食材；保留自由生成方案作为补充。Mealie 导入不变。未接入第三方菜谱数据库或商品、支付接口。
+新增 `lib/chinese-recipes.ts` 中 90 份原创家常备餐参考，保留原 24 份。包含早餐、盖饭、面食、汤粥、蒸菜、焖饭等。每份包含独立 ID、两人份用量、单位、类别、标签、预计时间和操作步骤；部分方案使用已熟食材或预先浸泡，时间为参考，不是实测或营养认证。AI 规划发送经现有显式条件筛选的候选摘要，优先选择目录 ID，由服务端解析原始菜谱并缩放食材；保留自由生成方案作为补充。未接入第三方菜谱数据库或商品、支付接口。

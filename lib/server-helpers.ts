@@ -174,14 +174,3 @@ export async function fetchJson(
 export function providerText(value: unknown): string {
   return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
 }
-
-export function publicHttpsBase(input: string): string {
-  let url: URL;
-  try { url = new URL(input); } catch { throw new ApiError("请填写完整的 HTTPS Mealie 地址。"); }
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
-  const blockedSuffixes = ["localhost", ".localhost", ".local", ".internal", ".lan", ".home", ".test", ".invalid", ".example", ".onion", ".svc", ".arpa"];
-  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443") || url.search || url.hash || host.includes(":") || /^\d+(\.\d+)*$/.test(host) || !host.includes(".") || blockedSuffixes.some((suffix) => host === suffix || host.endsWith(suffix)) || !/^[a-z0-9.-]+\.[a-z]{2,63}$/.test(host)) {
-    throw new ApiError("Mealie 需要可公开访问的 HTTPS 域名，不支持本机、内网、IP 地址或带登录信息的 URL。");
-  }
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-}
