@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleUserRound, LoaderCircle, Mail, X } from 'lucide-react';
 import { ShikeDialog } from './shike-dialog';
 import styles from './account-entry.module.css';
+import { PersonalCenter } from './personal-center';
+import center from './personal-center.module.css';
+import type { ProfileData } from '../lib/profile-types';
 
 type Member = { id:string; email:string; role:'user'|'admin'; membership:'free'|'plus' };
 export type AccountRetry = { label:string; run:()=>void };
@@ -15,7 +18,7 @@ function isMember(value:unknown): value is Member {
   return typeof u.id==='string' && typeof u.email==='string' && (u.role==='user'||u.role==='admin') && (u.membership==='free'||u.membership==='plus');
 }
 
-export function AccountEntry({retry,clearRetry,notify}:{retry:AccountRetry|null;clearRetry:()=>void;notify:(message:string)=>void}) {
+export function AccountEntry({retry,clearRetry,notify,onMemberChange,profile,onProfileChange}:{retry:AccountRetry|null;clearRetry:()=>void;notify:(message:string)=>void;onMemberChange:(id:string|null)=>void;profile:ProfileData|null;onProfileChange:(data:ProfileData)=>void}) {
   const [user,setUser]=useState<Member|null>(null);
   const [open,setOpen]=useState(Boolean(retry));
   const [step,setStep]=useState<'email'|'code'>('email');
@@ -31,7 +34,8 @@ export function AccountEntry({retry,clearRetry,notify}:{retry:AccountRetry|null;
   const resumeButton=useRef<HTMLButtonElement>(null);
   const consumed=useRef(false);
   const previous=useRef<Member|null>(null);
-  const commitUser=useCallback((u:Member|null)=>{previous.current=u;setUser(u);},[]);
+  const reported=useRef<string|null|undefined>(undefined);
+  const commitUser=useCallback((u:Member|null)=>{previous.current=u;setUser(u);const id=u?.id??null;if(id!==reported.current){reported.current=id;onMemberChange(id);}},[onMemberChange]);
   const cancelRequests=useCallback(()=>{generation.current++;active.current?.abort();},[]);
   const restore=useCallback(async()=>{
     if(active.current)return;
@@ -78,16 +82,16 @@ export function AccountEntry({retry,clearRetry,notify}:{retry:AccountRetry|null;
     }catch(e){if(!request.signal.aborted)setError(e instanceof Error && !(e instanceof TypeError) && e.name!=='TimeoutError'?e.message:unavailable);}
     finally{if(active.current===request){active.current=null;setBusy(null);}}
   }
-  const title=user?'我的账户':step==='code'?'验证邮箱':'登录食刻';
+  const title=user?(retry?'我的账户':'我的食刻'):step==='code'?'验证邮箱':'登录食刻';
   return <>
     <button className={`secondary ${styles.trigger}`} aria-haspopup="dialog" onClick={()=>{setOpen(true);void restore();}}><CircleUserRound size={18} aria-hidden="true"/>{user?'账户':'登录'}</button>
-    {open&&<ShikeDialog titleId="account-title" className={styles.dialog} onDismiss={dismiss}>
+    {open&&<ShikeDialog titleId="account-title" className={user&&!retry?center.dialog:styles.dialog} onDismiss={dismiss}>
       <div className="modal-heading"><h2 id="account-title">{title}</h2><button className="icon-button" aria-label="关闭账户窗口" onClick={dismiss}><X size={20}/></button></div>
       <div className={styles.body}>
         {sessionWarning&&!error&&<p className="inline-error" role="status">{sessionWarning}</p>}
         {user?<>
-          <div className={styles.identity}><CircleUserRound size={28} aria-hidden="true"/><div><strong>{user.email}</strong><small>{user.membership==='plus'?'Plus 会员':'免费账户'} · {user.role==='admin'?'管理员':'普通用户'}</small></div></div>
-          <p className={styles.note}>{retry?`已登录。是否按刚才的选择重新生成${retry.label}？`:'计划和采购进度保存在当前设备，退出登录不会删除它们。'}</p>
+          {retry?<><div className={styles.identity}><CircleUserRound size={28} aria-hidden="true"/><div><strong>{user.email}</strong><small>{user.membership==='plus'?'Plus 会员':'免费账户'} · {user.role==='admin'?'管理员':'普通用户'}</small></div></div>
+          <p className={styles.note}>已登录。是否按刚才的选择重新生成{retry.label}？</p></>:<PersonalCenter key={user.id} member={user} profile={profile} isCurrent={()=>previous.current?.id===user.id} onProfileChange={onProfileChange} onExpired={()=>{cancelRequests();commitUser(null);setNotice('登录状态已过期，请重新登录。');}}/>}
           {retry?<><button ref={resumeButton} className="primary" onClick={()=>{if(consumed.current)return;consumed.current=true;dismiss();retry.run();}}>重新生成{retry.label}</button><button className="secondary" onClick={dismiss}>暂不生成</button></>:<button className="secondary" disabled={!!busy} onClick={()=>void submit('logout')}>{busy?'正在退出…':'退出登录'}</button>}
         </>:<form className={styles.form} onSubmit={e=>{e.preventDefault();void submit(step==='email'?'otp':'verify');}}>
           <p className={styles.note}>{step==='code'?<>验证码已发往 <strong>{email}</strong>。请检查收件箱或垃圾邮件。</>:retry?`使用共享模型生成${retry.label}需要登录。刚才的选择已保留。`:'通过邮箱验证码登录，即可使用共享模型。本地菜谱规划无需登录。'}</p>

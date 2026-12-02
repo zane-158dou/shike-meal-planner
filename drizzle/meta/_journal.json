@@ -22,6 +22,13 @@
       "when": 1796251091738,
       "tag": "0002_auth_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796252010028,
+      "tag": "0003_account_profiles",
+      "breakpoints": true
     }
   ]
 }

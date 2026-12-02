@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Activity, BookOpen, Leaf, Pencil, ShieldCheck, Utensils } from 'lucide-react';
+import { sports, validateFitnessProfile, type FitnessProfile } from '../lib/fitness';
+import type { DietaryProfile, ProfileData } from '../lib/profile-types';
+import s from './personal-center.module.css';
+
+type Patch = Partial<Pick<ProfileData,'nickname'|'dietary'|'fitness'>>;
+type FormProps = { save:(patch:Patch)=>void; busy:boolean };
+const softNames = {liked:'喜爱的食材',disliked:'不喜欢的食材',pantry:'常备食材',cuisines:'偏好菜系',equipment:'可用厨具',methods:'烹饪方式',flavors:'偏好口味'} as const;
+const softKeys = Object.keys(softNames) as (keyof typeof softNames)[];
+const weekdays = ['周日','周一','周二','周三','周四','周五','周六'];
+const str = (f:FormData,k:string)=>String(f.get(k)??'').trim();
+const terms = (f:FormData,k:string)=>Array.from(new Set(str(f,k).split(/[,，、;；\n]/u).map(x=>x.trim()).filter(Boolean)));
+const date = (v:string)=>new Date(v).toLocaleString('zh-CN',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+function Label({title,children}:{title:string;children:ReactNode}){return <label className={s.label}>{title}{children}</label>;}
+function Num({name,title,min,max,value,decimal=false}:{name:string;title:string;min:number;max:number;value?:number;decimal?:boolean}) {return <Label title={title}><input name={name} type="number" required min={min} max={max} step={decimal?'any':1} defaultValue={value}/></Label>;}
+function Select({name,title,options,value}:{name:string;title:string;options:Record<string,string>;value?:string}){return <Label title={title}><select required name={name} defaultValue={value??''}><option disabled value="">请选择</option>{Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Label>;}
+function Block({title,hint,children}:{title:string;hint:string;children:ReactNode}){return <section className={s.block}><h3>{title}</h3><p className={s.hint}>{hint}</p>{children}</section>;}
+function Save({busy,label}:{busy:boolean;label:string}){return <button className="primary" disabled={busy}>{busy?'正在处理…':label}</button>;}
+
+function DietForm({data,save,busy}:{data:DietaryProfile|null}&FormProps){
+  const [error,setError]=useState('');const d=data?.defaults;
+  function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const meals=f.getAll('meals').map(String);if(!meals.length){setError('请至少选择一餐。');return;}setError('');
+    const soft={...Object.fromEntries(softKeys.map(k=>[k,terms(f,k)])),skill:str(f,'skill')} as DietaryProfile['soft'];
+    save({dietary:{defaults:{people:Number(f.get('people')),days:Number(f.get('days')),maxMinutes:Number(f.get('maxMinutes')),budget:Number(f.get('budget')),meals,diet:str(f,'diet'),avoid:[]},hard:{allergies:terms(f,'allergies'),exclusions:terms(f,'exclusions'),dietaryPattern:str(f,'pattern') as DietaryProfile['hard']['dietaryPattern'],lactoseFree:f.has('lactoseFree')},soft}});}
+  return <form onSubmit={submit}><fieldset className={s.stack} disabled={busy}>
+    <Block title="日常用餐" hint="保存后，这些设置将用于之后的餐食规划。"><div className={s.grid}>
+      <Num name="people" title="用餐人数（1–8 人）" min={1} max={8} value={d?.people}/><Num name="days" title="计划天数（1–7 天）" min={1} max={7} value={d?.days}/>
+      <Num name="maxMinutes" title="每餐时间（10–180 分钟）" min={10} max={180} value={d?.maxMinutes}/><Num name="budget" title="预算参考（元）" min={0} max={100000} decimal value={d?.budget}/>
+      <Select name="diet" title="餐食方向" value={d?.diet} options={{balanced:'均衡饮食',protein:'高蛋白',vegetarian:'偏素食',quick:'快手餐'}}/>
+      <fieldset className={s.checks}><legend>规划餐次</legend>{['早餐','午餐','晚餐'].map(m=><label key={m}><input type="checkbox" name="meals" value={m} defaultChecked={d?.meals.includes(m)}/>{m}</label>)}</fieldset></div></Block>
+    <Block title="必须遵守的饮食限制" hint="过敏、忌口与饮食规则不是口味偏好。多个食材请用顿号隔开。"><div className={s.grid}>
+      <Label title="过敏原"><input name="allergies" defaultValue={data?.hard.allergies.join('、')}/></Label><Label title="必须排除的食材"><input name="exclusions" defaultValue={[...new Set([...(data?.hard.exclusions??[]),...(d?.avoid??[])])].join('、')}/></Label>
+      <Select name="pattern" title="饮食规则" value={data?.hard.dietaryPattern} options={{omnivore:'无特定限制',vegetarian:'蛋奶素',vegan:'纯素',halal:'清真'}}/><label className={s.check}><input type="checkbox" name="lactoseFree" defaultChecked={data?.hard.lactoseFree}/>需要无乳糖饮食</label></div></Block>
+    <Block title="可灵活调整的偏好" hint="只填写在意的项目；偏好不会替代上面的硬性限制。多项用顿号隔开。"><div className={s.grid}>{softKeys.map(k=><Label key={k} title={softNames[k]}><input name={k} defaultValue={data?.soft[k].join('、')}/></Label>)}<Label title="烹饪熟练度"><input name="skill" defaultValue={data?.soft.skill}/></Label></div></Block>
+    {error&&<p role="alert" className="inline-error">{error}</p>}<Save busy={busy} label="保存饮食档案"/></fieldset></form>;
+}
+
+function FitnessForm({data,save,busy}:{data:FitnessProfile|null}&FormProps){
+  const [days,setDays]=useState<number[]>(data?.trainingDays??[]);const [detail,setDetail]=useState(!(data?.trainingDays.length&&!data.sessions));const [error,setError]=useState('');
+  function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const sessions=detail?days.map(weekday=>({weekday,sport:str(f,'sport'+weekday) as keyof typeof sports,minutes:Number(f.get('min'+weekday)),activeKcal:Number(f.get('kcal'+weekday))})):undefined;
+    try {
+      const parsed=validateFitnessProfile({age:Number(f.get('age')),heightCm:Number(f.get('height')),weightKg:Number(f.get('weight')),sex:str(f,'sex'),activity:str(f,'activity'),goal:str(f,'goal'),startDate:str(f,'startDate'),periodSupport:f.has('periodSupport'),confirmed:f.has('confirmed'),trainingDays:days,sessions,trainingCalories:sessions?.length?Math.round(sessions.reduce((n,x)=>n+x.activeKcal,0)/sessions.length):Number(f.get('trainingCalories'))});
+      const pattern=str(f,'fitPattern') as FitnessProfile['dietaryPattern'];
+      setError('');save({fitness:{...parsed,allergies:terms(f,'fitAllergies'),exclusions:terms(f,'fitExclusions'),...(pattern?{dietaryPattern:pattern}:{}),lactoseFree:f.has('fitLactoseFree')}});
+    } catch(e){setError(e instanceof Error?e.message:'请检查输入。');}}
+  return <form onSubmit={submit}><fieldset disabled={busy} className={s.stack}>
+    <Block title="身体与目标" hint="填写实际数据，用于估算能量需求。"><div className={s.grid}>
+      <Num name="age" title="年龄（19–78 岁）" min={19} max={78} value={data?.age}/><Select name="sex" title="公式使用的生理性别" value={data?.sex} options={{female:'女性',male:'男性'}}/>
+      <Num name="height" title="身高（120–220 cm）" min={120} max={220} decimal value={data?.heightCm}/><Num name="weight" title="体重（30–250 kg）" min={30} max={250} decimal value={data?.weightKg}/>
+      <Select name="activity" title="日常活动（不含训练）" value={data?.activity} options={{sedentary:'大多静坐',light:'轻度活动',active:'经常活动'}}/><Select name="goal" title="当前目标" value={data?.goal} options={{maintain:'维持体重',gain:'增重增肌',lose:'减脂',recovery:'恢复支持'}}/>
+      <Label title="计划开始日期"><input type="date" name="startDate" required defaultValue={data?.startDate}/></Label><label className={s.check}><input type="checkbox" name="periodSupport" defaultChecked={data?.periodSupport}/>需要经期饮食照顾</label></div></Block>
+    <Block title="每周训练" hint="选择固定训练日；未选择的日期按休息日估算。"><div className={s.days}>{[1,2,3,4,5,6,0].map(n=><button type="button" key={n} aria-pressed={days.includes(n)} onClick={()=>setDays(d=>d.includes(n)?d.filter(v=>v!==n):[...d,n])}>{weekdays[n]}</button>)}</div>
+      {!!days.length&&<><label className={s.check}><input type="checkbox" checked={detail} onChange={e=>setDetail(e.target.checked)}/>分别填写每个训练日</label>{detail?days.map(n=>{const t=data?.sessions?.find(x=>x.weekday===n);return <fieldset className={s.session} key={n}><legend>{weekdays[n]}</legend><Select name={'sport'+n} title="运动类型" value={t?.sport} options={sports}/><Num name={'min'+n} title="时长（1–480 分钟）" min={1} max={480} value={t?.minutes}/><Num name={'kcal'+n} title="额外消耗（1–2000 kcal）" min={1} max={2000} decimal value={t?.activeKcal}/></fieldset>}):<Num name="trainingCalories" title="每次额外消耗（1–2000 kcal）" min={1} max={2000} decimal value={data?.trainingCalories||undefined}/>}</>}</Block>
+    <details className={s.block}><summary>健身档案的附加饮食限制</summary><p className={s.hint}>可选。与饮食档案的硬性限制共同生效。多个食材请用顿号隔开。</p><div className={s.grid}>
+      <Label title="训练计划过敏原"><input name="fitAllergies" defaultValue={data?.allergies?.join('、')}/></Label><Label title="训练计划排除食材"><input name="fitExclusions" defaultValue={data?.exclusions?.join('、')}/></Label>
+      <Label title="训练计划饮食规则"><select name="fitPattern" defaultValue={data?.dietaryPattern??''}><option value="">不额外指定</option><option value="omnivore">不限</option><option value="vegetarian">蛋奶素</option><option value="vegan">纯素</option><option value="halal">清真</option></select></Label><label className={s.check}><input type="checkbox" name="fitLactoseFree" defaultChecked={data?.lactoseFree}/>训练计划需无乳糖</label></div></details>
+    <label className={s.consent}><input name="confirmed" type="checkbox" required/>我确认自己是健康成年人，不处于孕哺期，无需临床营养干预；了解此估算不能代替医疗建议。</label>{error&&<p role="alert" className="inline-error">{error}</p>}<Save busy={busy} label="保存健身档案并计算"/></fieldset></form>;
+}
+
+function Nutrition({profile}:{profile:ProfileData}){
+  const [id,setId]=useState('');const current=profile.current;const snap=profile.history.find(x=>x.id===id)??current;
+  if(!snap)return <Block title="营养估算" hint="还没有计算记录。填写健身档案并保存后，这里会列出基础代谢、每日消耗和营养目标。"><span/></Block>;
+  const r=snap.result;return <section className={s.block}><div className={s.heading}><div><div className={s.kicker}>NUTRITION JOURNAL</div><h3>{snap.id===current?.id?'当前营养估算':'历史营养估算'}</h3></div><label className={s.version}><span>查看记录</span><select value={snap.id===current?.id?'':snap.id} onChange={e=>setId(e.target.value)}><option value="">当前结果</option>{profile.history.filter(x=>x.id!==current?.id).map(x=><option key={x.id} value={x.id}>{date(x.createdAt)}</option>)}</select></label></div>
+    <div className={s.metrics}>{[['基础代谢 · BMR',r.bmr],['日均消耗 · TDEE',r.averageTdee]].map(([label,value])=><div key={label}><span>{label}</span><strong>{value}<small> kcal / 天</small></strong></div>)}</div>
+    <div className={s.targets}>{(['training','rest'] as const).map((k,i)=><div key={k}><h4>{i?'休息日':'训练日'} <small>消耗 {i?r.restTdee:r.trainingTdee} kcal</small></h4><p>目标 <b>{r[k].kcal} kcal</b></p><p>蛋白质 {r[k].protein} g · 碳水 {r[k].carbs} g · 脂肪 {r[k].fat} g</p></div>)}</div>
+    <p className={s.hint}>计算于 {date(snap.createdAt)} · 公式 {snap.formulaVersion}</p></section>;
+}
+
+const tabs=[{name:'档案总览',icon:BookOpen},{name:'饮食档案',icon:Utensils},{name:'健身档案',icon:Activity}];
+export function PersonalCenter({member,profile,isCurrent,onProfileChange,onExpired}:{member:{id:string;email:string;membership:string;role:string};profile:ProfileData|null;isCurrent:()=>boolean;onProfileChange:(p:ProfileData)=>void;onExpired:()=>void}){
+  const [tab,setTab]=useState(0);const [editing,setEditing]=useState(false);const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');const [error,setError]=useState('');const active=useRef<AbortController|null>(null);
+  useEffect(()=>()=>active.current?.abort(),[]);
+  async function request(patch?:Patch){if(active.current)return;const ctrl=new AbortController();active.current=ctrl;setBusy(true);setMessage('');setError('');try{
+    const res=await fetch('/api/profile',{method:patch?'PUT':'GET',credentials:'same-origin',cache:'no-store',headers:{'X-Shike-Expected-Account':member.id,...(patch?{'Content-Type':'application/json'}:{})},...(patch?{body:JSON.stringify(patch)}:{}),signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(20000)])});if(!isCurrent()||ctrl.signal.aborted)return;if(res.status===401){onExpired();return;}const data=await res.json() as (ProfileData & {error?:unknown})|null;if(!isCurrent()||ctrl.signal.aborted)return;if(!res.ok)throw Error(typeof data?.error==='string'?data.error:'档案请求失败。');if(!data||!Array.isArray(data.history)||typeof data.nickname!=='string')throw Error('未收到有效档案。');onProfileChange(data);setMessage(patch?'档案已保存。':'档案已重新读取。');setEditing(false);
+  }catch(e){if(!ctrl.signal.aborted&&isCurrent())setError(e instanceof Error&&!(e instanceof TypeError)&&e.name!=='TimeoutError'?e.message:'无法连接档案服务，请稍后重试。');}finally{if(!ctrl.signal.aborted){active.current=null;setBusy(false);}}}
+  return <div className={s.stack}><header className={s.identity}><div className={s.emblem}><Leaf size={28} aria-hidden="true"/></div><div className={s.identityText}><span className={s.kicker}>SHIKE / 个人档案</span><h3>{profile?.nickname||'我的食刻档案'}</h3><p>{member.email}</p></div><span className={s.badge}><ShieldCheck size={15}/>{member.membership==='plus'?'Plus 会员':'免费账户'}{member.role==='admin'?' · 管理员':''}</span></header>
+    {profile?<><nav className={s.nav} aria-label="个人档案栏目">{tabs.map(({name,icon:Icon},i)=><button key={name} disabled={busy} aria-pressed={tab===i} onClick={()=>{setTab(i);setMessage('');setError('');}}><Icon size={16} aria-hidden="true"/>{name}</button>)}</nav>
+      <div hidden={tab!==0} className={s.stack}><Nutrition profile={profile}/><div className={s.meta}><div><strong>账户昵称</strong><p>{profile.nickname||'未设置昵称'}</p></div><button className="secondary" type="button" disabled={busy} onClick={()=>setEditing(!editing)}><Pencil size={14}/>{editing?'取消':'编辑昵称'}</button></div>{editing&&<form className={s.stack} onSubmit={e=>{e.preventDefault();void request({nickname:str(new FormData(e.currentTarget),'nickname')});}}><Label title="昵称"><input name="nickname" maxLength={32} defaultValue={profile.nickname}/></Label><Save busy={busy} label="保存昵称"/></form>}<div className={s.sync}><p className={s.hint}>档案更新时间：{profile.updatedAt?date(profile.updatedAt):'尚未保存'}</p><button className="text-link" disabled={busy} onClick={()=>void request()}>{busy?'正在处理…':'重新读取'}</button></div></div>
+      <div hidden={tab!==1}><DietForm key={JSON.stringify(profile.dietary)} data={profile.dietary} save={request} busy={busy}/></div><div hidden={tab!==2}><FitnessForm key={JSON.stringify(profile.fitness)} data={profile.fitness} save={request} busy={busy}/></div>
+    </>:<section className={s.block}><h3>读取账户档案</h3><p className={s.hint}>若未显示，请重新读取。不会更改已保存的数据。</p><button className="secondary" disabled={busy} onClick={()=>void request()}>{busy?'正在读取…':'重新读取档案'}</button></section>}
+    {message&&<p role="status" className={s.success}>{message}</p>}{error&&<p role="alert" className="inline-error">{error}</p>}</div>;
+}

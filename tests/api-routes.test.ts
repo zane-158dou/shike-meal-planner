@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 type ApiRoute = { POST?: (request: Request) => Promise<Response>; GET?: () => Promise<Response> };
-type ApiName = "plan" | "places" | "config";
-type PostApiName = Exclude<ApiName, "config">;
+type ApiName = 'plan' | 'places' | 'config' | 'profile/check-recipes' | 'fitness';
+type PostApiName = 'plan' | 'places';
 type Failure = { error: string; code?: string };
 type TestPayloads = {
   plan: {
@@ -33,7 +33,7 @@ type TestPayloads = {
   };
 };
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const names: ApiName[] = ["plan", "places", "config"];
+const names: ApiName[] = ['plan', 'places', 'config', 'profile/check-recipes', 'fitness'];
 const routes = {} as Record<ApiName, ApiRoute>;
 const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY"];
 const originalEnvironment = new Map(environmentKeys.map((key) => [key, process.env[key]]));
@@ -116,7 +116,7 @@ before(async () => {
 beforeEach(() => {
   signedIn = false;
   for (const key of environmentKeys) delete process.env[key];
-  ledger.exec("DELETE FROM ai_usage");
+  ledger.exec('DELETE FROM ai_usage; DELETE FROM nutrition_snapshots; DELETE FROM account_profiles');
   workerGlobals.shikeTestDb = d1;
   // An unmocked call must fail the test instead of reaching a real service.
   globalThis.fetch = async () => { throw new Error("Unexpected live network call in API test"); };
@@ -171,6 +171,29 @@ test("a valid DeepSeek response becomes normalized 0-based meal slots", async ()
   assert.equal(data.slots[0].meal, "晚餐");
   assert.equal(data.slots[0].recipe.source, "AI");
   assert.ok(!JSON.stringify(data).includes("test-only"));
+});
+
+test('saved egg allergy is authoritative for local adoption, AI output and fitness recalculation', async () => {
+  const path='profile/check-recipes';
+  const check=()=>routes[path].POST!(request(path,{preferences,recipes:[recipe]}));
+  assert.equal((await check()).status,401);
+  await signInForLedgerTest();
+  const dietary={defaults:preferences,hard:{allergies:['egg'],exclusions:[],dietaryPattern:'omnivore',lactoseFree:false},soft:{liked:['鸡蛋'],disliked:[],pantry:[],cuisines:[],equipment:[],methods:[],flavors:[],skill:''}};
+  ledger.prepare('INSERT INTO account_profiles(account_id,dietary,updated_at) VALUES(?,?,?)').run('fixture',JSON.stringify(dietary),'fixture-time');
+  assert.equal((await check()).status,422);
+  globalThis.fetch=async (_url,options)=>{
+    const sent=JSON.parse(String(options?.body)).messages[1].content;
+    assert.deepEqual(JSON.parse(sent).savedHardConstraints.allergies,['egg']);
+    assert.ok(!sent.includes('test@example.invalid'));
+    return modelResponse();
+  };
+  await post('plan',{preferences,apiKey:'fixture-personal',hard:{allergies:[]}},422,'PROFILE_CONSTRAINT_MISMATCH');
+  const fit=await routes.fitness.POST!(request('fitness',{action:'recalculate',day:0,meal:'晚餐',preferences:{...preferences,people:1},recipe:{...recipe,servings:1},fitness:{age:30,weightKg:65,heightCm:172,activity:'light',goal:'maintain',sex:'male',trainingDays:[],trainingCalories:0,startDate:'2026-06-01',periodSupport:false,confirmed:true,allergies:[]}}));
+  assert.equal(fit.status,422); assert.equal((await fit.json() as Failure).code,'FITNESS_CONSTRAINT_MISMATCH');
+  ledger.prepare('DELETE FROM account_profiles').run();
+  assert.equal((await check()).status,200);
+  ledger.prepare('INSERT INTO nutrition_snapshots(id,account_id,created_at,formula_version,input,result) VALUES(?,?,?,?,?,?)').run('saved-fit','fixture','t','fixture',JSON.stringify({allergies:['egg'],weightKg:65}),'{}');
+  assert.equal((await check()).status,422);
 });
 
 test('guest cannot spend either shared provider key or reserve usage', async () => {
