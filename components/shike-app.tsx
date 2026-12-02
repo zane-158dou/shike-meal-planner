@@ -592,7 +592,7 @@ export default function ShikeApp() {
             {matchingRecipes.map(recipe => {
               const { description, source } = recipePresentation(recipe);
               return <article className="recipe-card library-recipe" key={recipe.id}>
-                <FoodArt tone={recipe.tone}/>
+                {RECIPES.includes(recipe) && <button type="button" className="recipe-cover" onClick={() => openRecipe(recipe)} aria-label={`打开${recipe.title}食谱`} aria-haspopup="dialog"><FoodArt recipe={recipe}/></button>}
                 <div className="recipe-body">
                   {source&&source!=="食刻内置菜谱"&&<span className="recipe-date">{source}</span>}
                   <h2><button className="recipe-title" onClick={() => openRecipe(recipe)}>{recipe.title}</button></h2>
@@ -603,7 +603,7 @@ export default function ShikeApp() {
             })}
           </div> : <div className="empty-state"><BookOpen size={30}/><h2>没有找到食谱</h2><p>试试其他菜名、食材或分类。</p><button className="secondary" onClick={()=>{setRecipeSearch("");setRecipeFilter("全部");}}>清除筛选</button></div>}
         </>}
-        <footer className="page-footer"><span className="save-status">{ready?(saveFailed?"计划保存失败":"计划保存在此设备"):"正在准备"}</span><span>食刻 SHIKE</span></footer>
+        <footer className="page-footer">{view === 'recipes' && <a href="/recipe-images/credits.html">食谱图片来源</a>}<span className="save-status">{ready?(saveFailed?"计划保存失败":"计划保存在此设备"):"正在准备"}</span><span>食刻 SHIKE</span></footer>
       </main>
     </div>
     {view==="shopping"&&<div className="shopping-mobile-action"><button className="primary full" onClick={()=>navigate("map")}><MapPin size={19}/>找附近超市</button></div>}
