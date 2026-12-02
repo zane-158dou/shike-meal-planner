@@ -5,6 +5,8 @@ import Image from "next/image";
 import { BookOpen, CalendarDays, ShoppingBasket, MapPin, Settings2, Sparkles, Plus, Minus, Check, ChevronDown, Clock3, Users, RefreshCw, Search, LocateFixed, ExternalLink, Download, Upload, X, Copy, CheckCheck, Navigation, SlidersHorizontal, Store, CircleHelp, ChevronRight, LoaderCircle, KeyRound, CookingPot, Car, Footprints, Bus, Trash2 } from "lucide-react";
 import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, reconcileShoppingChecks, formatQuantity, shoppingText, validatePreferences, containsAvoided, type Preferences, type Recipe, type MealSlot, type ShoppingItem } from "@/lib/meal-engine";
 import { PRESET_LOCATIONS, getEmbedUrl, getSearchUrl, getNavigationUrl, shoppingSuggestions, wgs84ToGcj02, validCoordinate, type MapLocation } from "@/lib/amap";
+import { readShareArchive, restoreShareArchive } from "@/lib/recipe-archive";
+import { RecipeShare } from "./recipe-share";
 import { FoodArt } from "./food-art";
 import { ShikeDialog } from "./shike-dialog";
 import { FitnessPanel } from "./fitness-panel";
@@ -61,6 +63,10 @@ function AmapDisclosure({ src, onOpen, children }: { src: string; onOpen: () => 
 }
 
 export default function ShikeApp() {
+  const [sharing,setSharing]=useState<"plan"|"favorites"|Recipe|null>(null);
+  useEffect(() => {
+    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/recipe-offline-sw.js").catch(() => {});
+  }, []);
   const [view,setView]=useState<View>("plan");
   const [preferences,setPreferences]=useState<Preferences>(DEFAULTS);
   const [draft,setDraft]=useState<Preferences>(DEFAULTS);
@@ -343,8 +349,8 @@ export default function ShikeApp() {
   function replace(slotId:string){try{const changed=swapRecipe(slots,slotId,preferences,recipes,++seed.current);updatePurchases(changed,preferences.people,"已换一道，采购清单已更新。");setSlots(changed);setFitnessApplied(null);setPlanSource("菜谱组合规划");setExplanation("");setAiUsage(null);setError("");}catch(e){setError((e as Error).message);}}
   function toggleItem(id:string){setChecked(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
   async function copyList(){try{await navigator.clipboard.writeText(shoppingText(ingredients,checkedSet));setToast("采购清单已复制。");}catch{download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet));setToast("已改为下载清单文件。");}}
-  function exportBackup(){download("shike-meal-plan.json",JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation},null,2),"application/json");setToast("计划已导出，可在连接设置中恢复。");}
-  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setFitnessApplied(null);setPurchaseNotice("");setResetSnapshot(null);setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
+  function exportBackup(){try {const share=readShareArchive(localStorage);download("shike-meal-plan.json",JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation,...(share.favorites.length||Object.keys(share.checks).length?{share}:{})},null,2),"application/json");setToast("计划已导出，可在高级设置的计划备份中恢复。");} catch {setError("无法读取本机收藏或生成备份。");}}
+  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);if(s.share!==undefined)restoreShareArchive(localStorage,s.share);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setFitnessApplied(null);setPurchaseNotice("");setResetSnapshot(null);setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
   function locate() {
     if (locating) return;
     setError("");
@@ -371,6 +377,8 @@ export default function ShikeApp() {
   function openRecipe(r:Recipe){setDetail(r);setTargetSlot("");setError("");}
   function applyRecipe(){if(!detail||!targetSlot||planning)return;if(containsAvoided(detail,preferences.avoid)){setError("这道菜包含你已排除的食材，请选择其他菜谱。");return;}const next=slots.map(s=>s.id===targetSlot?{...s,recipe:detail}:s);updatePurchases(next,preferences.people,"已替换计划中的菜谱。");setSlots(next);setFitnessApplied(null);setPlanSource("自选菜谱组合");setExplanation("");setAiUsage(null);setDetail(null);}
 
+  const sharedRecipe = sharing && typeof sharing !== "string" ? sharing : null;
+  const sharedSlot = sharedRecipe ? slots.find(s=>s.recipe===sharedRecipe) ?? {id:`library-${sharedRecipe.id}`,day:0,meal:"食谱",recipe:sharedRecipe} : null;
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
       <a className="skip-link" href="#workspace" onClick={event=>{event.preventDefault();document.getElementById("workspace")?.focus();}}>跳到主要内容</a>
@@ -426,6 +434,7 @@ export default function ShikeApp() {
             </div>
             <div className="plan-toolbar">
               <span className="source-label">{planSource}</span>
+              <button className="secondary" onClick={()=>setSharing("plan")} aria-haspopup="dialog"><Download size={17}/>保存与分享</button>
               <label className="date-field">开始日期<input aria-label="计划开始日期" type="date" disabled={!!planning} value={startDate} onChange={e=>redate(e.target.value)}/></label>
             </div>
             {purchaseNotice&&<p className="purchase-notice">{purchaseNotice}</p>}
@@ -580,6 +589,7 @@ export default function ShikeApp() {
 
         {view==="recipes"&&<>
           <section className="page-heading recipe-library-heading">
+            <button className="secondary" onClick={()=>setSharing("favorites")} aria-haspopup="dialog"><BookOpen size={17}/>我的收藏</button>
             <div><h1>我的食谱</h1><p>{RECIPES.length} 道家常菜{customRecipes.length > 0 && " · " + customRecipes.length + " 份个人菜谱"}</p></div>
           </section>
           <div className="library-toolbar">
@@ -612,6 +622,8 @@ export default function ShikeApp() {
     </nav>
     {toast&&<div className="toast" role="status"><Check size={19}/>{toast}</div>}
 
+    {sharing&&<RecipeShare plan={{slots:sharedSlot?[sharedSlot]:slots,startDate,people:preferences.people,reports:fitnessApplied?reports:undefined}}
+      initialScope={sharedSlot?{kind:"recipe",slotId:sharedSlot.id}:{kind:"plan"}} initialTab={sharing==="favorites"?"favorites":"recipe"} onClose={()=>setSharing(null)}/>}
     {preferencesOpen&&<ShikeDialog titleId="preferences-title" className="preferences-sheet" onDismiss={()=>setPreferencesOpen(false)}>
       <div className="modal-heading"><h2 id="preferences-title">用餐偏好</h2><button className="icon-button" aria-label="关闭用餐偏好" onClick={()=>setPreferencesOpen(false)}><X size={22}/></button></div>
       <div className="settings-content">
@@ -652,11 +664,11 @@ export default function ShikeApp() {
           <button className="primary full" onClick={()=>{if(!config.amap)setAmapKey(amapKeyDraft.trim());setSettings(false);navigate("map");}}>{config.amap?"返回采购":"应用并返回采购"}</button>
         </div>}
         {settingsTab==="data"&&<div className="settings-content backup-settings">
-          <p>将计划、个人菜谱和采购进度保存在一份食刻 JSON 备份中。</p>
+          <p>将计划、个人菜谱、收藏和采购进度保存在一份食刻 JSON 备份中。</p>
           <button className="primary full" onClick={exportBackup}><Download size={18}/>导出完整计划备份</button>
           <button className="secondary full" onClick={()=>backupInput.current?.click()} disabled={!!planning}><Upload size={18}/>恢复计划备份</button>
           <input className="visually-hidden" type="file" accept=".json,application/json" ref={backupInput} onChange={e=>restoreBackup(e.target.files?.[0])} tabIndex={-1} aria-label="恢复食刻计划备份"/>
-          <p className="fine-print">恢复会替换当前设备上的计划和采购进度。</p>
+          <p className="fine-print">恢复会替换当前计划和采购进度；含收藏的备份也会替换本机收藏。</p>
         </div>}
       </>}
     </ShikeDialog>}
@@ -668,6 +680,7 @@ export default function ShikeApp() {
         {detailPresentation.description&&<p>{detailPresentation.description}</p>}
         <h3>食材</h3><div className="detail-ingredients">{detailPresentation.ingredients.map((i,k)=><div key={k}><span>{i.name}</span><b>{formatQuantity(i.quantity*preferences.people/detailPresentation.servings,i.unit)}</b></div>)}</div>
         {fitnessApplied&&detail&&reports[detail.id]&&<><ReportDetails r={reports[detail.id]}/><PortionEditor key={JSON.stringify(detail.ingredients)} recipe={detail} busy={!!planning} save={r=>{const s=slots.find(v=>v.recipe.id===detail.id);if(s)void updateFitMeal(s,'recalculate',r)}}/></>}
+        <button className="secondary" onClick={()=>{if(detail){setSharing(detail);setDetail(null);}}} aria-haspopup="dialog"><Download size={17}/>保存这道食谱</button>
         <h3>做法</h3><ol className="cooking-steps">{detailPresentation.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
         {planSource.includes('健身')?<div>{error&&<p role="alert" className="inline-error">{error}</p>}<p className="fine-print">请在健身餐单使用「换一道」，以保留饮食限制并重新核算。</p></div>:<div className="detail-apply">
           {error&&<p className="inline-error" role="alert">{error}</p>}
