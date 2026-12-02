@@ -256,3 +256,19 @@ test("an empty Mealie library is a successful empty import with a useful message
   assert.deepEqual(data.recipes, []);
   assert.match(data.message, /没有/);
 });
+
+
+test("AI can select a canonical catalog recipe without regenerating ingredients", async () => {
+  globalThis.fetch = async (_url, options) => {
+    const payload = JSON.parse(String(options?.body));
+    const input = JSON.parse(payload.messages[1].content);
+    const selected = input.catalog.find((r: { id: string }) => r.id === "cn-pepper-egg-rice");
+    assert.ok(selected);
+    return modelResponse({recipes:[],schedule:[{day:0,meal:"晚餐",recipeId:selected.id}]});
+  };
+  const data = await post("plan",{preferences:{...preferences,people:4},prompt:"青椒炒蛋盖饭",apiKey:"test-only"});
+  assert.equal(data.slots[0].recipe.source,"食刻内置菜谱");
+  const chosen = data.slots[0].recipe as {source:string;servings?:number;ingredients?:{name:string;quantity:number}[]};
+  assert.equal(chosen.servings,4);
+  assert.equal(chosen.ingredients?.find(i=>i.name==="鸡蛋")?.quantity,8);
+});

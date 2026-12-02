@@ -1,3 +1,5 @@
+import { CHINESE_RECIPES } from "./chinese-recipes.ts";
+
 /**
  * 食刻的可审阅本地菜谱规划器。
  * 这里按显式筛选条件安排内置菜谱，不模拟 LLM，不提供门店价格或营养测量值。
@@ -207,6 +209,8 @@ export const RECIPES: Recipe[] = [
   }),
 ];
 
+RECIPES.push(...CHINESE_RECIPES);
+
 const NAME_ALIASES: Record<string, string> = {
   "西红柿": "番茄", "蕃茄": "番茄", "马铃薯": "土豆", "青花菜": "西兰花",
   "花椰菜": "花菜", "大白菜": "白菜", "圆白菜": "卷心菜", "包菜": "卷心菜",
@@ -256,15 +260,15 @@ const AVOID_GROUPS: Record<string, string[]> = {
   牛奶: ["牛奶", "酸奶", "奶酪", "芝士", "乳酪", "黄油", "奶油"],
   乳制品: ["牛奶", "酸奶", "奶酪", "芝士", "乳酪", "黄油", "奶油"],
   奶: ["牛奶", "酸奶", "奶酪", "芝士", "乳酪", "黄油", "奶油"],
-  大豆: ["豆腐", "豆浆", "大豆", "生抽", "酱油", "豆皮", "腐竹"],
-  豆制品: ["豆腐", "豆浆", "大豆", "生抽", "酱油", "豆皮", "腐竹"],
-  小麦: ["面条", "面包", "卷饼", "面粉", "意大利面", "荞麦面", "生抽", "酱油"],
-  麸质: ["面条", "面包", "卷饼", "面粉", "意大利面", "荞麦面", "生抽", "酱油"],
+  大豆: ["豆腐", "豆浆", "大豆", "生抽", "酱油", "豆皮", "腐竹", "豆豉", "豆瓣酱"],
+  豆制品: ["豆腐", "豆浆", "大豆", "生抽", "酱油", "豆皮", "腐竹", "豆豉", "豆瓣酱"],
+  小麦: ["面条", "面包", "卷饼", "面粉", "意大利面", "荞麦面", "生抽", "酱油", "馒头", "饺子皮", "馄饨皮", "乌冬面", "豆瓣酱"],
+  麸质: ["面条", "面包", "卷饼", "面粉", "意大利面", "荞麦面", "生抽", "酱油", "馒头", "饺子皮", "馄饨皮", "乌冬面", "豆瓣酱"],
   芝麻: ["芝麻", "香油"],
   猪肉: ["猪肉", "猪瘦肉", "五花肉", "猪排", "排骨", "里脊", "猪油", "火腿", "培根"],
   牛肉: ["牛肉", "牛腩", "牛排", "牛腱"],
   鸡肉: ["鸡肉", "鸡胸", "鸡腿", "鸡翅", "鸡汁"],
-  不吃辣: ["辣椒", "辣酱", "辣油", "小米椒", "豆瓣酱"],
+  不吃辣: ["辣椒", "辣酱", "辣油", "小米椒", "豆瓣酱", "花椒"],
 };
 
 /** Shared explicit-ingredient guard for local plans, AI responses, and manual choices. */
@@ -302,6 +306,30 @@ function chooseRecipe(pool: Recipe[], used: Recipe[], seed: string, prefs: Prefe
     };
     return score(a) - score(b);
   })[0];
+}
+
+/** Candidate retrieval for AI: filter first, then rank by explicit note matches.
+ * The model receives only bounded summaries; selected IDs resolve to canonical recipes.
+ */
+export function catalogCandidates(preferences: Preferences, note = "", recipes: Recipe[] = RECIPES): { recipe: Recipe; meals: string[] }[] {
+  const prefs = validatePreferences(preferences);
+  const text = note.toLowerCase().slice(0, 4000);
+  const score = (r: Recipe) => {
+    const terms = [r.title, ...r.tags, ...r.ingredients.map(i => i.name)];
+    return terms.filter(t => t.length >= 2 && text.includes(t.toLowerCase())).length * 10
+      + (prefs.budget > 0 && r.tags.includes("实惠") ? 1 : 0);
+  };
+  const selected = new Map<string, { recipe: Recipe; meals: string[] }>();
+  for (const meal of prefs.meals) {
+    const pool = eligibleRecipes(prefs, recipes, meal).sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
+    // Bound context but keep enough choices for a full week.
+    for (const r of pool.slice(0, 28)) {
+      const existing = selected.get(r.id);
+      if (existing) existing.meals.push(meal);
+      else selected.set(r.id, { recipe: r, meals: [meal] });
+    }
+  }
+  return [...selected.values()];
 }
 
 export function generatePlan(preferences: Preferences, recipes: Recipe[] = RECIPES, seed = 0): MealSlot[] {

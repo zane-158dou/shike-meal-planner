@@ -90,3 +90,22 @@ test("unstructured quantities are labeled unknown; malformed imports fail cleanl
   assert.throws(() => importMealieJson({ name: "空菜谱" }), /没有导入/);
   assert.throws(() => importMealieJson(new Array(101).fill({})), /100 份/);
 });
+
+
+test("expanded catalog is unique, structured, and usable for a full week", () => {
+  assert.equal(RECIPES.length, 114);
+  assert.equal(new Set(RECIPES.map(r => r.id)).size, RECIPES.length);
+  assert.equal(new Set(RECIPES.map(r => r.title)).size, RECIPES.length);
+  const expanded = RECIPES.filter(r => r.id.startsWith("cn-"));
+  assert.equal(expanded.length, 90);
+  for (const r of expanded) {
+    assert.equal(r.servings, 2);
+    assert.ok(r.ingredients.length >= 3 && r.steps.length >= 3 && r.minutes >= 10);
+    assert.ok(r.ingredients.every(i => i.name && Number.isFinite(i.quantity) && i.quantity > 0 && i.unit && ["蔬菜水果","肉蛋水产","主食杂粮","豆奶制品","调味配料"].includes(i.category)));
+    assert.equal(new Set(r.ingredients.map(i=>i.name)).size,r.ingredients.length);
+  }
+  const plan = generatePlan({...prefs, days:7, meals:["早餐","午餐","晚餐"], maxMinutes:45});
+  assert.equal(plan.length,21);
+  assert.equal(new Set(plan.map(s=>s.recipe.id)).size,21);
+  assert.ok(aggregateIngredients(plan,4).length>0);
+});
