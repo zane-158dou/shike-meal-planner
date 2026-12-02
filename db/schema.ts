@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const aiUsage = sqliteTable("ai_usage", {
   id: text("id").primaryKey(),
@@ -25,3 +26,29 @@ export const aiUsage = sqliteTable("ai_usage", {
   index("ai_usage_day_idx").on(table.day),
   index("ai_usage_plan_idx").on(table.planId),
 ]);
+
+// Provider identity, never a client-supplied email address, owns an account.
+export const accounts = sqliteTable("auth_accounts", {
+  id: text("id").primaryKey(),
+  issuer: text("issuer").notNull(),
+  subject: text("subject").notNull(),
+  email: text("email").notNull(),
+  role: text("role", { enum: ["user", "admin"] }).notNull().default("user"),
+  membership: text("membership", { enum: ["free", "plus"] }).notNull().default("free"),
+}, t => [
+  uniqueIndex("auth_identity_idx").on(t.issuer, t.subject),
+  check("auth_role", sql`${t.role} in ('user','admin')`),
+  check("auth_membership", sql`${t.membership} in ('free','plus')`),
+]);
+
+export const sessions = sqliteTable("auth_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at").notNull(),
+}, t => [index("auth_session_expiry_idx").on(t.expiresAt), index("auth_session_account_idx").on(t.accountId)]);
+
+export const authRate = sqliteTable("auth_rate", {
+  bucket: text("bucket").primaryKey(),
+  hits: integer("hits").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+}, t => [index("auth_rate_expiry_idx").on(t.expiresAt)]);

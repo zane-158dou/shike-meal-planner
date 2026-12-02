@@ -40,10 +40,19 @@ const originalEnvironment = new Map(environmentKeys.map((key) => [key, process.e
 const originalFetch = globalThis.fetch;
 let temporaryDirectory = "";
 const ledger = new DatabaseSync(":memory:");
+const sessionToken = '12'.repeat(32); // Only valid inside this disposable SQLite database.
+let signedIn = false;
+async function signInForLedgerTest() {
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionToken))).toString('hex');
+  ledger.prepare("INSERT OR IGNORE INTO auth_accounts(id,issuer,subject,email) VALUES('fixture','fixture','fixture','test@example.invalid')").run();
+  ledger.prepare('INSERT OR REPLACE INTO auth_sessions(token_hash,account_id,expires_at) VALUES(?,?,?)').run(hash,'fixture',Date.now()+60_000);
+  signedIn = true;
+}
 const d1 = {
   prepare: (sql: string) => ({
     bind: (...bindings: SQLInputValue[]) => ({
       run: async () => ({ meta: ledger.prepare(sql).run(...bindings) }),
+      first: async () => ledger.prepare(sql).get(...bindings) ?? null,
     }),
   }),
 };
@@ -61,7 +70,7 @@ const recipe = {
 
 function request(name: ApiName, body: unknown, headers: Record<string, string> = {}) {
   return new Request(`https://shike.example.com/api/${name}`, {
-    method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body),
+    method: "POST", headers: { "Content-Type": "application/json", ...(signedIn ? { Cookie: `__Host-shike_session=${sessionToken}` } : {}), ...headers }, body: JSON.stringify(body),
   });
 }
 
@@ -105,6 +114,7 @@ before(async () => {
 });
 
 beforeEach(() => {
+  signedIn = false;
   for (const key of environmentKeys) delete process.env[key];
   ledger.exec("DELETE FROM ai_usage");
   workerGlobals.shikeTestDb = d1;
@@ -163,7 +173,17 @@ test("a valid DeepSeek response becomes normalized 0-based meal slots", async ()
   assert.ok(!JSON.stringify(data).includes("test-only"));
 });
 
+test('guest cannot spend either shared provider key or reserve usage', async () => {
+  process.env.DEEPSEEK_API_KEY = process.env.DASHSCOPE_API_KEY = 'fixture-managed';
+  for (const provider of ['deepseek', 'qwen']) {
+    await post('plan', { preferences, provider }, 401, 'AUTH_REQUIRED');
+    await post('plan', { preferences, provider, apiKey: 'fixture-managed' }, 401, 'AUTH_REQUIRED');
+  }
+  assert.equal(ledger.prepare('SELECT COUNT(*) AS n FROM ai_usage').get()?.n, 0);
+});
+
 test("the public DeepSeek plan records exact provider usage without assigning unverified rates", async () => {
+  await signInForLedgerTest();
   process.env.DEEPSEEK_API_KEY = "test-server-secret";
   const providerUsage = {
     prompt_tokens: 2000, completion_tokens: 400, total_tokens: 2400,
@@ -191,6 +211,7 @@ test("the public DeepSeek plan records exact provider usage without assigning un
 });
 
 test("a rejected plan keeps its billed tokens and missing usage stays unknown", async () => {
+  await signInForLedgerTest();
   process.env.DEEPSEEK_API_KEY = "test-server-secret";
   globalThis.fetch = async () => Response.json({
     id: "failed-generation",
@@ -209,6 +230,7 @@ test("a rejected plan keeps its billed tokens and missing usage stays unknown", 
 });
 
 test("the shared key has an atomic daily limit and requires a working ledger", async () => {
+  await signInForLedgerTest();
   process.env.DEEPSEEK_API_KEY = "test-server-secret";
   process.env.AI_DAILY_REQUEST_LIMIT = "1";
   let calls = 0;
@@ -217,7 +239,7 @@ test("the shared key has an atomic daily limit and requires a working ledger", a
   assert.deepEqual(results.map(result => result.status).sort(), [200, 429]);
   assert.equal(calls, 1);
   workerGlobals.shikeTestDb = undefined;
-  await post("plan", { preferences }, 503, "AI_USAGE_UNAVAILABLE");
+  await post("plan", { preferences }, 503, "AUTH_UNAVAILABLE");
   assert.equal(calls, 1);
 });
 

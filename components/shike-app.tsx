@@ -9,6 +9,7 @@ import { readShareArchive, restoreShareArchive } from "@/lib/recipe-archive";
 import { RecipeShare } from "./recipe-share";
 import { FoodArt } from "./food-art";
 import { ShikeDialog } from "./shike-dialog";
+import { AccountEntry, type AccountRetry } from "./account-entry";
 import { FitnessPanel } from "./fitness-panel";
 import { buildFitnessPlan, type FitnessProfile, type FitnessPlan } from "@/lib/fitness";
 import { FitnessResults, ReportDetails, PortionEditor, type Reports } from './fitness-results';
@@ -31,7 +32,8 @@ const STORAGE = "shike.workspace.v1";
 const PERSONAL_RECIPES = "个人菜谱";
 
 function download(name:string,content:string,type="text/plain;charset=utf-8") { const u=URL.createObjectURL(new Blob([content],{type})); const a=document.createElement("a"); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u),1000); }
-async function post<T>(path:string,body:unknown,signal=AbortSignal.timeout(70000)):Promise<T> { const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal}); const d=await r.json().catch(()=>({error:"服务暂时不可用，请稍后重试。"})); if(!r.ok) throw new Error(d&&typeof d==="object"&&"error" in d&&typeof d.error==="string"?d.error:"请求失败，请重试。"); return d as T; }
+class SharedLoginRequired extends Error {}
+async function post<T>(path:string,body:unknown,signal=AbortSignal.timeout(70000)):Promise<T> { const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal}); const d=await r.json().catch(()=>({error:"服务暂时不可用，请稍后重试。"})); if(r.status===401 && d && typeof d==='object' && 'code' in d && d.code==='AUTH_REQUIRED') throw new SharedLoginRequired('共享模型需要有效的登录状态，请重新登录后再试。'); if(!r.ok) throw new Error(d&&typeof d==="object"&&"error" in d&&typeof d.error==="string"?d.error:"请求失败，请重试。"); return d as T; }
 function dateLabel(start:string,day:number) { const d=new Date(`${start}T12:00:00`); d.setDate(d.getDate()+day); return Number.isNaN(d.valueOf()) ? `第 ${day+1} 天` : d.toLocaleDateString("zh-CN",{month:"numeric",day:"numeric",weekday:"short"}); }
 function today() { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
 // Earlier workspaces and backups can contain recipes with up to 100 ingredients.
@@ -63,6 +65,8 @@ function AmapDisclosure({ src, onOpen, children }: { src: string; onOpen: () => 
 }
 
 export default function ShikeApp() {
+  const [accountRetry,setAccountRetry]=useState<AccountRetry|null>(null);
+  const [expiredSession,setExpiredSession]=useState(0);
   const [sharing,setSharing]=useState<"plan"|"favorites"|Recipe|null>(null);
   useEffect(() => {
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/recipe-offline-sw.js").catch(() => {});
@@ -247,7 +251,7 @@ export default function ShikeApp() {
     menuHeading.current?.scrollIntoView({block:"start"});
   }
   function generate(){try{const p=getPrefs();const result=generatePlan(p,recipes,++seed.current);updatePurchases(result,p.people,"用餐计划已更新，食材清单已同步。");setSlots(result);setFitnessApplied(null);setPreferences(p);setPlanSource("本地菜谱规划");setExplanation("");setAiUsage(null);setError("");setAiError("");showMenu();}catch(e){setError((e as Error).message);}}
-  async function generateAI() {
+  async function generateAI(retry=false) {
     if (planning) return;
     setAiError("");
     if (!hasAI) {
@@ -259,7 +263,7 @@ export default function ShikeApp() {
     setError("");
     try {
       const p = getPrefs();
-      const connection = { provider, ...(!managedModel && apiKey.trim() ? { apiKey } : {}) };
+      const connection = { provider, ...(apiKey.trim() ? { apiKey:apiKey.trim() } : {}) };
       const result = await post<{ slots: MealSlot[]; model: string; explanation: string; usage: TokenUsage | null }>("/api/plan", {
         preferences: p, prompt, ...connection,
       });
@@ -275,6 +279,8 @@ export default function ShikeApp() {
       setAiUsage(result.usage ?? null);
       showMenu();
     } catch (error) {
+      if(error instanceof SharedLoginRequired)setExpiredSession(n=>n+1);
+      if(error instanceof SharedLoginRequired && !retry){setAccountRetry({label:'用餐计划',run:()=>void generateAI(true)});return;}
       if (error instanceof Error && error.name === "TimeoutError") {
         setAiError("模型请求超时，请减少天数后重试。");
       } else if (error instanceof Error && !(error instanceof TypeError)) {
@@ -286,7 +292,7 @@ export default function ShikeApp() {
       setPlanning(null);
     }
   }
-  async function generateFitnessAI(p: Preferences, profile: FitnessProfile, note:string) {
+  async function generateFitnessAI(p: Preferences, profile: FitnessProfile, note:string, retry=false) {
     if (planning) return;
     setFitnessError("");
     setError("");
@@ -294,7 +300,7 @@ export default function ShikeApp() {
     const timer=setTimeout(()=>abort.abort(new DOMException('Timeout','TimeoutError')),70000);
     setPlanning("fitness");
     try {
-      const connection = { provider, ...(!managedModel && apiKey.trim() ? { apiKey } : {}) };
+      const connection = { provider, ...(apiKey.trim() ? { apiKey:apiKey.trim() } : {}) };
       const result = await post<{slots:MealSlot[];model:string;source:string;explanation:string;usage:TokenUsage|null;fitnessPlan:FitnessPlan;nutritionReports:Reports}>(
         "/api/plan", {requestId:globalThis.crypto?.randomUUID?.(),preferences:p,fitness:profile,prompt:note,localOnly:!hasAI,...connection},abort.signal,
       );
@@ -315,6 +321,8 @@ export default function ShikeApp() {
       setAiUsage(result.usage??null);
       showMenu();
     } catch (error) {
+      if(error instanceof SharedLoginRequired)setExpiredSession(n=>n+1);
+      if(error instanceof SharedLoginRequired && !retry){setAccountRetry({label:'健身饮食计划',run:()=>void generateFitnessAI(p,profile,note,true)});return;}
       if(abort.signal.aborted&&abort.signal.reason?.name!=='TimeoutError'){setFitnessError('已取消，原菜单未更改。');}
       else if (error instanceof Error && error.name==="TimeoutError") {
         setFitnessError("模型请求超时，请减少天数后重试。");
@@ -394,7 +402,7 @@ export default function ShikeApp() {
               <Icon size={18}/>{label}
             </button>)}
           </nav>
-          <button className="icon-button settings-trigger" onClick={() => openSettings()} aria-label="设置"><Settings2 size={22}/></button>
+          <div style={{display:'flex',alignItems:'center',gap:8}}><AccountEntry key={expiredSession} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={setToast}/><button className="icon-button settings-trigger" onClick={() => openSettings()} aria-label="设置"><Settings2 size={22}/></button></div>
         </div>
       </header>
       <main id="workspace" tabIndex={-1}>
@@ -413,7 +421,7 @@ export default function ShikeApp() {
                 <ChevronRight size={17}/>
               </button>
               <div className="planner-actions">
-                <button className="primary" onClick={generateAI} disabled={!!planning||!configReady||!ready}>
+                <button className="primary" onClick={()=>void generateAI()} disabled={!!planning||!configReady||!ready}>
                   {planning==="daily"?<LoaderCircle size={18} className="spin"/>:<Sparkles size={18}/>} {planning==="daily"?"正在规划…":"AI 定制计划"}
                 </button>
                 <button className="secondary" onClick={generate} disabled={!!planning||!ready}><CookingPot size={18}/>本地菜谱规划</button>
@@ -649,10 +657,9 @@ export default function ShikeApp() {
         {error&&<p className="inline-error" role="alert">{error}</p>}
         {settingsTab==="ai"&&<div className="settings-content">
           <div className="field"><label htmlFor="provider">模型服务</label><select id="provider" value={provider} onChange={e=>{setProvider(e.target.value==="qwen"?"qwen":"deepseek");setApiKey("");}}><option value="deepseek">DeepSeek</option><option value="qwen">通义千问 · 阿里云百炼</option></select></div>
-          {managedModel ? <p className="connection-status"><Check size={18}/>服务端已配置，可直接使用 AI 规划。</p> : <>
-            <div className="field"><label htmlFor="model-key">模型 API Key</label><input id="model-key" type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></div>
-            <p className="key-note"><KeyRound size={16}/>此密钥只在当前页面会话使用。</p>
-          </>}
+          {managedModel&&<p className="connection-status"><Check size={18}/>共享模型需登录；使用自己的密钥无需登录。</p>}
+          <div className="field"><label htmlFor="model-key">模型 API Key{managedModel?'（可选）':''}</label><input id="model-key" type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></div>
+          <p className="key-note"><KeyRound size={16}/>此密钥只在当前页面会话使用。</p>
           <button className="primary full" onClick={()=>{setSettings(false);setToast(hasAI?"已选择 AI 规划服务。":"可以直接使用本地菜谱规划。");}}>完成设置</button>
         </div>}
         {settingsTab==="map"&&<div className="settings-content">
