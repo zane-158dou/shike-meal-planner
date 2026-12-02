@@ -6,7 +6,8 @@
  */
 import test, { after, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -20,6 +21,7 @@ type TestPayloads = {
   plan: {
     source: string;
     model: string;
+    usage: import("../lib/ai-usage").TokenUsage | null;
     slots: { day: number; meal: string; recipe: { source: string } }[];
   };
   places: {
@@ -34,10 +36,19 @@ type TestPayloads = {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const names: ApiName[] = ["plan", "places", "mealie", "config"];
 const routes = {} as Record<ApiName, ApiRoute>;
-const environmentKeys = ["DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY", "MEALIE_BASE_URL", "MEALIE_API_TOKEN"];
+const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY", "MEALIE_BASE_URL", "MEALIE_API_TOKEN"];
 const originalEnvironment = new Map(environmentKeys.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
 let temporaryDirectory = "";
+const ledger = new DatabaseSync(":memory:");
+const d1 = {
+  prepare: (sql: string) => ({
+    bind: (...bindings: SQLInputValue[]) => ({
+      run: async () => ({ meta: ledger.prepare(sql).run(...bindings) }),
+    }),
+  }),
+};
+const workerGlobals = globalThis as typeof globalThis & { shikeTestDb?: typeof d1 };
 
 const preferences = { people: 2, days: 1, meals: ["晚餐"], diet: "balanced", avoid: [] as string[], maxMinutes: 30, budget: 100 };
 const recipe = {
@@ -73,11 +84,22 @@ function modelResponse(overrides: Record<string, unknown> = {}) {
 
 before(async () => {
   temporaryDirectory = await mkdtemp(join(tmpdir(), "shike-api-tests-"));
+  const migrations = (await readdir(join(root, "drizzle"))).filter(name => name.endsWith(".sql")).sort();
+  for (const file of migrations) ledger.exec(await readFile(join(root, "drizzle", file), "utf8"));
   for (const name of names) {
     const outfile = join(temporaryDirectory, `${name}.mjs`);
     await build({
       absWorkingDir: root, entryPoints: [`app/api/${name}/route.ts`], outfile,
-      platform: "node", format: "esm", bundle: true, external: ["cloudflare:workers"], logLevel: "silent",
+      platform: "node", format: "esm", bundle: true, logLevel: "silent",
+      plugins: [{
+        name: "test-worker-bindings",
+        setup(builder) {
+          builder.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: "test-bindings", namespace: "tests" }));
+          builder.onLoad({ filter: /.*/, namespace: "tests" }, () => ({
+            contents: "export const env = { get DB() { return globalThis.shikeTestDb; } };",
+          }));
+        },
+      }],
     });
     routes[name] = await import(pathToFileURL(outfile).href);
   }
@@ -85,12 +107,16 @@ before(async () => {
 
 beforeEach(() => {
   for (const key of environmentKeys) delete process.env[key];
+  ledger.exec("DELETE FROM ai_usage");
+  workerGlobals.shikeTestDb = d1;
   // An unmocked call must fail the test instead of reaching a real service.
   globalThis.fetch = async () => { throw new Error("Unexpected live network call in API test"); };
 });
 
 after(async () => {
   globalThis.fetch = originalFetch;
+  delete workerGlobals.shikeTestDb;
+  ledger.close();
   for (const [key, value] of originalEnvironment) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -138,6 +164,63 @@ test("a valid DeepSeek response becomes normalized 0-based meal slots", async ()
   assert.equal(data.slots[0].meal, "晚餐");
   assert.equal(data.slots[0].recipe.source, "AI");
   assert.ok(!JSON.stringify(data).includes("test-only"));
+});
+
+test("the public DeepSeek plan uses the shared key and records exact provider usage and cost bands", async () => {
+  process.env.DEEPSEEK_API_KEY = "test-server-secret";
+  const providerUsage = {
+    prompt_tokens: 2000, completion_tokens: 400, total_tokens: 2400,
+    prompt_cache_hit_tokens: 1600, prompt_cache_miss_tokens: 400,
+    completion_tokens_details: { reasoning_tokens: 0 },
+  };
+  globalThis.fetch = async (_url, options) => {
+    assert.equal(new Headers(options?.headers).get("authorization"), "Bearer test-server-secret");
+    assert.equal(JSON.parse(String(options?.body)).model, "deepseek-flash");
+    return Response.json({ ...(await modelResponse().json() as Record<string, unknown>), id: "model-request-1", usage: providerUsage });
+  };
+  const result = await post("plan", { preferences, model: "deepseek-v4-pro" });
+  assert.deepEqual(result.usage, {
+    inputTokens: 2000, outputTokens: 400, totalTokens: 2400,
+    cacheHitTokens: 1600, cacheMissTokens: 400, reasoningTokens: 0,
+  });
+  const usage = ledger.prepare("SELECT * FROM ai_usage").get();
+  assert.equal(usage?.total_tokens, 2400);
+  assert.equal(usage?.provider_id, "model-request-1");
+  assert.equal(usage?.status, "ok");
+  assert.equal(usage?.off_peak_cny_e8, 203200);
+  assert.equal(usage?.peak_cny_e8, 406400);
+  assert.ok(!JSON.stringify(result).includes("test-server-secret"));
+});
+
+test("a rejected plan keeps its billed tokens and missing usage stays unknown", async () => {
+  process.env.DEEPSEEK_API_KEY = "test-server-secret";
+  globalThis.fetch = async () => Response.json({
+    id: "failed-generation",
+    choices: [{ finish_reason: "length" }],
+    usage: { prompt_tokens: 1200, completion_tokens: 100, total_tokens: 1300 },
+  });
+  await post("plan", { preferences }, 502, "AI_OUTPUT_TRUNCATED");
+  globalThis.fetch = async () => modelResponse();
+  await post("plan", { preferences });
+  const [rejected, missing] = ledger.prepare("SELECT * FROM ai_usage ORDER BY rowid").all();
+  assert.equal(rejected.status, "AI_OUTPUT_TRUNCATED");
+  assert.equal(rejected.total_tokens, 1300);
+  assert.equal(rejected.cache_hit_tokens, null);
+  assert.equal(rejected.off_peak_cny_e8, null);
+  assert.equal(missing.total_tokens, null);
+});
+
+test("the shared key has an atomic daily limit and requires a working ledger", async () => {
+  process.env.DEEPSEEK_API_KEY = "test-server-secret";
+  process.env.AI_DAILY_REQUEST_LIMIT = "1";
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return modelResponse(); };
+  const results = await Promise.all([1, 2].map(() => routes.plan.POST!(request("plan", { preferences }))));
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 429]);
+  assert.equal(calls, 1);
+  workerGlobals.shikeTestDb = undefined;
+  await post("plan", { preferences }, 503, "AI_USAGE_UNAVAILABLE");
+  assert.equal(calls, 1);
 });
 
 test("Qwen JSON mode uses the provider endpoint with thinking disabled", async () => {

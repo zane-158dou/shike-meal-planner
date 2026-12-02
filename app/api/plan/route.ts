@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { DEFAULT_DEEPSEEK_MODEL, readTokenUsage, type TokenUsage } from "@/lib/ai-usage";
+import { reserveDeepSeekCall, recordDeepSeekCall } from "@/lib/ai-usage-store";
 import { ApiError, errorResponse, fetchJson, jsonResponse, readJson, runtimeSecret, stringField } from "@/lib/server-helpers";
 import { containsAvoided, catalogCandidates, type Recipe } from "@/lib/meal-engine";
 
@@ -42,6 +44,10 @@ const outputSchema = z.object({
 const meatWords = ["鸡肉", "鸡胸", "鸡腿", "鸡翅", "鸡汤", "鸡汁", "鸭肉", "鸭胸", "鸭腿", "鸭翅", "鸭血", "鹅肉", "鹅肝", "猪肉", "猪瘦肉", "猪排", "猪肝", "五花肉", "里脊", "排骨", "牛肉", "牛腩", "牛排", "牛腱", "羊肉", "鱼", "虾", "蟹", "贝", "蚝", "蛤", "鱿鱼", "章鱼", "海参", "鱼露", "蚝油", "火腿", "培根", "猪油", "肉末", "肉馅", "肉丸", "香肠"];
 
 export async function POST(request: Request) {
+  let usageEntry: Awaited<ReturnType<typeof reserveDeepSeekCall>> | undefined;
+  let providerResult: Record<string, unknown> | undefined;
+  let usage: TokenUsage | null = null;
+  let outcome = "UPSTREAM_UNAVAILABLE";
   try {
     const body = await readJson(request);
     const preferenceResult = preferencesSchema.safeParse(body.preferences);
@@ -50,9 +56,13 @@ export async function POST(request: Request) {
     const effectiveMaxMinutes = preferences.diet === "quick" ? Math.min(15, preferences.maxMinutes) : preferences.maxMinutes;
     const provider = stringField(body.provider, 20) || "deepseek";
     if (provider !== "deepseek" && provider !== "qwen") throw new ApiError("请选择 DeepSeek 或通义千问。", 400, "INVALID_PROVIDER");
-    const apiKey = stringField(body.apiKey, 4096) || await runtimeSecret(provider === "deepseek" ? "DEEPSEEK_API_KEY" : "DASHSCOPE_API_KEY");
+    const suppliedKey = stringField(body.apiKey, 4096);
+    const configuredKey = await runtimeSecret(provider === "deepseek" ? "DEEPSEEK_API_KEY" : "DASHSCOPE_API_KEY");
+    const apiKey = suppliedKey || configuredKey;
+    const managedDeepSeek = provider === "deepseek" && !!configuredKey && apiKey === configuredKey;
     if (!apiKey) throw new ApiError("请先在连接设置中填写模型 API Key，再使用 AI 规划。也可以直接使用本地菜谱规划。", 400, "AI_KEY_REQUIRED");
-    const model = stringField(body.model, 100) || (provider === "deepseek" ? "deepseek-flash" : "qwen-plus");
+    const model = managedDeepSeek ? DEFAULT_DEEPSEEK_MODEL
+      : stringField(body.model, 100) || (provider === "deepseek" ? DEFAULT_DEEPSEEK_MODEL : "qwen-plus");
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,99}$/.test(model)) throw new ApiError("模型名称格式不正确。");
     const prompt = stringField(body.prompt, 4000);
     const candidates = catalogCandidates(preferences, prompt);
@@ -63,7 +73,8 @@ export async function POST(request: Request) {
 格式：{"recipes":[{"id":"recipe-1","title":"菜名","description":"简短介绍","servings":2,"minutes":20,"tags":["家常"],"ingredients":[{"name":"番茄","quantity":300,"unit":"g","category":"蔬菜水果"}],"steps":["步骤一","步骤二"],"tone":"green","emoji":"🍲"}],"schedule":[{"day":0,"meal":"晚餐","recipeId":"recipe-1"}],"explanation":"简要解释搭配和复用食材的思路"}。
 day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰好有一条安排，不能缺少或重复。优先从用户消息的 catalog 中选择满足自然语言需求的 id，且餐次必须在对应 meals 内；这些菜谱不需要在 recipes 重写，服务端会自动按人数缩放。仅当目录无法满足用户明确要求时，才在 recipes 中生成新的完整菜谱，id 不得与目录冲突。每个 recipeId 必须引用候选目录或 recipes 内独特的 id。只使用目录时 recipes 可为空数组。每份食谱 servings 固定为用户人数，食材量是该人数的总用量，quantity 为正数，使用 g、ml、个、根、片、勺等明确单位，不写适量；盐油等也给合理用量。食材 category 必须是 蔬菜水果、肉蛋水产、主食杂粮、豆奶制品、调味配料 中一个。提供 2–12 条可操作的烹饪步骤；title/steps/description 使用纯文本；不要生成来源链接。相邻餐次尽量不重复。`;
     const endpoint = provider === "deepseek" ? "https://api.deepseek.com/chat/completions" : "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions";
-    const result = await fetchJson(endpoint, {
+    if (managedDeepSeek) usageEntry = await reserveDeepSeekCall();
+    providerResult = await fetchJson(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -75,7 +86,8 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
         ...(provider === "deepseek" ? { thinking: { type: "disabled" } } : { enable_thinking: false }),
       }),
     }, provider === "deepseek" ? "DeepSeek" : "通义千问", 60_000, 2 * 1024 * 1024);
-    const choices = Array.isArray(result.choices) ? result.choices : [];
+    usage = readTokenUsage(providerResult.usage);
+    const choices = Array.isArray(providerResult.choices) ? providerResult.choices : [];
     const choice = choices[0] as { message?: { content?: unknown }; finish_reason?: string } | undefined;
     if (choice?.finish_reason === "length") throw new ApiError("模型输出达到长度上限，请减少天数或餐次后重试。", 502, "AI_OUTPUT_TRUNCATED");
     const content = choice?.message?.content;
@@ -115,6 +127,20 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
     const mealOrder = ["早餐", "午餐", "晚餐"];
     const slots = plan.schedule.sort((a, b) => a.day - b.day || mealOrder.indexOf(a.meal) - mealOrder.indexOf(b.meal)).map((slot) => ({ id: `ai-${slot.day}-${slot.meal}`, day: slot.day, meal: slot.meal, recipe: byId.get(slot.recipeId)! }));
-    return jsonResponse({ recipes, slots, explanation: plan.explanation, source: "ai", model });
-  } catch (error) { return errorResponse(error); }
+    outcome = "ok";
+    return jsonResponse({ recipes, slots, explanation: plan.explanation, source: "ai", model, usage });
+  } catch (error) {
+    if (error instanceof ApiError) outcome = error.code;
+    else if (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)) outcome = "UPSTREAM_TIMEOUT";
+    return errorResponse(error);
+  } finally {
+    if (usageEntry) {
+      try {
+        await recordDeepSeekCall(usageEntry, providerResult, usage, outcome);
+      } catch {
+        // The reserved row remains pending so it can be spotted during reconciliation.
+        console.error("Could not complete AI usage ledger row", usageEntry.id);
+      }
+    }
+  }
 }
