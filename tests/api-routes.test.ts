@@ -210,6 +210,21 @@ test("Amap normalizes absent array fields and never invents price or walking tim
   assert.equal(data.places[0].walkingMinutes, undefined);
 });
 
+test("Amap searches for supermarket POIs by default and keeps custom keywords", async () => {
+  const searches: URL[] = [];
+  globalThis.fetch = async input => {
+    searches.push(new URL(String(input)));
+    return Response.json({ status: "1", pois: [] });
+  };
+  const body = { action: "search", lng: 114, lat: 22, key: "test-only" };
+  await post("places", body);
+  await post("places", { ...body, keywords: "盒马鲜生" });
+  assert.equal(searches[0].searchParams.get("types"), "060400");
+  assert.equal(searches[0].searchParams.has("keywords"), false);
+  assert.equal(searches[1].searchParams.get("keywords"), "盒马鲜生");
+  assert.equal(searches[1].searchParams.has("types"), false);
+});
+
 test("Amap geocoding and coordinate conversion return the frontend contract", async () => {
   globalThis.fetch = async () => Response.json({ status: "1", geocodes: [{ formatted_address: "深圳市福田区", location: "114.01,22.52", level: "区县", city: "深圳市", province: "广东省" }] });
   const address = await post("places", { action: "geocode", address: "福田区", city: "深圳", key: "test-only" });

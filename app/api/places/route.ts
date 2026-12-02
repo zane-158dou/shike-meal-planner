@@ -67,7 +67,12 @@ export async function POST(request: Request) {
     if (action !== "search") throw new ApiError("不支持的地图操作。");
     const keywords = stringField(body.keywords, 60) || "超市";
     const radius = Math.round(numericField(body.radius, 100, 50_000, 3000));
-    const data = await amapRequest("/v3/place/around", { key, location, keywords, radius: String(radius), sortrule: "distance", offset: "20", page: "1", extensions: "all" });
+    // A keyword search for 超市 also returns convenience stores. The Amap
+    // supermarket category covers grocery supermarkets and their chain subtypes.
+    const storeFilter: Record<string, string> = keywords === "超市" ? { types: "060400" } : { keywords };
+    const data = await amapRequest("/v3/place/around", {
+      key, location, ...storeFilter, radius: String(radius), sortrule: "distance", offset: "20", page: "1", extensions: "all",
+    });
     const pois = Array.isArray(data.pois) ? data.pois : [];
     const places = pois.slice(0, 20).flatMap((value) => {
       if (!value || typeof value !== "object") return [];
