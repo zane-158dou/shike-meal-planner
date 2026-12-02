@@ -52,3 +52,20 @@ export const authRate = sqliteTable("auth_rate", {
   hits: integer("hits").notNull(),
   expiresAt: integer("expires_at").notNull(),
 }, t => [index("auth_rate_expiry_idx").on(t.expiresAt)]);
+
+export const accountProfiles = sqliteTable("account_profiles", {
+  accountId: text("account_id").primaryKey().references(() => accounts.id, { onDelete: "cascade" }),
+  nickname: text("nickname").notNull().default(""),
+  dietary: text("dietary"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const nutritionSnapshots = sqliteTable("nutrition_snapshots", {
+  seq: integer("seq").primaryKey({ autoIncrement: true }),
+  id: text("id").notNull().unique(),
+  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  createdAt: text("created_at").notNull(),
+  formulaVersion: text("formula_version").notNull(),
+  input: text("input").notNull(),
+  result: text("result").notNull(),
+}, t => [index("nutrition_history_idx").on(t.accountId, t.seq)]);

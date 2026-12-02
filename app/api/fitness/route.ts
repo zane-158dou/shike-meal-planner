@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { mealName, preferencesSchema, recipeSchema } from '@/lib/fitness-planning-schema';
 import { assertAllowed, fitnessContext, fitnessCandidates, selectLocal } from '@/lib/fitness-planning';
+import { planningOwner, fitWithSaved, checkProfileRecipes } from '@/lib/profile-planning';
 import { calculateRecipe, macroMap, withinTolerance } from '@/lib/nutrition-engine';
 import { optimizeRecipe } from '@/lib/nutrition-optimizer';
 import { ApiError, errorResponse, jsonResponse, readJson } from '@/lib/server-helpers';
@@ -12,16 +13,20 @@ export async function POST(request:Request) {
     const parsed=input.safeParse(await readJson(request));
     if(!parsed.success) throw new ApiError('请提供需要重新核算或替换的餐次和菜谱。',400,'INVALID_FITNESS_REQUEST');
     const {preferences,fitness,day,meal,action,recipe:r}=parsed.data;
-    const {plan:fitnessPlan,constraints}=fitnessContext(fitness,preferences);
+    const {dietary}=await planningOwner(request,preferences);
+    const {plan:fitnessPlan,constraints:temporary}=fitnessContext(fitness,preferences);
+    const constraints=fitWithSaved(temporary,dietary);
     const target=fitnessPlan.days[day]?.meals.find(m=>m.meal===meal)?.target;
     if(!target) throw new ApiError('该餐次不在当前计划内。',400,'INVALID_FITNESS_SLOT');
     const recipe={...r,emoji:r.emoji||'🍲',tone:r.tone||'green'};
     if(action==='replace') {
       const candidate=selectLocal(fitnessCandidates(preferences,constraints,''),day,meal,target,new Set(),'',r.title);
       if(!candidate) throw new ApiError('没有另一份符合当前限制和目标的本地菜谱。',422,'NO_LOCAL_FITNESS_PLAN');
+      checkProfileRecipes([candidate.recipe],preferences,dietary);
       return jsonResponse({...candidate,fitnessPlan,nutritionReports:{[candidate.recipe.id]:candidate.report}});
     }
     assertAllowed(recipe,preferences,constraints);
+    checkProfileRecipes([recipe],preferences,dietary);
     // Recalculate the requested quantities verbatim, rather than optimizing away the user's edit.
     try { optimizeRecipe(recipe,target); } // Run the same culinary portion guards as generation.
     catch { throw new ApiError('食材份量超出可用范围。',422,'INFEASIBLE_PORTIONS'); }
