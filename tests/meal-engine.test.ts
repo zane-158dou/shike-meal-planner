@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, formatQuantity, importMealieJson, shoppingText, validatePreferences, containsAvoided } from "../lib/meal-engine.ts";
+import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, formatQuantity, shoppingText, validatePreferences, containsAvoided } from "../lib/meal-engine.ts";
 import type { Preferences, Recipe, MealSlot } from "../lib/meal-engine.ts";
 
 const prefs: Preferences = { people: 2, days: 3, meals: ["午餐", "晚餐"], diet: "balanced", avoid: [], maxMinutes: 30, budget: 150 };
@@ -69,28 +69,6 @@ test("same recipe in different meals adds quantities but deduplicates recipe lab
   assert.deepEqual(items[0].recipes, ["测试餐"]);
   assert.match(shoppingText(items, new Set([items[0].id])), /\[x\] 鸡蛋 · 3个/);
 });
-
-test("Mealie nested food/unit/instruction import preserves declared quantities and sanitizes text", () => {
-  const result = importMealieJson({ data: [{ name: "<b>番茄饭</b>", slug: "tomato", recipeServings: 3, totalTime: "PT1H5M", tags: [{ name: "素食" }], recipeIngredient: [{ quantity: 0.5, food: { name: "西红柿" }, unit: { name: "kg" }, note: "切块" }], recipeInstructions: [{ text: "<em>煮熟</em>" }], orgURL: "javascript:alert(1)" }] });
-  assert.equal(result.length, 1);
-  assert.equal(result[0].title, "番茄饭");
-  assert.equal(result[0].servings, 3);
-  assert.equal(result[0].minutes, 65);
-  assert.equal(result[0].ingredients[0].name, "番茄");
-  assert.deepEqual(result[0].steps, ["煮熟"]);
-  assert.equal(result[0].sourceUrl, undefined);
-  assert.equal(aggregateIngredients([slot(result[0])], 3)[0].quantity, 500);
-});
-
-test("unstructured quantities are labeled unknown; malformed imports fail cleanly", () => {
-  const result = importMealieJson({ name: "家传菜", recipeYield: "4 人份", recipeIngredient: ["盐适量", { food: { name: "番茄" }, quantity: 0, note: "按需" }] });
-  assert.equal(result[0].servings, 4);
-  assert.ok(result[0].ingredients.every((item) => item.unit.includes("待确认")));
-  assert.throws(() => importMealieJson("<html>not json</html>"), /有效的 JSON/);
-  assert.throws(() => importMealieJson({ name: "空菜谱" }), /没有导入/);
-  assert.throws(() => importMealieJson(new Array(101).fill({})), /100 份/);
-});
-
 
 test("expanded catalog is unique, structured, and usable for a full week", () => {
   assert.equal(RECIPES.length, 114);

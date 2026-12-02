@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 type ApiRoute = { POST?: (request: Request) => Promise<Response>; GET?: () => Promise<Response> };
-type ApiName = "plan" | "places" | "mealie" | "config";
+type ApiName = "plan" | "places" | "config";
 type PostApiName = Exclude<ApiName, "config">;
 type Failure = { error: string; code?: string };
 type TestPayloads = {
@@ -31,12 +31,11 @@ type TestPayloads = {
     lat: number;
     distanceKind: string;
   };
-  mealie: { imported: number; recipes: unknown[]; message: string };
 };
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const names: ApiName[] = ["plan", "places", "mealie", "config"];
+const names: ApiName[] = ["plan", "places", "config"];
 const routes = {} as Record<ApiName, ApiRoute>;
-const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY", "MEALIE_BASE_URL", "MEALIE_API_TOKEN"];
+const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY"];
 const originalEnvironment = new Map(environmentKeys.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
 let temporaryDirectory = "";
@@ -126,11 +125,9 @@ after(async () => {
 
 test("config exposes availability booleans without secret values", async () => {
   process.env.DEEPSEEK_API_KEY = "test-server-secret";
-  process.env.MEALIE_BASE_URL = "https://owned.example.com";
-  process.env.MEALIE_API_TOKEN = "test-mealie-secret";
   const response = await routes.config.GET!();
   const data = await response.json();
-  assert.deepEqual(data, { deepseek: true, qwen: false, amap: false, mealie: true });
+  assert.deepEqual(data, { deepseek: true, qwen: false, amap: false });
   assert.ok(!JSON.stringify(data).includes("secret"));
 });
 
@@ -332,41 +329,6 @@ test("Amap failure status and invalid coordinates are not treated as success", a
   assert.match(data.error, /Key 无效/);
   await post("places", { action: "search", lng: null, lat: 22, key: "test-only" }, 400, "INVALID_REQUEST");
 });
-
-test("Mealie rejects local, private numeric, and credential-bearing URLs", async () => {
-  for (const baseUrl of ["http://localhost:9000", "https://127.0.0.1", "https://169.254.169.254", "https://user:password@valid.example.com", "https://mealie.internal"]) {
-    await post("mealie", { baseUrl, token: "test-only" }, 400, "INVALID_REQUEST");
-  }
-});
-
-test("server-owned Mealie tokens never follow a user-supplied different hostname", async () => {
-  process.env.MEALIE_BASE_URL = "https://owned.example.com";
-  process.env.MEALIE_API_TOKEN = "test-server-secret";
-  await post("mealie", { baseUrl: "https://another.example.com" }, 400, "MEALIE_TOKEN_REQUIRED");
-});
-
-test("Mealie list summaries are fetched as complete recipes and preserve raw import data", async () => {
-  const rawRecipe = { name: "番茄炒蛋", slug: "tomato-eggs", recipeIngredient: [{ quantity: 2, food: { name: "番茄" }, unit: { name: "个" } }] };
-  const called: string[] = [];
-  globalThis.fetch = async (url, options) => {
-    called.push(String(url));
-    assert.equal(new Headers(options?.headers).get("Authorization"), "Bearer test-only");
-    return Response.json(called.length === 1 ? { items: [{ slug: "tomato-eggs" }] } : rawRecipe);
-  };
-  const data = await post("mealie", { baseUrl: "https://owned.example.com", token: "test-only" });
-  assert.equal(data.imported, 1);
-  assert.deepEqual(data.recipes[0], rawRecipe);
-  assert.equal(called[1], "https://owned.example.com/api/recipes/tomato-eggs");
-});
-
-test("an empty Mealie library is a successful empty import with a useful message", async () => {
-  globalThis.fetch = async () => Response.json({ items: [] });
-  const data = await post("mealie", { baseUrl: "https://owned.example.com", token: "test-only" });
-  assert.equal(data.imported, 0);
-  assert.deepEqual(data.recipes, []);
-  assert.match(data.message, /没有/);
-});
-
 
 test("AI can select a canonical catalog recipe without regenerating ingredients", async () => {
   globalThis.fetch = async (_url, options) => {

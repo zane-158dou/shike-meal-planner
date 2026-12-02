@@ -335,7 +335,7 @@ export function catalogCandidates(preferences: Preferences, note = "", recipes: 
 export function generatePlan(preferences: Preferences, recipes: Recipe[] = RECIPES, seed = 0): MealSlot[] {
   const prefs = validatePreferences(preferences);
   const pools = new Map(prefs.meals.map((meal) => [meal, eligibleRecipes(prefs, recipes, meal)]));
-  for (const [meal, pool] of pools) if (!pool.length) throw new Error(`没有符合当前条件的${meal}菜谱，请增加备餐时间、调整偏好，或导入更多符合条件的菜谱。`);
+  for (const [meal, pool] of pools) if (!pool.length) throw new Error(`没有符合当前条件的${meal}菜谱，请调整备餐时间或饮食偏好。`);
   const plan: MealSlot[] = [];
   for (let day = 0; day < prefs.days; day += 1) {
     for (const meal of prefs.meals) {
@@ -353,7 +353,7 @@ export function swapRecipe(slots: MealSlot[], slotId: string, preferences: Prefe
   const meal = MEAL_NAMES[slot.meal];
   if (!meal) throw new Error("这一餐的类型无效。");
   const pool = eligibleRecipes(prefs, recipes, meal).filter((item) => item.id !== slot.recipe.id);
-  if (!pool.length) throw new Error("暂时没有符合条件的其他菜谱，可以放宽时间限制或导入更多菜谱。");
+  if (!pool.length) throw new Error("暂时没有符合条件的其他菜谱，可以调整备餐时间或饮食偏好。");
   const chosen = chooseRecipe(pool, slots.filter((item) => item.id !== slotId).map((item) => item.recipe), `${seed}:${slotId}:${slot.recipe.id}`, prefs);
   return slots.map((item) => item.id === slotId ? { ...item, recipe: chosen } : item);
 }
@@ -428,102 +428,4 @@ export function shoppingText(items: ShoppingItem[], checked: Set<string> = new S
     lines.push("");
   }
   return lines.join("\n");
-}
-
-type UnknownObject = Record<string, unknown>;
-const isObject = (value: unknown): value is UnknownObject => !!value && typeof value === "object" && !Array.isArray(value);
-const objectName = (value: unknown): string => typeof value === "string" ? cleanString(value, 80) : isObject(value) ? cleanString(value.name, 80) : "";
-
-function positiveNumber(value: unknown, fallback: number, max: number): number {
-  const number = typeof value === "number" ? value : typeof value === "string" && /^\s*\d+(?:\.\d+)?\s*$/.test(value) ? Number(value) : NaN;
-  return Number.isFinite(number) && number > 0 && number <= max ? number : fallback;
-}
-
-function parseDuration(value: unknown, fallback = 30): number {
-  if (typeof value === "number") return positiveNumber(value, fallback, 240);
-  if (typeof value !== "string") return fallback;
-  const iso = value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?$/i);
-  if (iso) return Math.min(240, Math.max(1, Number(iso[1] || 0) * 60 + Number(iso[2] || 0)));
-  const direct = value.match(/^(\d+(?:\.\d+)?)\s*(?:min|minutes?|分钟|分)?$/i);
-  return direct ? positiveNumber(direct[1], fallback, 240) : fallback;
-}
-
-function guessCategory(name: string): string {
-  if (/豆腐|豆浆|豆奶|奶酪|牛奶|酸奶|鹰嘴豆|黑豆|豆皮|腐竹/.test(name)) return DAIRY;
-  if (/鸡蛋|鸭蛋|肉|鸡胸|鸡腿|鱼|虾|蟹|贝|蛋液/.test(name)) return PROTEIN;
-  if (/米|面|燕麦|杂粮|红扁豆|荞麦|卷饼/.test(name) && !/玉米|小米椒/.test(name)) return GRAIN;
-  if (/油|盐|酱|醋|糖|胡椒|淀粉|咖喱|香料|花椒/.test(name)) return SEASONING;
-  return VEGETABLE;
-}
-
-function parseImportedIngredient(value: unknown): Ingredient | null {
-  if (typeof value === "string") {
-    const text = cleanString(value, 160);
-    if (!text) return null;
-    // 保留无法结构化的原文，1 条表示一条待确认用量的采购项；不猜克重。
-    return { name: text, quantity: 1, unit: "条（用量待确认）", category: guessCategory(text) };
-  }
-  if (!isObject(value)) return null;
-  const food = objectName(value.food);
-  const note = cleanString(value.note, 100);
-  const name = normalizeIngredientName(food || cleanString(value.name, 80) || note || cleanString(value.originalText, 100));
-  if (!name) return null;
-  const actualQuantity = positiveNumber(value.quantity, 0, 1000000);
-  const unit = objectName(value.unit);
-  if (!actualQuantity) return { name: note && food ? `${name}（${note}）` : name, quantity: 1, unit: "项（用量待确认）", category: normalizeCategory(objectName(value.category)) === SEASONING ? guessCategory(name) : normalizeCategory(objectName(value.category)) };
-  return { name, quantity: actualQuantity, unit: unit || "份", category: objectName(value.category) ? normalizeCategory(objectName(value.category)) : guessCategory(name) };
-}
-
-function validSourceUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 2000) return undefined;
-  try { const url = new URL(value); return ["https:", "http:"].includes(url.protocol) ? url.toString() : undefined; } catch { return undefined; }
-}
-
-/** 支持 Mealie 导出的单份 Recipe、Recipe[]、{data: Recipe[]}、{recipes: Recipe[]}。 */
-export function importMealieJson(input: unknown): Recipe[] {
-  let raw = input;
-  if (typeof raw === "string") {
-    if (raw.length > 2_000_000) throw new Error("导入文件超过 2 MB，请拆分后重试。");
-    try { raw = JSON.parse(raw); } catch { throw new Error("这不是有效的 JSON 文件，请从 Mealie 导出 JSON 菜谱后重试。"); }
-  }
-  let entries: unknown[];
-  if (Array.isArray(raw)) entries = raw;
-  else if (isObject(raw) && Array.isArray(raw.data)) entries = raw.data;
-  else if (isObject(raw) && Array.isArray(raw.recipes)) entries = raw.recipes;
-  else if (isObject(raw)) entries = [raw];
-  else throw new Error("没有找到菜谱数据，支持单份 Mealie 菜谱或菜谱数组。");
-  if (entries.length > 100) throw new Error("一次最多导入 100 份菜谱，请拆分后重试。");
-  const results: Recipe[] = [];
-  for (const rawRecipe of entries) {
-    if (!isObject(rawRecipe)) continue;
-    const title = cleanString(rawRecipe.name || rawRecipe.title, 100);
-    const rawIngredients = rawRecipe.recipeIngredient || rawRecipe.ingredients;
-    if (!title || !Array.isArray(rawIngredients) || !rawIngredients.length || rawIngredients.length > 100) continue;
-    const ingredients = rawIngredients.map(parseImportedIngredient).filter((item): item is Ingredient => item !== null);
-    if (!ingredients.length) continue;
-    const instructions = rawRecipe.recipeInstructions || rawRecipe.steps;
-    const steps = Array.isArray(instructions) ? instructions.slice(0, 60).map((step) => cleanString(isObject(step) ? step.text : step, 1000)).filter(Boolean) : [];
-    const rawTags = Array.isArray(rawRecipe.tags) ? rawRecipe.tags : [];
-    const tags = rawTags.slice(0, 16).map(objectName).filter(Boolean);
-    const categories = Array.isArray(rawRecipe.recipeCategory) ? rawRecipe.recipeCategory.map(objectName) : [];
-    if (categories.some((tag) => /breakfast|早餐/i.test(tag)) && !tags.includes("早餐")) tags.push("早餐");
-    const recipeYield = typeof rawRecipe.recipeYield === "string" ? rawRecipe.recipeYield.match(/^(\d+(?:\.\d+)?)\s*(?:人份|份|人|servings?|portions?)?$/i)?.[1] : rawRecipe.recipeYield;
-    const servings = positiveNumber(rawRecipe.recipeServings ?? rawRecipe.servings ?? recipeYield, 2, 100);
-    const rawId = cleanString(rawRecipe.id || rawRecipe.slug, 100);
-    const id = `mealie-${rawId || hash(title + JSON.stringify(ingredients)).toString(36)}`;
-    if (results.some((item) => item.id === id)) continue;
-    const sourceUrl = validSourceUrl(rawRecipe.orgURL || rawRecipe.url || rawRecipe.sourceUrl);
-    results.push({
-      id, title,
-      description: cleanString(rawRecipe.description, 300) || "从 Mealie 导入的个人菜谱。",
-      servings,
-      minutes: parseDuration(rawRecipe.totalTime ?? rawRecipe.minutes ?? rawRecipe.performTime, 30),
-      tags: [...new Set([...tags, "已导入"])],
-      ingredients,
-      steps: steps.length ? steps : ["这份菜谱没有导出烹饪步骤，请参考原始菜谱。"],
-      tone: "green", emoji: "📖", source: "Mealie 导入", ...(sourceUrl ? { sourceUrl } : {}),
-    });
-  }
-  if (!results.length) throw new Error("没有导入可用菜谱：每份菜谱需要名称和非空食材列表。");
-  return results;
 }

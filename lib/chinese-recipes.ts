@@ -1,6 +1,5 @@
 /** Original Shike home-cooking reference recipes; quantities are for two people.
- * Not copied from Mealie or a third-party recipe website. Times are estimates;
- * steps specifying prior soaking or ready-cooked ingredients assume these are available.
+ * Times are estimates. Steps that call for presoaked or precooked ingredients assume these are available.
  * All ingredients other than plain water are explicitly listed.
  */
 import type { Recipe } from "./meal-engine.ts";
