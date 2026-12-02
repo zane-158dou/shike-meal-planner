@@ -163,7 +163,7 @@ test("a valid DeepSeek response becomes normalized 0-based meal slots", async ()
   assert.ok(!JSON.stringify(data).includes("test-only"));
 });
 
-test("the public DeepSeek plan uses the shared key and records exact provider usage and cost bands", async () => {
+test("the public DeepSeek plan records exact provider usage without assigning unverified rates", async () => {
   process.env.DEEPSEEK_API_KEY = "test-server-secret";
   const providerUsage = {
     prompt_tokens: 2000, completion_tokens: 400, total_tokens: 2400,
@@ -184,8 +184,9 @@ test("the public DeepSeek plan uses the shared key and records exact provider us
   assert.equal(usage?.total_tokens, 2400);
   assert.equal(usage?.provider_id, "model-request-1");
   assert.equal(usage?.status, "ok");
-  assert.equal(usage?.off_peak_cny_e8, 203200);
-  assert.equal(usage?.peak_cny_e8, 406400);
+  assert.equal(usage?.off_peak_cny_e8, null);
+  assert.equal(usage?.peak_cny_e8, null);
+  assert.equal(usage?.pricing_version, null);
   assert.ok(!JSON.stringify(result).includes("test-server-secret"));
 });
 
@@ -366,8 +367,10 @@ test("fitness prompts transmit derived targets, not raw body profile, and retain
     assert.ok(!payload.messages[1].content.includes("weightKg"));
     return modelResponse({recipes:[{...recipe,servings:1}]});
   };
-  const result=await post("plan",{preferences:{...preferences,people:1},fitness,apiKey:"test-only"});
+  const prompt = "请新做一份温热的番茄鸡蛋饭，分开装盘";
+  const result=await post("plan",{preferences:{...preferences,people:1},fitness,prompt,apiKey:"test-only"});
+  assert.equal(result.source, "ai");
   assert.equal(result.slots.length,1);
   assert.ok(!JSON.stringify(result).includes("weightKg"));
-  await post("plan",{preferences:{...preferences,people:1,avoid:["番茄"]},fitness,apiKey:"test-only"},502,"AI_CONSTRAINT_MISMATCH");
+  await post("plan",{preferences:{...preferences,people:1,avoid:["番茄"]},fitness,prompt,apiKey:"test-only"},502,"AI_CONSTRAINT_MISMATCH");
 });

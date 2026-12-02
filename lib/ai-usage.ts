@@ -1,9 +1,9 @@
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash";
 
 export type TokenUsage = {
-  inputTokens: number;
-  outputTokens: number;
-  totalTokens: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
   cacheHitTokens: number | null;
   cacheMissTokens: number | null;
   reasoningTokens: number | null;
@@ -22,27 +22,30 @@ export function readTokenUsage(value: unknown): TokenUsage | null {
   const inputTokens = tokenCount(raw.prompt_tokens);
   const outputTokens = tokenCount(raw.completion_tokens);
   const totalTokens = tokenCount(raw.total_tokens);
-  if (inputTokens === null || outputTokens === null || totalTokens !== inputTokens + outputTokens) return null;
-
+  if (inputTokens !== null && outputTokens !== null && totalTokens !== null && totalTokens !== inputTokens + outputTokens) return null;
   let cacheHitTokens = tokenCount(raw.prompt_cache_hit_tokens) ?? tokenCount(fields(raw.prompt_tokens_details).cached_tokens);
   let cacheMissTokens = tokenCount(raw.prompt_cache_miss_tokens);
-  if (cacheHitTokens === null && cacheMissTokens !== null) cacheHitTokens = inputTokens - cacheMissTokens;
-  if (cacheMissTokens === null && cacheHitTokens !== null) cacheMissTokens = inputTokens - cacheHitTokens;
-  if (cacheHitTokens === null || cacheMissTokens === null || cacheHitTokens < 0 || cacheMissTokens < 0 || cacheHitTokens + cacheMissTokens !== inputTokens) {
+  if (inputTokens !== null && ((cacheHitTokens ?? 0) + (cacheMissTokens ?? 0) > inputTokens ||
+    (cacheHitTokens !== null && cacheMissTokens !== null && cacheHitTokens + cacheMissTokens !== inputTokens))) {
     cacheHitTokens = cacheMissTokens = null;
   }
-
   const reasoning = tokenCount(fields(raw.completion_tokens_details).reasoning_tokens);
-  return {
-    inputTokens, outputTokens, totalTokens, cacheHitTokens, cacheMissTokens,
-    reasoningTokens: reasoning !== null && reasoning <= outputTokens ? reasoning : null,
+  const result = { inputTokens, outputTokens, totalTokens, cacheHitTokens, cacheMissTokens,
+    reasoningTokens: reasoning !== null && (outputTokens === null || reasoning <= outputTokens) ? reasoning : null,
   };
+  return Object.values(result).every(v => v === null) ? null : result;
 }
 
-export function flashCostRange(usage: TokenUsage | null) {
-  if (!usage || usage.cacheHitTokens === null || usage.cacheMissTokens === null) return null;
-  // DeepSeek public CNY list rates in 10^-8 yuan per token (off-peak).
-  // https://api-docs.deepseek.com/zh-cn/quick_start/pricing/
-  const offPeak = usage.cacheHitTokens * 2 + usage.cacheMissTokens * 100 + usage.outputTokens * 400;
-  return { offPeak, peak: offPeak * 2 };
+/** No independently verified effective rate card for the configured model/alias. */
+export function estimateDeepSeekCost(): { estimatedCostCnyE8: number | null; pricingVersion: string | null } {
+  return { estimatedCostCnyE8: null, pricingVersion: null };
+}
+
+// Admission limits are not measured/billable usage. Budget UTF-8 bytes plus a
+// conservative framing allowance for the two text-only chat messages.
+export const PLAN_TOKEN_LIMITS = { input: 32_768, output: 16_000, total: 40_000 } as const;
+export function planTokenBudget(messages: readonly {role: string; content: string}[]) {
+  const inputAllowance = new TextEncoder().encode(JSON.stringify(messages)).length + 128 + messages.length * 16;
+  if (inputAllowance > PLAN_TOKEN_LIMITS.input) return null;
+  return { inputAllowance, maxOutputTokens: Math.min(PLAN_TOKEN_LIMITS.output, PLAN_TOKEN_LIMITS.total - inputAllowance) };
 }

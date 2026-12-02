@@ -8,6 +8,14 @@
 - **GitHub 源码：** <https://github.com/zane-158dou/shike-meal-planner>
 - **界面：** Editorial Kitchen v2.0。查看 [产品说明](PRODUCT.md)、[设计规范](DESIGN.md) 与 [截图和验收记录](docs/ui-v2/README.md)。
 
+## 食刻 Fit 2.0
+
+健身模式为一般健康成年人提供单人餐食估算。服务器按训练日计算目标，优先检索本地食谱，再按 USDA FoodData Central 的可食部数据核算和调整份量。只安排晚餐时，晚餐目标不是全天目标；未称重的食材和未匹配的食品不能视为零热量。采购汇总使用最终餐单，而非模型最初建议的用量。
+
+- 数据与复算：[来源与版本](nutrition-data/source.json)、[覆盖及缺失项](nutrition-data/quality.json)、[导入脚本](scripts/import-nutrition-data.py)。食品数据库在服务端使用，不需在用餐时访问 USDA。
+- 接口与运营：[规划、换餐和重算 API](docs/fitness-api.md)、[用量账本、费率边界与真实模型验收](docs/ai-usage.md)。上线新 Worker 前，先向目标 D1 应用新增的 `drizzle/0001_ai_usage_audit.sql` 迁移。
+- 回归：`npm test`、`npm run typecheck`、`npm run lint`、`npm run build`。真实模型验收单独执行 `npm run test:fitness:live`，需要有额度的本地服务端凭据。
+
 ## 先用起来
 
 1. 在「计划」输入用餐需求，或打开「用餐偏好」调整人数、餐次、日数、时间、预算和排除食材。

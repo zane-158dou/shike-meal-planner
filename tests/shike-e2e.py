@@ -362,7 +362,8 @@ class ShikeBrowserTests(unittest.TestCase):
                   "model": "deepseek-test", "explanation": "按目标搭配。",
                   "usage": {"inputTokens": 200, "outputTokens": 50, "totalTokens": 250,
                             "cacheHitTokens": None, "cacheMissTokens": None, "reasoningTokens": None},
-                  "fitnessPlan": {"days": [{"day": 0, "training": False, "meals": [{"meal": "晚餐", "target": target}]}]}}
+                  "source": "ai", "fitnessPlan": {"days": [{"day": 0, "date":"2026-12-02", "target":target, "training": False, "meals": [{"meal": "晚餐", "target": target}]}]},
+                  "nutritionReports": {"fit-test":{"target":target,"before":target,"after":target,"perServing":target,"status":"部分核算","coverage":0.5,"warnings":[],"ingredients":[]}}}
         page.route("**/api/plan", lambda route: route.fulfill(json=result))
         self.navigate(page)
         launcher = page.get_by_role("button", name=re.compile("健身饮食规划"))
@@ -373,13 +374,17 @@ class ShikeBrowserTests(unittest.TestCase):
         panel.get_by_label("生理性别（公式）").select_option("male")
         panel.get_by_label("体重（kg）").fill("70")
         panel.get_by_label("身高（cm）").fill("175")
+        for _ in range(3):
+            panel.get_by_role('button', name='继续', exact=True).tap()
+        panel.get_by_label('过敏食物').fill('花生')
         panel.get_by_label("规划天数").select_option("1")
         panel.get_by_role("button", name="早餐", exact=True).tap()
         panel.get_by_role("button", name="午餐", exact=True).tap()
         panel.get_by_role("checkbox", name=re.compile("我确认适用本功能")).check()
+        panel.get_by_role('button', name='查看营养目标').tap()
         self.assert_no_horizontal_overflow(page)
         with page.expect_request(lambda request: request.url.endswith("/api/plan")) as api:
-            panel.get_by_role("button", name="AI 生成并替换当前计划").tap()
+            panel.get_by_role('button', name='生成并替换当前计划', exact=True).tap()
         self.assertEqual(api.value.post_data_json["fitness"]["heightCm"], 175)
         expect(page.locator(".fit-meal-target")).to_contain_text("700 kcal")
         usage = page.locator(".token-usage")
@@ -389,6 +394,8 @@ class ShikeBrowserTests(unittest.TestCase):
         state = page.evaluate(f"JSON.parse(localStorage.getItem('{STORAGE_KEY}'))")
         self.assertNotIn("heightCm", json.dumps(state))
         self.assertNotIn("weightKg", json.dumps(state))
+        self.assertNotIn('花生', json.dumps(state, ensure_ascii=False))
+        expect(page.locator('.fit-meal-target')).to_contain_text('已知营养小计')
         page.get_by_role("button", name="本地菜谱规划").tap()
         expect(page.locator(".fit-meal-target")).to_have_count(0)
 
