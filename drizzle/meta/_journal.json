@@ -8,6 +8,13 @@
       "when": 1796208845488,
       "tag": "0000_ai_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796213948205,
+      "tag": "0001_ai_usage_audit",
+      "breakpoints": true
     }
   ]
 }

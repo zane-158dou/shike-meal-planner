@@ -8,7 +8,8 @@ import { PRESET_LOCATIONS, getEmbedUrl, getSearchUrl, getNavigationUrl, shopping
 import { FoodArt } from "./food-art";
 import { ShikeDialog } from "./shike-dialog";
 import { FitnessPanel } from "./fitness-panel";
-import type { FitnessProfile, FitnessPlan } from "@/lib/fitness";
+import { buildFitnessPlan, type FitnessProfile, type FitnessPlan } from "@/lib/fitness";
+import { FitnessResults, ReportDetails, PortionEditor, type Reports } from './fitness-results';
 import type { TokenUsage } from "@/lib/ai-usage";
 
 type View = "plan" | "shopping" | "map" | "recipes";
@@ -79,6 +80,8 @@ export default function ShikeApp() {
   const [planning,setPlanning]=useState<"daily"|"fitness"|null>(null);
   const [fitnessError,setFitnessError]=useState("");
   const [fitnessApplied,setFitnessApplied]=useState<FitnessPlan|null>(null);
+  const [reports,setReports]=useState<Reports>({});
+  const profileRef=useRef<FitnessProfile|null>(null), fitAbort=useRef<AbortController|null>(null);
   const [locating,setLocating]=useState(false);
   const [geocoding,setGeocoding]=useState(false);
   const [settings,setSettings]=useState(false);
@@ -277,19 +280,20 @@ export default function ShikeApp() {
       setPlanning(null);
     }
   }
-  async function generateFitnessAI(p: Preferences, profile: FitnessProfile) {
+  async function generateFitnessAI(p: Preferences, profile: FitnessProfile, note:string) {
     if (planning) return;
     setFitnessError("");
     setError("");
-    if (!hasAI) { openSettings("ai"); return; }
+    const abort=new AbortController(); fitAbort.current=abort;
+    const timer=setTimeout(()=>abort.abort(new DOMException('Timeout','TimeoutError')),70000);
     setPlanning("fitness");
     try {
       const connection = { provider, ...(!managedModel && apiKey.trim() ? { apiKey } : {}) };
-      const result = await post<{slots:MealSlot[];model:string;explanation:string;usage:TokenUsage|null;fitnessPlan:FitnessPlan}>(
-        "/api/plan", {preferences:p,fitness:profile,...connection},
+      const result = await post<{slots:MealSlot[];model:string;source:string;explanation:string;usage:TokenUsage|null;fitnessPlan:FitnessPlan;nutritionReports:Reports}>(
+        "/api/plan", {requestId:globalThis.crypto?.randomUUID?.(),preferences:p,fitness:profile,prompt:note,localOnly:!hasAI,...connection},abort.signal,
       );
       if (!Array.isArray(result.slots) || result.slots.length !== p.days*p.meals.length ||
-          !result.slots.every(slot=>safeRecipe(slot.recipe)) || !Array.isArray(result.fitnessPlan?.days)) {
+          !result.slots.every(slot=>safeRecipe(slot.recipe)&&result.nutritionReports?.[slot.recipe.id]) || !Array.isArray(result.fitnessPlan?.days)) {
         throw new Error("健身方案不完整，请重试。");
       }
       updatePurchases(result.slots,p.people,"健身餐已生成，采购清单已同步。");
@@ -298,21 +302,43 @@ export default function ShikeApp() {
       setDraft(p);
       setAvoidText(p.avoid.join("、"));
       setStartDate(profile.startDate);
+      profileRef.current=profile;setReports(result.nutritionReports);
       setFitnessApplied(result.fitnessPlan);
-      setPlanSource("AI 健身规划 · "+result.model);
-      setExplanation(result.explanation+"（菜谱营养未经成分数据库核算，请参考食材标签或专业工具。）");
+      setPlanSource(result.source==='ai'?`AI 健身规划 · ${result.model}`:'本地健身规划');
+      setExplanation('');
       setAiUsage(result.usage??null);
       showMenu();
     } catch (error) {
-      if (error instanceof Error && error.name==="TimeoutError") {
+      if(abort.signal.aborted&&abort.signal.reason?.name!=='TimeoutError'){setFitnessError('已取消，原菜单未更改。');}
+      else if (error instanceof Error && error.name==="TimeoutError") {
         setFitnessError("模型请求超时，请减少天数后重试。");
       } else {
         setFitnessError(error instanceof Error && !(error instanceof TypeError)
           ? error.message : "暂时无法连接 AI 规划服务，请稍后重试。");
       }
     } finally {
+      clearTimeout(timer);fitAbort.current=null;
       setPlanning(null);
     }
+  }
+  async function updateFitMeal(slot:MealSlot,action:'replace'|'recalculate',recipe=slot.recipe){
+    if(!fitnessApplied||!profileRef.current||planning)return;
+    setPlanning('fitness');setError('');
+    try{const r=await post<{recipe:Recipe;report:Reports[string]}>('/api/fitness',{action,day:slot.day,meal:slot.meal,fitness:{...profileRef.current,startDate},preferences,recipe});
+      if(!safeRecipe(r.recipe)||!r.report)throw Error('复算结果不完整，原餐次未更改。');
+      const next=slots.map(s=>s.id===slot.id?{...s,recipe:r.recipe}:s);updatePurchases(next,preferences.people,'餐次已复算，采购数量已同步。');setSlots(next);setReports(prev=>({...prev,[r.recipe.id]:r.report}));if(detail)setDetail(r.recipe);
+    }catch(e){setError((e as Error).message)}finally{setPlanning(null)}
+  }
+  function redate(date:string){
+    if(!date||planning)return;
+    if(fitnessApplied&&profileRef.current){try{const plan=buildFitnessPlan({...profileRef.current,startDate:date},preferences.days,preferences.meals);const next={...reports};
+      for(const s of slots){const r=reports[s.recipe.id],target=plan.days[s.day].meals.find(m=>m.meal===s.meal)!.target;
+        const delta={kcal:r.after.kcal-target.kcal,protein:r.after.protein-target.protein,carbs:r.after.carbs-target.carbs,fat:r.after.fat-target.fat};
+        const ok=(Object.keys(delta) as (keyof typeof delta)[]).every(k=>Math.abs(delta[k])<=target[k]*(['kcal','protein'].includes(k)?.10:.15));
+        next[s.recipe.id]={...r,target,deviation:delta,status:r.coverage<1?r.status:ok?'已核算':'未达到规划目标',warnings:[...r.warnings.filter(w=>!w.includes('容差')&&!w.startsWith('日期已变更')),'日期已变更；保留食材用量，按新餐次目标复核。']};}
+      setReports(next);setFitnessApplied(plan);
+    }catch(e){setError((e as Error).message);return}}
+    setStartDate(date);
   }
   function replace(slotId:string){try{const changed=swapRecipe(slots,slotId,preferences,recipes,++seed.current);updatePurchases(changed,preferences.people,"已换一道，采购清单已更新。");setSlots(changed);setFitnessApplied(null);setPlanSource("菜谱组合规划");setExplanation("");setAiUsage(null);setError("");}catch(e){setError((e as Error).message);}}
   function toggleItem(id:string){setChecked(s=>s.includes(id)?s.filter(x=>x!==id):[...s,id]);}
@@ -355,6 +381,7 @@ export default function ShikeApp() {
             <span className="wordmark">食刻 <small>SHIKE</small></span>
           </button>
           <nav className="desktop-nav" aria-label="主要导航">
+            <button onClick={()=>{navigate('plan');requestAnimationFrame(()=>{const b=document.getElementById('fit-entry');if(b?.getAttribute('aria-expanded')==='false')b.click();b?.focus();b?.scrollIntoView({block:'start'})})}}><Sparkles size={18}/>健身饮食</button>
             {NAV.map(({id,label,Icon}) => <button key={id} onClick={() => navigate(id)} aria-current={view === id ? "page" : undefined}>
               <Icon size={18}/>{label}
             </button>)}
@@ -390,7 +417,7 @@ export default function ShikeApp() {
           </section>
           <FitnessPanel
             startDate={startDate} busy={!!planning} generating={planning==="fitness"} ready={configReady&&ready}
-            available={hasAI} error={fitnessError} onSettings={()=>openSettings("ai")} onGenerate={generateFitnessAI}
+            available={hasAI} error={fitnessError} onCancel={()=>fitAbort.current?.abort()} onSettings={()=>openSettings('ai')} onGenerate={generateFitnessAI}
           />
           <section className="menu-section" aria-labelledby="menu-heading">
             <div className="section-heading">
@@ -399,44 +426,33 @@ export default function ShikeApp() {
             </div>
             <div className="plan-toolbar">
               <span className="source-label">{planSource}</span>
-              <label className="date-field">开始日期<input aria-label="计划开始日期" type="date" value={startDate} onChange={e=>{
-                if(!e.target.value)return;
-                setStartDate(e.target.value);
-                if(fitnessApplied){setFitnessApplied(null);setToast("日期已调整。请重新生成健身计划以匹配训练日。");}
-              }}/></label>
+              <label className="date-field">开始日期<input aria-label="计划开始日期" type="date" disabled={!!planning} value={startDate} onChange={e=>redate(e.target.value)}/></label>
             </div>
             {purchaseNotice&&<p className="purchase-notice">{purchaseNotice}</p>}
-            <div className="menu-days">
+            {fitnessApplied?<FitnessResults plan={fitnessApplied} slots={orderedSlots} reports={reports} busy={!!planning} open={openRecipe} replace={s=>void updateFitMeal(s,'replace')}/>:<div className="menu-days">
               {menuDays.map(day => <section className="menu-day" key={day} aria-label={dateLabel(startDate, day)}>
                 <div className="day-heading"><CalendarDays size={17}/><h3>{dateLabel(startDate,day)}</h3></div>
                 <div className="day-meals">{orderedSlots.filter(slot => slot.day===day).map(slot => {
                   const { description } = recipePresentation(slot.recipe);
-                  const fitDay = fitnessApplied?.days.find(item => item.day === day);
-                  const target = fitDay?.meals.find(item => item.meal === slot.meal)?.target;
                   return <article className="recipe-card menu-recipe" key={slot.id}>
                     <div className="menu-recipe-copy">
                       <div className="meal-meta"><span>{slot.meal}</span><span><Clock3 size={14}/>{slot.recipe.minutes} 分钟</span></div>
                       <button className="recipe-title" onClick={()=>openRecipe(slot.recipe)}>{slot.recipe.title}</button>
                       {description&&<p>{description}</p>}
-                      {target&&<div className="fit-meal-target">
-                        <b>{fitDay?.training?"训练日":"休息日"} · 餐次目标 {target.kcal} kcal</b>
-                        <span>蛋白质 {target.protein}g · 碳水 {target.carbs}g · 脂肪 {target.fat}g</span>
-                        <small>目标值，菜谱未实测。</small>
-                      </div>}
                     </div>
-                    <button className="subtle swap-action" onClick={()=>replace(slot.id)} disabled={!!planning} aria-label={"替换"+slot.recipe.title}><RefreshCw size={16}/>换一道</button>
+                    <button className="subtle swap-action" onClick={()=>planSource.includes('健身')?setError('为保护隐私，健身档案未保存。请重新建立档案后换餐。'):replace(slot.id)} disabled={!!planning} aria-label={'替换'+slot.recipe.title}><RefreshCw size={16}/>换一道</button>
                   </article>;
                 })}</div>
               </section>)}
-            </div>
+            </div>}
             {(explanation||isAiPlan)&&<div className="plan-notes">
               {explanation&&<div><h3>搭配思路</h3><p>{explanation}</p></div>}
               {isAiPlan&&<details className="token-usage">
                 <summary>本次 Token 用量</summary>
                 {aiUsage ? <dl>
-                  <div><dt>输入</dt><dd>{aiUsage.inputTokens.toLocaleString("zh-CN")}</dd></div>
-                  <div><dt>输出</dt><dd>{aiUsage.outputTokens.toLocaleString("zh-CN")}</dd></div>
-                  <div><dt>合计</dt><dd>{aiUsage.totalTokens.toLocaleString("zh-CN")}</dd></div>
+                  <div><dt>输入</dt><dd>{aiUsage.inputTokens?.toLocaleString('zh-CN')??'未返回'}</dd></div>
+                  <div><dt>输出</dt><dd>{aiUsage.outputTokens?.toLocaleString('zh-CN')??'未返回'}</dd></div>
+                  <div><dt>合计</dt><dd>{aiUsage.totalTokens?.toLocaleString('zh-CN')??'未返回'}</dd></div>
                   {aiUsage.cacheHitTokens!==null&&<div><dt>缓存命中</dt><dd>{aiUsage.cacheHitTokens.toLocaleString("zh-CN")}</dd></div>}
                   {aiUsage.cacheMissTokens!==null&&<div><dt>缓存未命中</dt><dd>{aiUsage.cacheMissTokens.toLocaleString("zh-CN")}</dd></div>}
                   {aiUsage.reasoningTokens!==null&&<div><dt>推理</dt><dd>{aiUsage.reasoningTokens.toLocaleString("zh-CN")}</dd></div>}
@@ -448,7 +464,7 @@ export default function ShikeApp() {
 
         {view==="shopping"&&<>
           <section className="page-heading shopping-heading">
-            <div><h1>采购清单</h1><p>{preferences.people} 人 · {slots.length} 餐的备料量</p></div>
+            <div><h1>采购清单</h1><p>{planSource.includes('健身')?'健身餐单 · 最终食材用量 · ':''}{preferences.people} 人 · {slots.length} 餐的备料量</p></div>
             <div className="button-row">
               <button className="secondary" onClick={copyList}><Copy size={17}/>复制清单</button>
               <button className="secondary" onClick={()=>download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet))}><Download size={17}/>下载</button>
@@ -651,8 +667,9 @@ export default function ShikeApp() {
         <div className="detail-meta"><span><Clock3 size={16}/>{detailPresentation.minutes} 分钟</span><span><Users size={16}/>{preferences.people} 人份</span>{detailPresentation.tags.slice(0,3).map(t=><span key={t}>{t}</span>)}</div>
         {detailPresentation.description&&<p>{detailPresentation.description}</p>}
         <h3>食材</h3><div className="detail-ingredients">{detailPresentation.ingredients.map((i,k)=><div key={k}><span>{i.name}</span><b>{formatQuantity(i.quantity*preferences.people/detailPresentation.servings,i.unit)}</b></div>)}</div>
+        {fitnessApplied&&detail&&reports[detail.id]&&<><ReportDetails r={reports[detail.id]}/><PortionEditor key={JSON.stringify(detail.ingredients)} recipe={detail} busy={!!planning} save={r=>{const s=slots.find(v=>v.recipe.id===detail.id);if(s)void updateFitMeal(s,'recalculate',r)}}/></>}
         <h3>做法</h3><ol className="cooking-steps">{detailPresentation.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
-        <div className="detail-apply">
+        {planSource.includes('健身')?<div>{error&&<p role="alert" className="inline-error">{error}</p>}<p className="fine-print">请在健身餐单使用「换一道」，以保留饮食限制并重新核算。</p></div>:<div className="detail-apply">
           {error&&<p className="inline-error" role="alert">{error}</p>}
           <label htmlFor="target-meal">要替换哪一餐？</label>
           <select id="target-meal" aria-label="选择要替换的餐次" value={targetSlot} onChange={e=>setTargetSlot(e.target.value)}>
@@ -660,7 +677,7 @@ export default function ShikeApp() {
             {orderedSlots.map(s=><option key={s.id} value={s.id}>{dateLabel(startDate,s.day)} {s.meal} · {s.recipe.title}</option>)}
           </select>
           <button className="primary" onClick={applyRecipe} disabled={!targetSlot||!!planning}><RefreshCw size={17}/>替换为这道菜</button>
-        </div>
+        </div>}
       </div>
     </ShikeDialog>}
 

@@ -1,84 +1,37 @@
 "use client";
-
-import { useState } from "react";
-import { Activity, ChevronDown, Sparkles, LoaderCircle } from "lucide-react";
-import { buildFitnessPlan, type FitnessProfile, type FitnessPlan, type NutritionTarget } from "@/lib/fitness";
+import { useRef, useState } from "react";
+import { Activity, ArrowRight, ChevronDown, LoaderCircle, Sparkles } from "lucide-react";
+import { buildFitnessPlan, sports, type FitnessProfile, type TrainingSession, type NutritionTarget } from "@/lib/fitness";
 import type { Preferences } from "@/lib/meal-engine";
 
-const weekdays = [{id:1,label:"一"},{id:2,label:"二"},{id:3,label:"三"},{id:4,label:"四"},{id:5,label:"五"},{id:6,label:"六"},{id:0,label:"日"}];
-const mealNames = ["早餐","午餐","晚餐"];
-type Props = { startDate: string; busy: boolean; generating: boolean; ready: boolean; available: boolean; error: string; onSettings: () => void; onGenerate: (preferences: Preferences, profile: FitnessProfile) => Promise<void> };
-
-function Target({ target }: { target: NutritionTarget }) {
-  return <span>{target.kcal} kcal · 蛋白质 {target.protein}g · 碳水 {target.carbs}g · 脂肪 {target.fat}g</span>;
-}
-
-export function FitnessPanel({startDate,busy,generating,ready,available,error,onSettings,onGenerate}: Props) {
-  const [open,setOpen] = useState(false);
-  const [age,setAge] = useState("");
-  const [weight,setWeight] = useState("");
-  const [height,setHeight] = useState("");
-  const [sex,setSex] = useState<"male"|"female"|"">("");
-  const [goal,setGoal] = useState<FitnessProfile["goal"]>("maintain");
-  const [activity,setActivity] = useState<FitnessProfile["activity"]>("sedentary");
-  const [trainingDays,setTrainingDays] = useState<number[]>([]);
-  const [calories,setCalories] = useState("");
-  const [periodSupport,setPeriodSupport] = useState(false);
-  const [days,setDays] = useState(3);
-  const [meals,setMeals] = useState<string[]>(mealNames);
-  const [diet,setDiet] = useState("balanced");
-  const [avoid,setAvoid] = useState("");
-  const [minutes,setMinutes] = useState(30);
-  const [budget,setBudget] = useState("0");
-  const [confirmed,setConfirmed] = useState(false);
-  const profile = {age:Number(age),heightCm:Number(height),weightKg:Number(weight),sex,goal,activity,trainingDays,
-    trainingCalories:trainingDays.length ? Number(calories) : 0,startDate,periodSupport,confirmed};
-  let plan: FitnessPlan | null = null;
-  let validation = "";
-  try { plan = buildFitnessPlan(profile, days, meals); }
-  catch (e) { validation = (e as Error).message; }
-  const exclusions = [...new Set(avoid.split(/[,，、;；\n]/).map(v=>v.trim()).filter(Boolean))];
-  const badPreferences = exclusions.length > 20 || exclusions.some(v=>v.length>40) || !budget.trim() || !Number.isFinite(Number(budget)) || Number(budget)<0 || Number(budget)>10000;
-  return <section className="fit-panel">
-    <button type="button" className="fit-header" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>
-      <span className="fit-icon"><Activity size={20}/></span><span className="fit-heading"><strong>食刻 Fit · 健身饮食规划</strong><span>训练日和休息日的餐食目标</span></span>
-      <ChevronDown className={open?"fit-chevron fit-chevron-open":"fit-chevron"} size={20}/>
-    </button>
-    {open&&<div className="fit-body">
-      <div className="fit-fields">
-        <div className="field"><label htmlFor="fit-age">年龄（岁）</label><input id="fit-age" type="number" inputMode="numeric" min={19} max={78} value={age} placeholder="例如 25" onChange={e=>setAge(e.target.value)}/></div>
-        <div className="field"><label htmlFor="fit-sex">生理性别（公式）</label><select id="fit-sex" value={sex} onChange={e=>setSex(e.target.value as typeof sex)}><option value="">请选择</option><option value="male">男性公式</option><option value="female">女性公式</option></select></div>
-        <div className="field"><label htmlFor="fit-weight">体重（kg）</label><input id="fit-weight" type="number" inputMode="decimal" min={30} max={250} step=".1" value={weight} placeholder="例如 65" onChange={e=>setWeight(e.target.value)}/></div>
-        <div className="field"><label htmlFor="fit-height">身高（cm）</label><input id="fit-height" type="number" inputMode="decimal" min={120} max={220} step=".1" value={height} placeholder="例如 170" onChange={e=>setHeight(e.target.value)}/></div>
-        <div className="field"><label htmlFor="fit-goal">健身目标</label><select id="fit-goal" value={goal} onChange={e=>setGoal(e.target.value as typeof goal)}><option value="maintain">维持体重</option><option value="gain">增肌</option><option value="lose">温和减脂</option></select></div>
-        <div className="field"><label htmlFor="fit-activity">非训练日常活动</label><select id="fit-activity" value={activity} onChange={e=>setActivity(e.target.value as typeof activity)}><option value="sedentary">久坐为主</option><option value="light">轻度走动</option><option value="active">较多走动</option></select></div>
-      </div>
-      <fieldset className="field"><legend>每周训练日 · {trainingDays.length} 次</legend><div className="fit-weekdays">{weekdays.map(d=><button key={d.id} type="button" aria-label={"周"+d.label} aria-pressed={trainingDays.includes(d.id)} className={trainingDays.includes(d.id)?"selected":""} onClick={()=>setTrainingDays(old=>old.includes(d.id)?old.filter(v=>v!==d.id):[...old,d.id])}>{d.label}</button>)}</div><small>以每个选中日一次训练估算；按实际星期生成计划。</small></fieldset>
-      {trainingDays.length>0&&<div className="field"><label htmlFor="fit-calories">单次额外运动消耗（kcal）</label><input id="fit-calories" type="number" min={1} max={2000} inputMode="numeric" value={calories} placeholder="手表或训练设备记录的活动热量" onChange={e=>setCalories(e.target.value)}/><small>填活动热量，不填含静息消耗的总热量；不同训练日暂用同一估值。</small></div>}
-      <div className="fit-fields">
-        <div className="field"><label htmlFor="fit-days">规划天数</label><select id="fit-days" value={days} onChange={e=>setDays(Number(e.target.value))}>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{n} 天</option>)}</select></div>
-        <div className="field"><label htmlFor="fit-diet">饮食方式</label><select id="fit-diet" value={diet} onChange={e=>setDiet(e.target.value)}><option value="balanced">家常均衡</option><option value="protein">高蛋白</option><option value="vegetarian">蛋奶素</option></select></div>
-        <div className="field"><label htmlFor="fit-minutes">每餐备餐时间</label><select id="fit-minutes" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{[15,30,45,60].map(n=><option key={n} value={n}>{n} 分钟以内</option>)}</select></div>
-        <div className="field"><label htmlFor="fit-budget">预算参考（元）</label><input id="fit-budget" type="number" min={0} max={10000} value={budget} onChange={e=>setBudget(e.target.value)}/><small>0 表示不限制</small></div>
-      </div>
-      <fieldset className="field"><legend>安排餐次</legend><div className="meal-toggles">{mealNames.map(m=><button key={m} type="button" className={meals.includes(m)?"selected":""} aria-pressed={meals.includes(m)} onClick={()=>setMeals(old=>old.includes(m)?old.length>1?old.filter(v=>v!==m):old:[...old,m])}>{m}</button>)}</div><small>开始日期：{startDate || "正在准备"}；可在下方计划中更改。早餐、午餐、晚餐目标比例为 25%、35%、40%，只选一餐不会分配全天热量。</small></fieldset>
-      <div className="field"><label htmlFor="fit-avoid">忌口或过敏食材（选填）</label><input id="fit-avoid" value={avoid} maxLength={300} onChange={e=>setAvoid(e.target.value)} placeholder="例如：花生、乳制品、海鲜"/><small>系统过滤已知食材名称，无法保证无交叉接触；严重过敏需自行核实包装及操作环境。</small></div>
-      <label className="fit-check"><input type="checkbox" checked={periodSupport} onChange={e=>setPeriodSupport(e.target.checked)}/><span><b>经期饮食照顾（选填）</b><small>优先温和、易接受的均衡餐食及含铁食材；不自动改变热量或诊断症状。</small></span></label>
-      <label className="fit-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span><b>我确认适用本功能</b><small>仅适合 19–78 岁健康成年人一般饮食规划，不适用于妊娠、哺乳、进食障碍或需要医疗营养管理的人群。估算不替代医生或注册营养师。</small></span></label>
-      {plan&&<div className="fit-results" aria-live="polite">
-        <div className="fit-metrics"><div><small>BMR / 静息能量估算</small><b>{plan.bmr}<em> kcal</em></b></div><div><small>周平均 TDEE 估算</small><b>{plan.averageTdee}<em> kcal</em></b></div></div>
-        <div className="fit-targets"><div><b>休息日目标</b><Target target={plan.rest}/></div>{trainingDays.length>0&&<div><b>训练日目标</b><Target target={plan.training}/></div>}</div>
-        <details className="fit-schedule"><summary>查看每日与餐次营养目标（{plan.days.length} 天）</summary>{plan.days.map(d=><div key={d.day} className="fit-day"><b>{d.date.slice(5)} · {d.training?"训练日":"休息日"}</b><Target target={d.target}/>{d.meals.map(m=><div key={m.meal}><small>{m.meal} · </small><Target target={m.target}/></div>)}</div>)}</details>
-        <p className="fine-print">以上为规划目标，而非实际菜谱营养值。计算使用 Mifflin–St Jeor 静息能量公式、非训练活动系数和额外活动热量；个体需求会有差异。</p>
-      </div>}
-      {!plan&&confirmed&&<p className="inline-error" role="alert">{validation}</p>}
-      {badPreferences&&<p className="inline-error" role="alert">请检查预算与忌口数量（最多 20 项，每项 40 字）。</p>}
-      <p className="fine-print">生成时身体输入仅用于食刻服务端复算；外部模型只接收营养目标、选定餐次及饮食偏好。健身档案不写入本地存储或备份。生成结果会替换当前用餐计划，并同步采购清单。</p>
-      <button type="button" className="primary full" disabled={busy||!ready||!plan||badPreferences} onClick={()=>{
-        if (!available) { onSettings(); return; }
-        void onGenerate({people:1,days,meals,diet,avoid:exclusions,maxMinutes:minutes,budget:Number(budget)},profile as FitnessProfile);
-      }}>{generating?<LoaderCircle size={17} className="spin"/>:<Sparkles size={17}/>} {generating?"正在生成健身餐…":!available&&ready?"连接 AI 后生成":"AI 生成并替换当前计划"}</button>
-      {error&&<p className="inline-error" role="alert">{error}</p>}
-    </div>}
-  </section>;
+const stages=["身体数据","健身目标","训练计划","饮食与采购"];
+const weekdays=[1,2,3,4,5,6,0], week="日一二三四五六", mealNames=["早餐","午餐","晚餐"];
+const goals={maintain:["维持体重","以日常消耗为目标"],gain:["增肌","温和增加能量"],lose:["温和减脂","小幅调整，不快速减重"],recovery:["健康饮食与恢复","保持能量，均衡搭配"]} as const;
+const split=(text:string)=>[...new Set(text.split(/[,，、;；\n]/).map(s=>s.trim()).filter(Boolean))];
+export const macroText=(t:NutritionTarget)=>`${Math.round(t.kcal)} kcal · 蛋白质 ${Math.round(t.protein)} g · 碳水 ${Math.round(t.carbs)} g · 脂肪 ${Math.round(t.fat)} g`;
+type Props={startDate:string;busy:boolean;generating:boolean;ready:boolean;available:boolean;error:string;onSettings:()=>void;onGenerate:(p:Preferences,f:FitnessProfile,note:string)=>Promise<void>; onCancel:()=>void};
+export function FitnessPanel({startDate,busy,generating,ready,available,error,onGenerate,onCancel}:Props){
+ const [open,setOpen]=useState(false),[step,setStep]=useState(0),[issue,setIssue]=useState("");
+ const [age,setAge]=useState(""),[weight,setWeight]=useState(""),[height,setHeight]=useState(""),[sex,setSex]=useState("");
+ const [activity,setActivity]=useState<FitnessProfile['activity']>('sedentary'),[goal,setGoal]=useState<FitnessProfile['goal']>('maintain');
+ const [sessions,setSessions]=useState<TrainingSession[]>([]),[pattern,setPattern]=useState<NonNullable<FitnessProfile['dietaryPattern']>>('omnivore');
+ const [allergies,setAllergies]=useState(''),[avoid,setAvoid]=useState(''),[lactose,setLactose]=useState(false),[period,setPeriod]=useState(false),[confirmed,setConfirmed]=useState(false);
+ const [soft,setSoft]=useState<string[]>([]),[gear,setGear]=useState(''),[pantry,setPantry]=useState(''),[note,setNote]=useState('');
+ const [days,setDays]=useState(3),[meals,setMeals]=useState(mealNames),[budget,setBudget]=useState('0'),[minutes,setMinutes]=useState(30);
+ const heading=useRef<HTMLHeadingElement>(null);
+ const profile:FitnessProfile={age:+age,heightCm:+height,weightKg:+weight,sex:sex as FitnessProfile['sex'],activity,goal,sessions,trainingDays:sessions.map(s=>s.weekday),trainingCalories:0,periodSupport:period,confirmed,startDate,allergies:split(allergies),exclusions:split(avoid),lactoseFree:lactose,dietaryPattern:pattern};
+ let validation=''; const plan=(()=>{try{return buildFitnessPlan(profile,days,meals)}catch(e){validation=(e as Error).message;return null}})();
+ function go(n:number){setStep(n);setIssue('');requestAnimationFrame(()=>heading.current?.focus())}
+ function next(){try{if(step===0)buildFitnessPlan({...profile,goal:'maintain',sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===1)buildFitnessPlan({...profile,sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===2)buildFitnessPlan({...profile,confirmed:true},1,['晚餐']);else {if(!plan)throw Error(validation);if(!budget.trim()||!Number.isFinite(+budget)||+budget<0||+budget>10000)throw Error('请输入 0–10000 元的预算。');if([profile.allergies!,profile.exclusions!].some(a=>a.length>20||a.some(v=>v.length>40)))throw Error('每类限制最多 20 项，每项不超过 40 字。')}go(step+1)}catch(e){setIssue((e as Error).message)}}
+ function patch(day:number,change:Partial<TrainingSession>){setSessions(ss=>ss.map(s=>s.weekday===day?{...s,...change}:s))}
+ const first=plan?.days[0];
+ return <section className="fit-panel" id="fitness"><button id="fit-entry" type="button" className="fit-header" aria-expanded={open} onClick={()=>setOpen(!open)}><span className="fit-icon"><Activity/></span><span className="fit-heading"><strong>食刻 Fit · 健身饮食规划</strong><span>{first?`${first.date} · ${first.training?'训练日':'休息日'} · 目标 ${first.target.kcal} kcal`:'建立身体档案，把训练目标变成每日三餐'}</span></span><ChevronDown className={open?'fit-chevron-open':''}/></button>
+ {open&&<div className="fit-body"><div className="fit-stephead"><small>SHIKE FIT　/　{step===4?'营养确认':`档案 ${String(step+1).padStart(2,'0')} / 04`}</small><h2 ref={heading} tabIndex={-1}>{stages[step]??'确认你的营养目标'}</h2><div className="fit-track" aria-hidden="true">{stages.map((s,i)=><i key={s} data-active={i<=step}/>)}</div></div>
+ {step===0&&<><p>以下数据仅用于代谢估算，不写入档案或备份。</p><div className="fit-fields">{([{id:'age',label:'年龄（岁）',value:age,set:setAge,min:19,max:78},{id:'weight',label:'体重（kg）',value:weight,set:setWeight,min:30,max:250},{id:'height',label:'身高（cm）',value:height,set:setHeight,min:120,max:220}]).map(f=><label className="field" key={f.id} htmlFor={'fit-'+f.id}>{f.label}<input id={'fit-'+f.id} type="number" inputMode={f.id==='age'?'numeric':'decimal'} step={f.id==='age'?1:.1} min={f.min} max={f.max} placeholder={`${f.min}–${f.max}`} value={f.value} onChange={e=>f.set(e.target.value)}/></label>)}<label className="field">生理性别（公式）<select id="fit-sex" value={sex} onChange={e=>setSex(e.target.value)}><option value="">请选择</option><option value="male">男性公式</option><option value="female">女性公式</option></select></label></div></>}
+ {step===1&&<><div className="fit-choices">{(Object.keys(goals) as (keyof typeof goals)[]).map(g=><button key={g} aria-pressed={goal===g} onClick={()=>setGoal(g)}><b>{goals[g][0]}</b><small>{goals[g][1]}</small></button>)}</div><label className="field">非训练日常活动<select value={activity} onChange={e=>setActivity(e.target.value as typeof activity)}><option value="sedentary">久坐为主</option><option value="light">轻度走动</option><option value="active">较多走动</option></select></label><p className="fine-print">请勿计入专门训练，以免重复计算消耗。</p></>}
+ {step===2&&<><fieldset className="field"><legend>每周训练日 · {sessions.length} 次</legend><div className="fit-weekdays">{weekdays.map(d=><button key={d} aria-label={'周'+week[d]} aria-pressed={sessions.some(s=>s.weekday===d)} onClick={()=>setSessions(old=>old.some(s=>s.weekday===d)?old.filter(s=>s.weekday!==d):[...old,{weekday:d,sport:'strength',minutes:30,activeKcal:0}])}>{week[d]}</button>)}</div></fieldset>{!sessions.length&&<p>暂未安排训练，所有日期将按休息日规划。</p>}{sessions.map(s=><fieldset className="fit-session" key={s.weekday}><legend>周{week[s.weekday]}</legend><label className="field">运动类型<select value={s.sport} onChange={e=>patch(s.weekday,{sport:e.target.value as TrainingSession['sport']})}>{Object.entries(sports).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label><div className="fit-fields"><label className="field">时长（分钟）<input type="number" inputMode="numeric" value={s.minutes||''} onChange={e=>patch(s.weekday,{minutes:+e.target.value})}/></label><label className="field">活动消耗（kcal）<input type="number" inputMode="decimal" value={s.activeKcal||''} onChange={e=>patch(s.weekday,{activeKcal:+e.target.value})}/></label></div></fieldset>)}<small>每个训练日单独填写设备记录的额外活动热量，不含静息消耗。</small></>}
+ {step===3&&<><h3>必须满足的限制</h3><div className="fit-fields"><label className="field">饮食方式<select value={pattern} onChange={e=>setPattern(e.target.value as typeof pattern)}>{Object.entries({omnivore:'普通饮食',vegetarian:'蛋奶素',vegan:'纯素',halal:'清真需求'}).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label><label className="field">过敏食物<input value={allergies} maxLength={300} placeholder="如：花生、虾" onChange={e=>setAllergies(e.target.value)}/></label><label className="field">明确不吃的食材<input value={avoid} maxLength={300} placeholder="用顿号分隔" onChange={e=>setAvoid(e.target.value)}/></label></div><label className="fit-check"><input type="checkbox" checked={lactose} onChange={e=>setLactose(e.target.checked)}/>乳糖不耐受</label><p className="fine-print">无法确认加工配料、清真认证或交叉接触，请核对包装和厨房环境。</p><h3>口味与采购偏好</h3><div className="meal-toggles">{['不吃辣','低油','高蛋白'].map(v=><button key={v} aria-pressed={soft.includes(v)} onClick={()=>setSoft(a=>a.includes(v)?a.filter(x=>x!==v):[...a,v])}>{v}</button>)}</div><div className="fit-fields">{[{t:'烹饪设备',v:gear,set:setGear},{t:'已有食材',v:pantry,set:setPantry},{t:'额外需求',v:note,set:setNote}].map(f=><label className="field" key={f.t}>{f.t}<input value={f.v} maxLength={120} onChange={e=>f.set(e.target.value)}/></label>)}<label className="field">预算（元，0 不限）<input type="number" inputMode="decimal" value={budget} onChange={e=>setBudget(e.target.value)}/></label><label className="field">每餐备餐时间<select value={minutes} onChange={e=>setMinutes(+e.target.value)}>{[15,30,45,60].map(n=><option key={n} value={n}>{n} 分钟以内</option>)}</select></label><label className="field">规划天数<select id="fit-days" value={days} onChange={e=>setDays(+e.target.value)}>{[1,2,3,4,5,6,7].map(n=><option key={n} value={n}>{n} 天</option>)}</select></label></div><fieldset className="field"><legend>安排餐次 · 从 {startDate} 开始</legend><div className="meal-toggles">{mealNames.map(m=><button key={m} aria-pressed={meals.includes(m)} onClick={()=>setMeals(a=>a.includes(m)?a.length>1?a.filter(v=>v!==m):a:[...a,m])}>{m}</button>)}</div></fieldset><label className="fit-check"><input type="checkbox" checked={period} onChange={e=>setPeriod(e.target.checked)}/>希望获得经期饮食照顾（可选，不改变热量）</label><label className="fit-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span><b>我确认适用本功能</b><small>仅供 19–78 岁健康成年人。妊娠、哺乳、进食障碍或需要医疗营养管理时请咨询专业人员。</small></span></label></>}
+ {step===4&&plan&&first&&<><div className="fit-results"><div><small>{first.date}　/　{first.training?'训练日':'休息日'}</small><h3>{first.target.kcal} kcal · 每日目标</h3><p>{age} 岁 · {height} cm · {weight} kg · {goals[goal][0]}</p></div><div className="fit-metrics"><div><small>静息代谢 BMR</small><b>{plan.bmr}<em> kcal</em></b></div><div><small>周均消耗 TDEE</small><b>{plan.averageTdee}<em> kcal</em></b></div></div>{(['protein','carbs','fat'] as const).map((k,i)=>{const assigned=first.meals.reduce((s,m)=>s+m.target[k],0);return <label className="fit-bar" key={k}>{['蛋白质','碳水','脂肪'][i]} · 已规划 {assigned} / {first.target[k]} g<progress max={first.target[k]} value={assigned}/></label>})}</div><details className="fit-schedule"><summary>计算依据与每日目标</summary><p>使用 Mifflin–St Jeor 公式估算静息能量，乘以非训练活动系数后，仅在训练日加入该日设备活动热量。早餐、午餐、晚餐分别占 25%、35%、40%。数值是目标，并非菜谱实测。</p>{plan.days.map(d=><div className="fit-day" key={d.day}><b>{d.date} · {d.training?'训练':'休息'}</b>{macroText(d.target)}<small>未规划目标 {macroText(Object.fromEntries(Object.keys(d.target).map(k=>[k,Math.max(0,d.target[k as keyof NutritionTarget]-d.meals.reduce((n,m)=>n+m.target[k as keyof NutritionTarget],0))])) as NutritionTarget)}</small></div>)}</details><p className="fine-print">身体档案仅用于服务端复算。外部模型接收派生目标、所选餐次、饮食限制与偏好，不接收原始身体数据。生成将替换菜单并同步采购。</p></>}
+ {issue&&<p role="alert" className="inline-error">{issue}</p>}{error&&<p className="inline-error" role="alert">{error}</p>}
+ <div className="fit-actions">{step>0&&<button className="secondary" disabled={busy} onClick={()=>go(step-1)}>上一步</button>}{step<4?<button className="primary" onClick={next}>{step===3?'查看营养目标':'继续'}<ArrowRight size={16}/></button>:<button className="primary" disabled={!ready||busy||!plan} onClick={()=>void onGenerate({people:1,days,meals,diet:soft.includes('高蛋白')?'protein':'balanced',avoid:[],maxMinutes:minutes,budget:+budget},profile,[...soft,gear&&`设备：${gear}`,pantry&&`已有食材：${pantry}`,note].filter(Boolean).join('；'))}>{generating?<LoaderCircle className="spin"/>:<Sparkles size={16}/>} {generating?'已发送，等待服务器…':!available?'本地生成并替换当前计划':'生成并替换当前计划'}</button>}{generating&&<button className="secondary" onClick={onCancel}>取消请求</button>}</div></div>}</section>
 }

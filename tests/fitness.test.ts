@@ -36,3 +36,11 @@ test("goal adjustments, calendar boundaries and invalid inputs",()=>{
   assert.throws(()=>buildFitnessPlan(p,1,["晚餐","晚餐"]));
   assert.throws(()=>buildFitnessPlan(p,1,["toString"]));
 });
+test('different device calories stay on the selected weekdays; recovery is energy neutral',()=>{
+  const sessions=[{weekday:3,sport:'running',minutes:60,activeKcal:600},{weekday:4,sport:'strength',minutes:35,activeKcal:200}];
+  const profile={...p,sessions,trainingDays:[3,4],trainingCalories:0,goal:'recovery'};
+  const r=buildFitnessPlan(profile,3,['午餐']);
+  assert.deepEqual(r.days.map(d=>d.target.kcal),[r.restTdee+600,r.restTdee+200,r.restTdee]);
+  assert.equal(r.averageTdee,2123);
+  for(const invalid of [[sessions[0]],[sessions[0],sessions[0]],[sessions[0],{...sessions[1],activeKcal:0}],[sessions[0],{...sessions[1],minutes:481}]])assert.throws(()=>buildFitnessPlan({...profile,sessions:invalid},1,['晚餐']));
+});

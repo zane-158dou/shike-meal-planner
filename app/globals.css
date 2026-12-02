@@ -389,3 +389,37 @@ button[aria-pressed="true"]:is(.store-filters button, .route-modes button, .libr
 .fit-metrics em { font-size: .875rem; font-style: normal; }
 .fit-day { padding-block: 8px; border-block-start: 1px solid var(--input-border); }
 .fit-meal-target { display: grid; gap: 2px; margin-top: var(--space-sm); padding: 8px; border-radius: var(--radius-sm); background: var(--sage); font-size: .875rem; }
+
+/* Fit uses the same editorial type, surfaces and 44px controls as the planner. */
+.fit-panel, #fit-entry { scroll-margin-top: 88px; }
+.fit-body > *, .fit-workspace > *, .fit-panel fieldset { min-width: 0; }
+.fit-stephead small,.fit-overview > small { color: var(--accent-ink); font-weight: 700; letter-spacing: .09em; }
+.fit-stephead h2,.fit-overview h3,.fit-card h3 { font-family: var(--font-display); font-size: clamp(1.35rem,3vw,1.8rem); margin: 4px 0 8px; }
+.fit-track { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; }
+.fit-track i { height: 4px; border-radius: 2px; background: var(--rule); }
+.fit-track i[data-active=true] { background: var(--primary); }
+.fit-actions,.fit-dates { display: flex; align-items:center; gap: 8px; flex-wrap: wrap; }
+.fit-actions button { min-height: var(--tap); }
+.fit-body > .fit-actions { border-top: 1px solid var(--rule); padding-top: 16px; }
+.fit-body > .fit-actions .primary { flex: 1; }
+.fit-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.fit-choices button,.fit-dates button { display: grid; text-align: left; align-content:center; border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 12px; min-height: var(--tap); }
+.fit-choices button[aria-pressed=true],.fit-dates button[aria-pressed=true] { color:var(--white); background: var(--primary); border-color:var(--primary); }
+.fit-weekdays,.fit-dates { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; padding: 4px 2px; }
+.fit-weekdays button,.fit-dates button { flex:none; }
+.fit-session,.fit-card,.fit-overview { display:grid; gap:12px; padding:16px; border:1px solid var(--rule); border-radius:var(--radius); background:var(--surface); }
+.fit-session legend { padding-inline: 6px; color:var(--primary); font-weight:bold; }
+.fit-workspace,.fit-cards,.fitness-results { display:grid; gap:16px; min-width:0; }
+.fit-overview { align-self:start; background:var(--sage); }
+.fit-bar,.fit-source { display:grid; gap:4px; }
+.fit-bar progress { display:block; width:100%; height:7px; border:0; border-radius:4px; accent-color:var(--primary); }
+.fit-bar progress::-webkit-progress-bar { background:#b9c6b4; border-radius:4px; }
+.fit-bar progress::-webkit-progress-value { background:var(--primary); border-radius:4px; }
+.fit-sources summary,.fit-schedule summary { cursor:pointer; padding:12px 0; min-height:44px; font-weight:600; color:var(--primary); }
+.fit-source { border-block-start:1px solid var(--rule); padding:8px 0; }
+.fit-source a { text-decoration:underline; overflow-wrap:anywhere; }
+.fit-sources > p { margin: 8px 0; }
+.fit-panel input:not([type=checkbox]),.fit-panel select,.fit-sources input { font-size:16px; width:100%; min-width:0; }
+@media (min-width:800px) { .fit-body { padding:24px; max-width:900px; margin-inline:auto; } .fit-workspace { grid-template-columns:minmax(0,1.65fr) minmax(240px,1fr); align-items:start; } .fit-overview { grid-column:2;grid-row:1; } .fit-cards {grid-column:1;grid-row:1;} .fit-choices {grid-template-columns:repeat(4,minmax(0,1fr));} .fit-body > .fit-actions { justify-content:end; } .fit-body > .fit-actions .primary {flex:0 1 auto;} }
+@media(max-width:359px){.fit-panel .fit-fields,.fit-sources .fit-fields {grid-template-columns:minmax(0,1fr);} }
+@media(prefers-reduced-motion:no-preference){.fit-card {animation:fit-appear 200ms var(--ease) backwards;} .fit-card:nth-child(2){animation-delay:32ms}.fit-card:nth-child(3){animation-delay:64ms} @keyframes fit-appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}}
