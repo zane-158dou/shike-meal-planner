@@ -51,14 +51,18 @@ class ShikeBrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         playwright = cls.enterClassContext(sync_playwright())
+        cls.engine = os.environ.get("SHIKE_BROWSER_ENGINE", "chromium")
+        cls.mobile = playwright.devices["iPhone 13" if cls.engine == "webkit" else "Pixel 7"]
         launch_options = {}
         if channel := os.environ.get("SHIKE_BROWSER_CHANNEL"):
             launch_options["channel"] = channel
-        cls.browser = playwright.chromium.launch(**launch_options)
+        cls.browser = getattr(playwright, cls.engine).launch(**launch_options)
         cls.addClassCleanup(cls.browser.close)
 
     def open_app(self, *, width=390, legacy=False):
-        context = self.browser.new_context(viewport={"width": width, "height": 844})
+        settings = dict(self.mobile) if width < 768 else {}
+        settings.update(viewport={"width": width, "height": 844}, device_scale_factor=1)
+        context = self.browser.new_context(**settings)
         self.addCleanup(context.close)
         page = context.new_page()
         page.route("https://www.amap.com/ssr/embed/search?**", lambda route: route.fulfill(body="Amap test iframe"))
@@ -71,7 +75,7 @@ class ShikeBrowserTests(unittest.TestCase):
         return page
 
     def assert_no_horizontal_overflow(self, page):
-        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+        page.wait_for_function("document.documentElement.scrollWidth <= innerWidth", timeout=3000)
 
     def navigate(self, page, fragment=""):
         page.goto(f"{BASE_URL}/{fragment}")
@@ -85,16 +89,16 @@ class ShikeBrowserTests(unittest.TestCase):
                 expect(page.locator(".library-grid .recipe-card")).to_have_count(114)
                 self.assert_no_horizontal_overflow(page)
                 expect(page.get_by_role("button", name="个人菜谱")).to_have_count(0)
-                search = page.get_by_role("textbox", name="搜索菜谱或食材")
+                search = page.get_by_role("searchbox", name="搜索菜谱或食材")
                 search.fill("找不到的食材名称")
                 expect(page.get_by_role("heading", name="没有找到食谱")).to_be_visible()
                 expect(page.locator(".library-grid")).to_have_count(0)
                 self.assert_no_horizontal_overflow(page)
                 expect(page.locator("body")).not_to_contain_text("导入")
-                expect(page.locator('input[type="file"]')).to_have_count(1)
-                settings = page.get_by_role("button", name="设置", exact=True) if width == 320 else page.locator(".sidebar").get_by_role("button", name="连接与设置")
+                expect(page.locator('input[type="file"]')).to_have_count(0)
+                settings = page.get_by_role("button", name="设置", exact=True)
                 settings.click()
-                dialog = page.get_by_role("dialog", name="连接与设置")
+                dialog = page.get_by_role("dialog", name="高级设置")
                 expect(dialog.get_by_role("button", name="恢复计划备份")).to_be_visible()
                 expect(dialog).not_to_contain_text("Mealie")
                 self.assert_no_horizontal_overflow(page)
@@ -107,7 +111,7 @@ class ShikeBrowserTests(unittest.TestCase):
         page.get_by_role("button", name=f"替换{LEGACY_RECIPE['title']}").click()
         expect(page.get_by_role("button", name=LEGACY_RECIPE["title"], exact=True)).to_have_count(0)
         nav = page.get_by_role("navigation", name="手机导航")
-        nav.get_by_role("button", name="我的食谱").click()
+        nav.get_by_role("button", name="食谱").click()
         page.get_by_role("button", name="个人菜谱", exact=True).click()
         expect(page.locator(".library-grid .recipe-card")).to_have_count(1)
         page.get_by_role("button", name=LEGACY_RECIPE["title"], exact=True).click()
@@ -115,10 +119,13 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(dialog.get_by_text(LEGACY_RECIPE["steps"][0])).to_be_visible()
         expect(dialog).not_to_contain_text("Mealie")
         expect(dialog).not_to_contain_text("已导入")
-        page.get_by_role("button", name="用这道菜").click()
-        nav.get_by_role("button", name="用餐计划").click()
+        replace = dialog.get_by_role("button", name="替换为这道菜")
+        expect(replace).to_be_disabled()
+        dialog.get_by_role("combobox", name="选择要替换的餐次").select_option("day-0-晚餐")
+        replace.click()
+        nav.get_by_role("button", name="计划").click()
         expect(page.get_by_role("button", name=LEGACY_RECIPE["title"], exact=True)).to_be_visible()
-        nav.get_by_role("button", name="采购清单").click()
+        nav.get_by_role("button", name="清单").click()
         expect(page.get_by_role("checkbox", name="已买到番茄")).to_be_visible()
         page.reload()
         expect(page.get_by_role("checkbox", name="已买到番茄")).to_be_visible()
@@ -130,7 +137,9 @@ class ShikeBrowserTests(unittest.TestCase):
         page.get_by_role("button", name="设置", exact=True).click()
         expect(page.get_by_role("button", name="恢复计划备份")).to_be_visible()
         backup_input = page.get_by_label("恢复食刻计划备份")
-        backup_input.set_input_files({
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="恢复计划备份").click()
+        chooser.value.set_files({
             "name": "raw-recipe.json", "mimeType": "application/json",
             "buffer": json.dumps({"name": "番茄晚餐", "recipeIngredient": ["番茄"]}).encode(),
         })
@@ -140,7 +149,7 @@ class ShikeBrowserTests(unittest.TestCase):
             "buffer": json.dumps(LEGACY_WORKSPACE).encode(),
         })
         expect(page.get_by_text("计划和采购进度已恢复。")).to_be_visible()
-        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购清单").click()
+        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="清单").click()
         expect(page.get_by_role("checkbox", name="已买到番茄")).to_be_checked()
         page.get_by_role("button", name="设置", exact=True).click()
         with page.expect_download() as exported:
@@ -151,54 +160,237 @@ class ShikeBrowserTests(unittest.TestCase):
     def test_mobile_plan_shopping_and_keyless_amap(self):
         page = self.open_app()
         self.navigate(page)
-        page.get_by_role("button", name="生成用餐计划").click()
+        page.get_by_role("button", name="本地菜谱规划").tap()
         expect(page.get_by_text("用餐计划已更新，食材清单已同步。")).to_be_visible()
         first_recipe = page.locator(".recipe-card .recipe-title").first
         original_title = first_recipe.inner_text()
         page.get_by_role("button", name=re.compile("^替换")).first.click()
         expect(first_recipe).not_to_have_text(original_title)
-        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购清单").click()
-        item = page.locator(".ingredient-row input[type=checkbox]").first
+        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="清单").click()
+        item_label = page.locator(".ingredient-row input[type=checkbox]").first.get_attribute("aria-label")
+        item = page.get_by_role("checkbox", name=item_label, exact=True)
         item.check()
         page.reload()
         expect(item).to_be_checked()
-        page.locator(".shopping-mobile-action").get_by_role("button", name="找附近超市").click()
-        page.get_by_role("searchbox", name="门店关键词").fill("菜市场")
-        page.get_by_role("button", name="搜索", exact=True).click()
-        expect(page.get_by_role("link", name="在高德搜索「菜市场」")).to_be_visible()
+        page.locator(".shopping-mobile-action").get_by_role("button", name="找附近超市").tap()
+        page.get_by_role("group", name="门店类型").get_by_role("button", name="菜市场", exact=True).click()
+        link = page.get_by_role("link", name="在高德搜索", exact=True)
+        expect(link).to_be_visible()
+        url = urlparse(link.get_attribute("href"))
+        self.assertTrue(url.hostname.endswith("amap.com"))
+        self.assertIn("菜市场", sum(parse_qs(url.query).values(), []))
+        expect(page.get_by_title("高德地图附近门店")).to_have_count(0)
+        page.get_by_role("searchbox", name="门店关键词").fill("社区市场")
+        page.get_by_text("查看嵌入地图").click()
         iframe = page.get_by_title("高德地图附近门店")
-        self.assertEqual(parse_qs(urlparse(iframe.get_attribute("src")).query)["keyword"], ["菜市场"])
+        self.assertEqual(parse_qs(urlparse(iframe.get_attribute("src")).query)["keyword"], ["社区市场"])
         self.assert_no_horizontal_overflow(page)
 
-    def test_managed_ai_and_amap_have_a_tabless_backup_panel(self):
+    def test_managed_ai_and_amap_keep_keys_private_and_show_token_details(self):
         page = self.open_app()
         page.route("**/api/config", lambda route: route.fulfill(json={"deepseek": True, "qwen": False, "amap": True}))
         recipe = dict(LEGACY_RECIPE, id="ai-test", title="AI 番茄晚餐", description="番茄晚餐。", tags=["家常"], source="AI 定制", ingredients=LEGACY_RECIPE["ingredients"][:1])
         slots = [dict(id=f"day-{day}-晚餐", day=day, meal="晚餐", recipe=recipe) for day in range(3)]
-        page.route("**/api/plan", lambda route: route.fulfill(json={"slots": slots, "model": "deepseek-test", "explanation": "家常晚餐", "usage": None}))
+        usage = {"inputTokens": 300, "outputTokens": 74, "totalTokens": 374,
+                 "cacheHitTokens": 190, "cacheMissTokens": 110, "reasoningTokens": None}
+        page.route("**/api/plan", lambda route: route.fulfill(json={"slots": slots, "model": "deepseek-test", "explanation": "家常晚餐", "usage": usage}))
         page.route("**/api/places", lambda route: route.fulfill(json={"places": [{
             "id": "store-1", "name": "测试社区超市", "address": "测试路 1 号", "lng": 114.06,
             "lat": 22.54, "distance": 250, "type": "超市", "phone": "",
         }]}))
         self.navigate(page)
         page.get_by_role("button", name="设置", exact=True).click()
-        dialog = page.get_by_role("dialog", name="连接与设置")
+        dialog = page.get_by_role("dialog", name="高级设置")
         expect(dialog.get_by_role("button", name="恢复计划备份")).to_be_visible()
-        expect(dialog.locator(".settings-tabs")).to_have_count(0)
+        dialog.get_by_role("button", name="AI 规划", exact=True).click()
+        expect(dialog.get_by_label("模型服务")).to_have_value("deepseek")
+        expect(dialog.locator('input[type="password"]')).to_have_count(0)
+        dialog.get_by_role("button", name="高德地图", exact=True).click()
+        expect(dialog.locator('input[type="password"]')).to_have_count(0)
         page.get_by_role("button", name="关闭设置").click()
-        page.get_by_role("button", name="AI 定制计划").click()
+        with page.expect_request(lambda request: request.url.endswith("/api/plan")) as api:
+            page.get_by_role("button", name="AI 定制计划").click()
+        self.assertNotIn("apiKey", api.value.post_data_json)
         expect(page.get_by_text("AI 计划已生成，采购清单已同步。")).to_be_visible()
-        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="附近超市").click()
+        tokens = page.locator(".token-usage")
+        self.assertIsNone(tokens.get_attribute("open"))
+        expect(tokens.get_by_text("374", exact=True)).to_be_hidden()
+        tokens.locator("summary").click()
+        expect(tokens.get_by_text("374", exact=True)).to_be_visible()
+        expect(tokens.get_by_text("190", exact=True)).to_be_visible()
+        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购").click()
         expect(page.get_by_role("heading", name="测试社区超市")).to_be_visible()
         page.get_by_role("button", name="驾车").click()
         navigation_url = page.get_by_role("link", name="导航到测试社区超市").get_attribute("href")
         self.assertEqual(parse_qs(urlparse(navigation_url).query)["mode"], ["car"])
         self.assert_no_horizontal_overflow(page)
 
+    def test_all_requested_widths_fit_and_phone_primary_actions_are_reachable(self):
+        for width in (320, 375, 390, 430, 768, 1024, 1440):
+            with self.subTest(width=width):
+                page = self.open_app(width=width)
+                for view, heading in [("plan", "今天想吃什么？"), ("shopping", "采购清单"), ("map", "附近采购"), ("recipes", "我的食谱")]:
+                    self.navigate(page, "#" + view)
+                    expect(page.get_by_role("heading", level=1, name=heading)).to_be_visible()
+                    self.assert_no_horizontal_overflow(page)
+                    if view == "plan" and width < 768:
+                        expect(page.get_by_role("navigation", name="手机导航").get_by_role("button")).to_have_count(4)
+                        for label in ("AI 定制计划", "本地菜谱规划"):
+                            button = page.get_by_role("button", name=label)
+                            box = button.bounding_box()
+                            self.assertGreaterEqual(box["width"], 44)
+                            self.assertGreaterEqual(box["height"], 44)
+                            self.assertLess(box["y"] + box["height"], 760)
+                page.context.close()
+
+    def test_keyboard_preferences_keep_focus_and_group_menu_by_date(self):
+        page = self.open_app(width=1024)
+        self.navigate(page)
+        launcher = page.get_by_role("button", name=re.compile("^用餐偏好"))
+        launcher.focus()
+        page.keyboard.press("Enter")
+        sheet = page.get_by_role("dialog", name="用餐偏好")
+        expect(sheet).to_be_visible()
+        expect(sheet.get_by_role("button", name="关闭用餐偏好")).to_be_focused()
+        sheet.get_by_label("安排天数").select_option("2")
+        sheet.get_by_role("button", name="午餐").press("Space")
+        page.keyboard.press("Escape")
+        expect(sheet).to_have_count(0)
+        expect(launcher).to_be_focused()
+        page.get_by_role("button", name="本地菜谱规划").press("Enter")
+        expect(page.locator(".menu-day")).to_have_count(2)
+        expect(page.locator(".menu-recipe")).to_have_count(4)
+
+    def test_manual_replacement_reconciles_purchases_and_reset_can_be_undone(self):
+        page = self.open_app(legacy=True)
+        self.navigate(page)
+        nav = page.get_by_role("navigation", name="手机导航")
+        nav.get_by_role("button", name="清单").click()
+        expect(page.get_by_role("checkbox", name="已买到番茄")).to_be_checked()
+        page.get_by_role("button", name="重置勾选").click()
+        expect(page.get_by_role("checkbox", name="已买到番茄")).not_to_be_checked()
+        page.get_by_role("button", name="撤销重置").click()
+        expect(page.get_by_role("checkbox", name="已买到番茄")).to_be_checked()
+        nav.get_by_role("button", name="食谱").click()
+        page.get_by_role("button", name=LEGACY_RECIPE["title"], exact=True).click()
+        dialog = page.get_by_role("dialog", name=LEGACY_RECIPE["title"])
+        dialog.get_by_role("combobox").select_option("day-0-晚餐")
+        dialog.get_by_role("button", name="替换为这道菜").click()
+        nav.get_by_role("button", name="清单").click()
+        expect(page.get_by_role("checkbox", name="已买到番茄")).to_be_checked()
+
+    def test_managed_errors_keep_previous_menu_and_offer_map_recovery(self):
+        page = self.open_app()
+        page.add_init_script("""Object.defineProperty(navigator, 'geolocation', {value: {
+            getCurrentPosition(success, failure) { failure({code: 1}); }
+        }});""")
+        page.route("**/api/config", lambda route: route.fulfill(json={"deepseek": True, "qwen": False, "amap": True}))
+        page.route("**/api/plan", lambda route: route.fulfill(status=429, json={"error":"测试额度已用完。"}))
+        page.route("**/api/places", lambda route: route.fulfill(status=502, json={"error":"测试门店查询失败。"}))
+        self.navigate(page)
+        original = page.locator(".menu-recipe .recipe-title").first.inner_text()
+        page.get_by_role("textbox", name="AI 用餐需求").fill("少盐")
+        page.get_by_role("button", name="AI 定制计划").click()
+        expect(page.get_by_role("alert")).to_have_text("测试额度已用完。")
+        expect(page.get_by_role("textbox", name="AI 用餐需求")).to_have_value("少盐")
+        expect(page.locator(".menu-recipe .recipe-title").first).to_have_text(original)
+        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购").click()
+        expect(page.get_by_role("alert")).to_have_text("测试门店查询失败。")
+        expect(page.get_by_role("link", name="在高德搜索「超市」")).to_be_visible()
+        page.get_by_role("button", name="用当前位置").click()
+        expect(page.get_by_role("dialog", name="设置采购位置")).to_be_visible()
+        expect(page.get_by_role("dialog").get_by_role("alert")).to_contain_text("定位未授权")
+
+    def test_location_does_not_unlock_pending_ai_plan(self):
+        page = self.open_app()
+        page.add_init_script("""Object.defineProperty(navigator, 'geolocation', {value: {
+            getCurrentPosition(success) { success({coords: {longitude: 114.06, latitude: 22.54}}); }
+        }});""")
+        page.route("**/api/config", lambda route: route.fulfill(json={"deepseek": True, "qwen": False, "amap": False}))
+        pending = []
+        page.route("**/api/plan", lambda route: pending.append(route))
+        self.navigate(page)
+        page.get_by_role("button", name="AI 定制计划").click()
+        nav = page.get_by_role("navigation", name="手机导航")
+        nav.get_by_role("button", name="采购").click()
+        page.get_by_role("button", name="用当前位置").click()
+        expect(page.get_by_text("我的当前位置", exact=True)).to_be_visible()
+        nav.get_by_role("button", name="计划").click()
+        expect(page.get_by_role("button", name="正在规划…")).to_be_disabled()
+        expect(page.get_by_role("button", name="本地菜谱规划")).to_be_disabled()
+        self.assertEqual(len(pending), 1)
+        pending[0].fulfill(status=429, json={"error": "测试额度已用完。"})
+        expect(page.get_by_role("button", name="本地菜谱规划")).to_be_enabled()
+
+    def test_amap_waits_for_an_explicit_local_key_submission(self):
+        page = self.open_app()
+        page.route("**/api/config", lambda route: route.fulfill(json={"deepseek": False, "qwen": False, "amap": False}))
+        sent = []
+
+        def collect(route):
+            sent.append(route.request.post_data_json["key"])
+            route.fulfill(json={"places": []})
+
+        page.route("**/api/places", collect)
+        self.navigate(page, "#map")
+        page.get_by_role("button", name="设置", exact=True).click()
+        page.get_by_role("dialog").get_by_role("button", name="高德地图", exact=True).click()
+        key_field = page.get_by_label("高德 Web 服务 API Key")
+        key_field.fill("test-draft")
+        page.get_by_role("button", name="关闭设置").click()
+        self.assertEqual(sent, [])
+        page.get_by_role("button", name="设置", exact=True).click()
+        page.get_by_role("dialog").get_by_role("button", name="高德地图", exact=True).click()
+        expect(key_field).to_have_value("")
+        key_field.fill("test-key")
+        page.get_by_role("button", name="应用并返回采购").click()
+        expect(page.get_by_text("没有找到「超市」门店。", exact=False)).to_be_visible()
+        self.assertEqual(sent, ["test-key"])
+
     def test_worker_no_longer_exposes_import_route_or_configuration(self):
         page = self.open_app()
         self.assertEqual(set(page.request.get(f"{BASE_URL}/api/config").json()), {"deepseek", "qwen", "amap"})
         self.assertEqual(page.request.post(f"{BASE_URL}/api/mealie", data={}).status, 404)
+
+    def test_fitness_plan_preserves_session_privacy_and_shows_targets(self):
+        page = self.open_app()
+        page.route("**/api/config", lambda route: route.fulfill(json={"deepseek": True, "qwen": False, "amap": False}))
+        recipe = dict(LEGACY_RECIPE, id="fit-test", title="测试健身餐", description="用于验证界面。", servings=1,
+                      source="AI 健身规划", ingredients=LEGACY_RECIPE["ingredients"][:1])
+        target = {"kcal": 700, "protein": 45, "carbs": 70, "fat": 20}
+        result = {"slots": [{"id": "ai-0-晚餐", "day": 0, "meal": "晚餐", "recipe": recipe}],
+                  "model": "deepseek-test", "explanation": "按目标搭配。",
+                  "usage": {"inputTokens": 200, "outputTokens": 50, "totalTokens": 250,
+                            "cacheHitTokens": None, "cacheMissTokens": None, "reasoningTokens": None},
+                  "fitnessPlan": {"days": [{"day": 0, "training": False, "meals": [{"meal": "晚餐", "target": target}]}]}}
+        page.route("**/api/plan", lambda route: route.fulfill(json=result))
+        self.navigate(page)
+        launcher = page.get_by_role("button", name=re.compile("健身饮食规划"))
+        expect(launcher).to_be_visible()
+        launcher.tap()
+        panel = page.locator(".fit-panel")
+        panel.get_by_label("年龄（岁）").fill("32")
+        panel.get_by_label("生理性别（公式）").select_option("male")
+        panel.get_by_label("体重（kg）").fill("70")
+        panel.get_by_label("身高（cm）").fill("175")
+        panel.get_by_label("规划天数").select_option("1")
+        panel.get_by_role("button", name="早餐", exact=True).tap()
+        panel.get_by_role("button", name="午餐", exact=True).tap()
+        panel.get_by_role("checkbox", name=re.compile("我确认适用本功能")).check()
+        self.assert_no_horizontal_overflow(page)
+        with page.expect_request(lambda request: request.url.endswith("/api/plan")) as api:
+            panel.get_by_role("button", name="AI 生成并替换当前计划").tap()
+        self.assertEqual(api.value.post_data_json["fitness"]["heightCm"], 175)
+        expect(page.locator(".fit-meal-target")).to_contain_text("700 kcal")
+        usage = page.locator(".token-usage")
+        self.assertIsNone(usage.get_attribute("open"))
+        usage.locator("summary").tap()
+        expect(usage.get_by_text("250", exact=True)).to_be_visible()
+        state = page.evaluate(f"JSON.parse(localStorage.getItem('{STORAGE_KEY}'))")
+        self.assertNotIn("heightCm", json.dumps(state))
+        self.assertNotIn("weightKg", json.dumps(state))
+        page.get_by_role("button", name="本地菜谱规划").tap()
+        expect(page.locator(".fit-meal-target")).to_have_count(0)
 
 
 if __name__ == "__main__":
