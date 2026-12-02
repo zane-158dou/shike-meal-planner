@@ -184,6 +184,18 @@ test("upstream model errors are readable without echoing the API key", async () 
   assert.ok(!data.error.includes("test-only"));
 });
 
+test("upstream redirects are rejected without forwarding credentials", async () => {
+  let calls = 0;
+  globalThis.fetch = async (_url, options) => {
+    calls++;
+    assert.equal(options?.redirect, "manual");
+    return new Response(null, { status: 307, headers: { Location: "https://other.example.com/" } });
+  };
+  const data = await post("plan", { preferences, apiKey: "test-only" }, 502, "UPSTREAM_REDIRECT");
+  assert.equal(calls, 1);
+  assert.doesNotMatch(data.error, /other\.example\.com|test-only/);
+});
+
 test("Amap without a key leaves an explicit unconfigured result", async () => {
   await post("places", { action: "search", lng: 114, lat: 22 }, 400, "AMAP_KEY_REQUIRED");
 });

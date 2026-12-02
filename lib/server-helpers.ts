@@ -127,10 +127,14 @@ export async function fetchJson(
 ): Promise<Record<string, unknown>> {
   const response = await fetch(url, {
     ...options,
-    redirect: "error",
+    // Older Workers compatibility dates require manual handling to block redirects.
+    redirect: "manual",
     signal: AbortSignal.timeout(timeoutMs),
     headers: { Accept: "application/json", ...options.headers },
   });
+  if ([301, 302, 303, 307, 308].includes(response.status)) {
+    throw new ApiError(`${service}返回了跳转，已停止请求。`, 502, "UPSTREAM_REDIRECT");
+  }
   if (!response.ok) {
     let detail = "";
     try {
