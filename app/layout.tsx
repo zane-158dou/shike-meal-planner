@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import "./procurement.css";
 
-export const viewport: Viewport = { viewportFit: "cover" };
+export const viewport: Viewport = { viewportFit: "cover", interactiveWidget: "resizes-content" };
 export const metadata: Metadata = {
   title: "食刻 · 好好吃饭，顺路采购",
   description: "用中式家常菜谱或 AI 安排用餐计划，汇总采购清单，再用高德地图查找附近超市。",

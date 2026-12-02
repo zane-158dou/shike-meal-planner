@@ -418,6 +418,22 @@ export function formatQuantity(quantity: number, unit: string): string {
   return `${normalized}${["g", "ml", "kg", "L"].includes(unit) ? " " : ""}${unit}`;
 }
 
+export function reconcileShoppingChecks(previous: ShoppingItem[], next: ShoppingItem[], checked: string[]) {
+  const previousById = new Map(previous.map(item => [item.id, item]));
+  const nextById = new Map(next.map(item => [item.id, item]));
+  const retained: string[] = [];
+  let increased = 0;
+  let removed = 0;
+  for (const id of checked) {
+    const oldItem = previousById.get(id);
+    const newItem = nextById.get(id);
+    if (!oldItem || (newItem && newItem.quantity <= oldItem.quantity)) retained.push(id);
+    else if (newItem) increased++;
+    else removed++;
+  }
+  return { retained, increased, removed };
+}
+
 export function shoppingText(items: ShoppingItem[], checked: Set<string> = new Set()): string {
   const lines = ["食刻 · 食材采购清单", "用量为菜谱备料量，请按实际包装和家中余量调整。", ""];
   for (const category of CATEGORIES) {

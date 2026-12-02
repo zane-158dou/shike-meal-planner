@@ -1,0 +1,70 @@
+---
+name: 食刻 SHIKE
+description: Editorial Kitchen · 家常菜单、采购清单与高德导航
+colors:
+  primary: "#234638"
+  sage: "#DCE5D2"
+  canvas: "#F8F5ED"
+  surface: "#FFFDF8"
+  accent: "#BF6542"
+  accent-ink: "#93432B"
+  ink: "#202B24"
+  muted: "#58675C"
+typography:
+  display:
+    fontFamily: "Songti SC, Noto Serif CJK SC, SimSun, serif"
+    fontSize: "clamp(2rem, 5.4vw, 3.5rem)"
+    fontWeight: 700
+    lineHeight: 1.2
+  body:
+    fontFamily: "PingFang SC, Noto Sans CJK SC, Microsoft YaHei, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.6
+rounded:
+  sm: "8px"
+  md: "12px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "16px"
+  lg: "24px"
+  xl: "32px"
+components:
+  primary-button:
+    backgroundColor: "{colors.primary}"
+    textColor: "#FFFFFF"
+    rounded: "{rounded.sm}"
+    height: "44px"
+---
+
+# Food planning in Editorial Kitchen
+
+## Overview
+
+以现代美食杂志的标题、纸张底色和备餐照片引导用户开始规划。任务界面沿用易扫读的日期、食材行、门店行和表单。视觉节奏主要来自间距和浅色分组。实际样式与 CSS Tokens 由 `app/globals.css` 维护。
+
+## Colors
+
+深绿用于主要操作、焦点层级和当前导航。浅绿用于日期标题、偏好入口和采购进度。暖白区分操作面板与纸色背景。陶土色 `#BF6542` 用于装饰，普通强调文字使用深陶土 `#93432B`。正文使用 `#202B24`，说明、占位符与数量元信息使用 `#58675C`。错误由可读文字、颜色和状态语义共同表达。
+
+## Typography
+
+页面一级标题和品牌使用系统宋体，表单、卡片、导航、数量和日期使用中文系统无衬线。正文及输入框使用 16px，次级信息以 14px 为主。依赖系统字体后备，免去外部字体请求。
+
+## Layout
+
+- 手机按照规划输入、偏好摘要、生成操作、备餐图和菜单的顺序呈现。底部四项导航为计划、清单、采购、食谱，右上角进入高级设置。
+- 日期分组在手机上单列，宽屏铺为多列。采购清单在桌面把进度和门店入口放在右侧，在手机上使用随手可达的底部采购按钮。
+- 使用 44px 最小主要触控区域、系统安全区、动态视口高度和 `VisualViewport` 约束表单面板。输入聚焦时让手机固定操作给键盘让位。
+
+## Elevation & Depth
+
+常规页面保持平面，以纸色和细分隔线区分区域。确认面板使用原生对话框的遮罩。过渡用于面板出现和加载状态，尊重减少动态效果的系统选项。
+
+## Components
+
+- **用餐规划** 单独触发 AI 或本地菜谱，保留失败时的当前菜单和输入。Token 详情默认折叠，数值取服务端返回。
+- **采购** 已买量仍足够时保留勾选，用量增加时提示重新确认。门店仅展示高德返回的数据，保留可直接打开的高德链接。
+- **高级设置** 模型、高德与备份独立分区。检测到服务端密钥时隐藏对应输入。个人菜谱通过现有本机工作区或食刻备份保留。
+- **图片** `public/editorial-kitchen.webp` 是本次生成并保存到仓库的备餐主题图，仅用于首页表达场景。食谱库用项目原创的菜谱本示意插画，避免把通用图当成具体菜品照片。

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, formatQuantity, shoppingText, validatePreferences, containsAvoided } from "../lib/meal-engine.ts";
 import type { Preferences, Recipe, MealSlot } from "../lib/meal-engine.ts";
+import { reconcileShoppingChecks } from "../lib/meal-engine.ts";
 
 const prefs: Preferences = { people: 2, days: 3, meals: ["午餐", "晚餐"], diet: "balanced", avoid: [], maxMinutes: 30, budget: 150 };
 const base: Recipe = { id: "base", title: "测试餐", description: "测试", servings: 2, minutes: 15, tags: ["素食"], ingredients: [], steps: ["煮熟"], tone: "green", emoji: "🥗" };
@@ -68,6 +69,18 @@ test("same recipe in different meals adds quantities but deduplicates recipe lab
   assert.equal(items[0].quantity, 3);
   assert.deepEqual(items[0].recipes, ["测试餐"]);
   assert.match(shoppingText(items, new Set([items[0].id])), /\[x\] 鸡蛋 · 3个/);
+});
+
+test("a changed meal keeps sufficient purchases and reopens only increased quantities", () => {
+  const ingredient = (id: string, quantity: number) => ({ id, name: id, quantity, unit: "g", category: "蔬菜水果", recipes: [] });
+  const before = [ingredient("番茄", 400), ingredient("土豆", 300), ingredient("青菜", 200), ingredient("胡萝卜", 100)];
+  const after = [ingredient("番茄", 400), ingredient("土豆", 200), ingredient("青菜", 500), ingredient("蘑菇", 200)];
+
+  assert.deepEqual(reconcileShoppingChecks(before, after, ["番茄", "土豆", "青菜", "胡萝卜", "custom-apple"]), {
+    retained: ["番茄", "土豆", "custom-apple"],
+    increased: 1,
+    removed: 1,
+  });
 });
 
 test("expanded catalog is unique, structured, and usable for a full week", () => {
