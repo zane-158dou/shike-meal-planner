@@ -253,6 +253,9 @@ button[aria-pressed="true"]:is(.store-filters button, .route-modes button, .libr
 .recipe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .library-recipe { min-width: 0; background: var(--surface); border-radius: var(--radius); overflow: clip; display: flex; flex-direction: column; }
 .food-art { display: block; width: 100%; height: auto; }
+.recipe-cover { display: block; width: 100%; overflow: hidden; padding: 0; border: 0; cursor: pointer; background: var(--surface); }
+.recipe-cover:focus-visible { outline: 3px solid var(--primary, #234638); outline-offset: -4px; position: relative; z-index: 1; }
+.recipe-cover:focus-visible::after { content: ''; position: absolute; inset: 3px; border: 2px solid white; outline: 2px solid #234638; pointer-events: none; }
 .recipe-body { padding: 10px; display: flex; flex-direction: column; flex: 1; }
 .recipe-body p { margin-bottom: 8px; }
 .recipe-date { color: var(--accent-ink); font-size: .875rem; }
@@ -423,3 +426,47 @@ button[aria-pressed="true"]:is(.store-filters button, .route-modes button, .libr
 @media (min-width:800px) { .fit-body { padding:24px; max-width:900px; margin-inline:auto; } .fit-workspace { grid-template-columns:minmax(0,1.65fr) minmax(240px,1fr); align-items:start; } .fit-overview { grid-column:2;grid-row:1; } .fit-cards {grid-column:1;grid-row:1;} .fit-choices {grid-template-columns:repeat(4,minmax(0,1fr));} .fit-body > .fit-actions { justify-content:end; } .fit-body > .fit-actions .primary {flex:0 1 auto;} }
 @media(max-width:359px){.fit-panel .fit-fields,.fit-sources .fit-fields {grid-template-columns:minmax(0,1fr);} }
 @media(prefers-reduced-motion:no-preference){.fit-card {animation:fit-appear 200ms var(--ease) backwards;} .fit-card:nth-child(2){animation-delay:32ms}.fit-card:nth-child(3){animation-delay:64ms} @keyframes fit-appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}}
+
+/* Nutrition confirmation: a daily target sheet with a shared unit header per column. */
+.target-review { container-type:inline-size; display:grid; gap:var(--space-md); font-variant-numeric:tabular-nums; }
+.fit-body:has(.target-review) { row-gap:12px; }
+.fit-body:has(.target-review) .fit-stephead h2 { color:var(--primary); margin:0; font-size:clamp(1.5rem,3vw,2rem); }
+.target-profile,.target-meals > p,.target-basis p { font-size:.875rem; }
+.target-dates { display:flex; flex-wrap:wrap; gap:8px; }
+.target-dates button { display:grid; min-width:64px; min-height:48px; padding:4px 12px; align-content:center; border:1px solid var(--rule); border-radius:var(--radius-sm); color:var(--muted); line-height:1.35; }
+.target-dates time { font-weight:700; }
+.target-dates span { font-size:.8125rem; }
+.target-dates button:hover { border-color:var(--primary); }
+.target-dates button[aria-pressed=true] { background:var(--primary); border-color:var(--primary); color:var(--white); }
+.target-spread { display:grid; gap:var(--space-lg); }
+.target-total { background:var(--sage); color:var(--primary); padding:var(--space-md); border-radius:var(--radius-sm); }
+.target-total h3,.target-meals h3 { font-family:var(--font-display); font-size:1.25rem; }
+.target-energy { margin-block:4px 12px; font:700 clamp(2.5rem,8cqi,3.5rem)/1.1 var(--font-display); color:var(--primary); }
+.target-energy span,.target-total dd span { font:500 .875rem var(--font-ui); }
+.target-total dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--input-border); padding-top:8px; }
+.target-total dt,.target-basis dt { color:var(--muted); font-size:.875rem; }
+.target-total dd { font-size:1.125rem; font-weight:700; }
+.target-review table { width:100%; border-collapse:collapse; table-layout:fixed; }
+.target-review th,.target-review td { text-align:end; padding:8px 0; border-bottom:1px solid var(--rule); }
+.target-review th:first-child { text-align:start; }
+.target-review thead th { color:var(--muted); font-size:.875rem; font-weight:500; vertical-align:bottom; }
+.target-review thead small { display:block; font-size:.75rem; line-height:1.1; }
+.target-review tbody th,.target-review tfoot th { font-weight:600; }
+.target-review tbody td:nth-child(2) { font-weight:700; color:var(--primary); }
+.target-review tfoot { color:var(--muted); }
+.target-meals > p { margin-top:8px; }
+.target-basis { border-block:1px solid var(--rule); }
+.target-basis summary { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.target-basis summary::-webkit-details-marker { display:none; }
+.target-basis summary svg { margin:0; }
+.target-basis[open] summary svg { transform:rotate(180deg); }
+.target-basis dl { display:flex; flex-wrap:wrap; gap:8px 24px; background:var(--canvas); padding:12px; }
+.target-basis dd { font-weight:650; }
+.target-basis p,.target-basis table { margin-block:12px; }
+.target-basis caption { text-align:start; font-weight:650; }
+@container (min-width: 560px) {
+  .target-spread { grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); }
+  .target-total { display:grid; align-content:center; padding:var(--space-lg); }
+  .target-energy { margin-block:8px 20px; }
+  .target-total dl { padding-top:12px; }
+}

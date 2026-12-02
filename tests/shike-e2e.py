@@ -86,7 +86,21 @@ class ShikeBrowserTests(unittest.TestCase):
             with self.subTest(width=width):
                 page = self.open_app(width=width)
                 self.navigate(page, "#recipes")
-                expect(page.locator(".library-grid .recipe-card")).to_have_count(114)
+                cards = page.locator(".library-grid .recipe-card")
+                expect(cards).to_have_count(114)
+                expect(page.locator('.library-grid .recipe-cover')).to_have_count(114)
+                card = cards.nth(1)
+                title = card.locator('.recipe-title').inner_text()
+                cover = card.get_by_role('button', name=f'打开{title}食谱', exact=True)
+                if width == 320:
+                    cover.tap()
+                else:
+                    cover.focus()
+                    cover.press('Enter')
+                dialog = page.get_by_role('dialog', name=title, exact=True)
+                expect(dialog).to_be_visible()
+                page.keyboard.press('Escape')
+                expect(dialog).not_to_be_visible()
                 self.assert_no_horizontal_overflow(page)
                 expect(page.get_by_role("button", name="个人菜谱")).to_have_count(0)
                 search = page.get_by_role("searchbox", name="搜索菜谱或食材")
