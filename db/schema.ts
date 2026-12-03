@@ -6,6 +6,9 @@ export const aiUsage = sqliteTable("ai_usage", {
   accountId: text('account_id').references(()=>accounts.id,{onDelete:'set null'}),
   subscriptionTier:text('subscription_tier'),quotaPeriod:text('quota_period'),provider:text('provider'),
   billingStatus:text('billing_status').notNull().default('legacy'),reservedTokens:integer('reserved_tokens'),reservedCostE8:integer('reserved_cost_e8'),leaseUntil:integer('lease_until'),
+  usagePool:text('usage_pool',{enum:['consumer','developer']}).notNull().default('consumer'),
+  entitlementSource:text('entitlement_source').notNull().default('subscription'),
+  quotaExempt:integer('quota_exempt').notNull().default(0),
   day: text("day").notNull(),
   startedAt: text("started_at").notNull(),
   model: text("model").notNull(),
@@ -30,6 +33,7 @@ export const aiUsage = sqliteTable("ai_usage", {
   index("ai_usage_plan_idx").on(table.planId),
   index('ai_usage_account_period').on(table.accountId,table.quotaPeriod,table.billingStatus),
   index('ai_usage_leases').on(table.billingStatus,table.leaseUntil),
+  index('ai_usage_day_pool').on(table.day,table.usagePool),
 ]);
 
 // Provider identity, never a client-supplied email address, owns an account.
@@ -174,3 +178,18 @@ export const weeklyUsage=sqliteTable('weekly_compute_usage',{
   index('weekly_account_receipt').on(t.accountId,t.reportDigest),
   index('weekly_live_leases').on(t.status,t.leaseUntil),check('weekly_slot_count',sql`${t.slotCount} BETWEEN 7 AND 21`),
   check('weekly_compute_state',sql`(${t.finishedAt} IS NULL AND ${t.status}='running') OR (${t.finishedAt} IS NOT NULL AND ${t.status} IN ('ok','failed','cancelled','timeout'))`)]);
+
+// Grants never mutate paid subscriptions or elevate the user/admin role.
+export const capabilityGrants=sqliteTable('account_capability_grants',{
+  accountId:owner(), capability:text('capability').notNull(), startsAt:integer('starts_at').notNull(),
+  expiresAt:integer('expires_at'), revokedAt:integer('revoked_at'),
+},t=>[primaryKey({columns:[t.accountId,t.capability]}),
+  check('grant_kind',sql`${t.capability} IN ('developer_access','plus_testing_access')`),
+  check('grant_window',sql`${t.expiresAt} IS NULL OR ${t.expiresAt}>${t.startsAt}`)]);
+
+// Sanitized operational identifiers, not foreign keys: an account erasure must not erase its audit trail.
+export const adminAuditLogs=sqliteTable('admin_audit_logs',{
+  id:text('id').primaryKey(),actorRef:text('actor_ref').notNull(),action:text('action').notNull(),
+  targetRef:text('target_ref').notNull(),reason:text('reason').notNull(),beforeState:text('before_state').notNull(),
+  afterState:text('after_state').notNull(),createdAt:integer('created_at').notNull(),
+},t=>[index('admin_audit_by_time').on(t.createdAt,t.id)]);
