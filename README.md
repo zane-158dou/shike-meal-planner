@@ -121,6 +121,10 @@ https://www.amap.com/ssr/embed/search
 - [PriceCatcher 导入、实际统计及恢复步骤](docs/pricecatcher-import.md)
 - [使用边界、实测结果、预览与生产部署、回滚](docs/malaysia-release.md)
 
+## 开发者授权与独立 AI 额度（阶段 1–3）
+
+Developer 是服务端授予现有账号的测试能力，不是商业套餐或管理员角色。独立 AI 池默认关闭；启用后仍受并发、Token 和全站预算约束。查看[授权与撤权](docs/developer-permissions.md)、[额度配置](docs/developer-ai-quota.md)及[迁移、验收和回滚](docs/developer-p0-release.md)。本阶段未开放运营管理后台或支付沙盒。
+
 ## 本地开发
 
 需要 Node.js **22.13 或更新版本**、npm 和 Git。Windows、macOS 与 Linux 均可使用便携执行配置。

@@ -40,6 +40,8 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
   const [attempt,retry] = useState(0);
   const current = useEffectEvent(isCurrent);
   const expired = useEffectEvent(onExpired);
+  // The compact planner scope changes when a profile refresh invalidates its in-flight reads.
+  const plannerScope=compact?isCurrent:null;
   useEffect(()=>{
     const renew=()=>{if(current()){setState({kind:'loading'});retry(n=>n+1);}};
     const settled=(event:Event)=>{if((event as CustomEvent).detail===accountId)renew();};
@@ -73,7 +75,7 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
     }
     void load();
     return ()=>{controller.abort();clearTimeout(timer);};
-  },[accountId,attempt]);
+  },[accountId,attempt,plannerScope]);
   if(compact)return state.kind==='ready'?<Quota data={state.data}/>:<p role="status">{state.kind==='loading'?'正在读取 AI 额度…':<>AI 额度暂不可用。<button type="button" className="text-link" onClick={()=>retry(n=>n+1)}>重新读取额度</button></>}</p>;
   if(state.kind!=='ready')return <section className={s.card}><h3>会员与额度</h3><p role="status">{state.kind==='loading'?'正在读取会员与额度…':state.message}</p>{state.kind==='notice'&&<button type="button" className="secondary" onClick={()=>{setState({kind:'loading'});retry(n=>n+1);}}>重新读取会员信息</button>}</section>;
   const {tier:level,status,source,validUntil,quota,plans}=state.data;
