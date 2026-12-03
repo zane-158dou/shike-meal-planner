@@ -30,7 +30,10 @@ export function readTokenUsage(value: unknown): TokenUsage | null {
     (cacheHitTokens !== null && cacheMissTokens !== null && cacheHitTokens + cacheMissTokens !== inputTokens))) {
     cacheHitTokens = cacheMissTokens = null;
   }
+  // Do not treat a contradictory total (especially zero) as a spend measurement.
+  if (totalTokens !== null && (cacheHitTokens ?? 0) + (cacheMissTokens ?? 0) + (outputTokens ?? 0) > totalTokens) return null;
   const reasoning = tokenCount(fields(raw.completion_tokens_details).reasoning_tokens);
+  if (totalTokens !== null && (inputTokens ?? 0) + (reasoning ?? 0) > totalTokens) return null;
   const result = { inputTokens, outputTokens, totalTokens, cacheHitTokens, cacheMissTokens,
     reasoningTokens: reasoning !== null && (outputTokens === null || reasoning <= outputTokens) ? reasoning : null,
   };

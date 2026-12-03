@@ -7,7 +7,8 @@ import { optimizeRecipe } from '@/lib/nutrition-optimizer';
 import { DEFAULT_DEEPSEEK_MODEL, planTokenBudget, readTokenUsage, type TokenUsage } from "@/lib/ai-usage";
 import { reserveSharedCall, settleSharedCall } from "@/lib/ai-usage-store";
 import {confirmedMemory} from '@/lib/food-memory';
-import { ApiError, errorResponse, fetchJson, jsonResponse, readJson, runtimeSecret, stringField } from "@/lib/server-helpers";
+import { fetchPlanProvider } from '@/lib/ai-usage-provider';
+import { ApiError, errorResponse, jsonResponse, readJson, runtimeSecret, stringField } from "@/lib/server-helpers";
 import { containsAvoided, catalogCandidates, type Recipe } from "@/lib/meal-engine";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,9 @@ export async function POST(request: Request) {
     const configuredKey = await runtimeSecret(provider === "deepseek" ? "DEEPSEEK_API_KEY" : "DASHSCOPE_API_KEY");
     const apiKey = suppliedKey || configuredKey;
     const sharedCredential = Boolean(configuredKey && apiKey === configuredKey);
+    if (suppliedKey && !sharedCredential && suppliedKey === await runtimeSecret(provider === 'deepseek' ? 'DASHSCOPE_API_KEY' : 'DEEPSEEK_API_KEY')) {
+      throw new ApiError('模型服务配置不匹配。',400,'AI_PROVIDER_AUTH_ERROR');
+    }
     if (sharedCredential) {
       if (!account) throw new ApiError('请先登录。',401,'AUTH_REQUIRED');
     }
@@ -73,7 +77,7 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     if (!budget) throw new ApiError('规划输入过长，请精简备注或减少餐次。', 413, 'AI_INPUT_BUDGET');
     if (sharedCredential) usageEntry = await reserveSharedCall({ accountId: account!.id, model, provider, tokens: budget.inputAllowance + budget.maxOutputTokens,
       requestId: body.requestId === undefined ? undefined : stringField(body.requestId,36), planId: body.planId === undefined ? undefined : stringField(body.planId,36) });
-    providerResult = await fetchJson(endpoint, {
+    providerResult = await fetchPlanProvider(provider,endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -84,7 +88,7 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
         max_tokens: budget.maxOutputTokens,
         ...(provider === "deepseek" ? { thinking: { type: "disabled" } } : { enable_thinking: false }),
       }),
-    }, provider === "deepseek" ? "DeepSeek" : "通义千问", 60_000, 2 * 1024 * 1024, failure => {
+    }, failure => {
       providerResult = failure;
       usage = readTokenUsage(failure.usage);
     });
