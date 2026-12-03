@@ -1,6 +1,6 @@
 import {normalizeProcurementText} from './procurement-normalization.ts';
 
-export type ProcurementCategory = 'supermarket'|'hypermarket'|'mini-market'|'wet-market'|'fresh-food'|'wholesale-market'|'premium-grocery'|'fruit-vegetable'|'butcher'|'seafood'|'organic'|'convenience'|'other';
+export type ProcurementCategory = 'supermarket'|'hypermarket'|'mini-market'|'wet-market'|'fresh-food'|'wholesale-market'|'grocery'|'premium-grocery'|'fruit-vegetable'|'butcher'|'seafood'|'organic'|'convenience'|'other';
 function brand(id:string, displayName:string, category:ProcurementCategory, priority:number, aliases:string[]=[], searchOnly:string[]=[]) {
   return {id:id+'-my', displayName, category, priority, aliases, searchOnly};
 }

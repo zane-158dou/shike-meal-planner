@@ -55,6 +55,7 @@ with sync_playwright() as pl:
   snap(q,'320-appearance')
   q.reload()
   expect(html).to_have_attribute('data-theme','dark')
+  expect(btn(q,'计划历史与收藏')).to_be_enabled()
   btn(q,'设置').click()
   btn(q,'外观').click()
   expect(night).to_be_checked()

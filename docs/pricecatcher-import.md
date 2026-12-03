@@ -2,6 +2,21 @@
 
 Source: [PriceCatcher Premise Lookup](https://data.gov.my/data-catalogue/lookup_premise), published by the Ministry of Domestic Trade, Malaysia (KPDN) and Department of Statistics Malaysia (DOSM), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We normalize and classify the official fields and infer brand matches. This lookup does **not** establish opening status, inventory, current prices, exact coordinates or certification. It contains historical listings. No price history or geocoding is imported.
 
+## Refresh the bundled fallback
+
+```sh
+npm run procurement:my:generate-static
+npm run procurement:my:validate-static
+# Optional comparison against an archived official source file
+npm run procurement:my:validate-static -- --file /path/to/lookup_premise.csv
+```
+
+The generator downloads the official CSV, applies the same schema and classification rules as the D1 operator, and checks quality against the prior snapshot before switching `data/procurement/my/active.mts`. It writes only eligible stores into state shards with their original premise identifiers and addresses. Each shard is verified against the manifest's row count and SHA-256 before the pointer moves. A failed download or validation leaves the current pointer usable. Old version directories can be kept for rollback. A refresh reaches users only when its Worker build is released. To regenerate from a verified CSV, pass `--file` and optionally `--source-last-modified` with the original upstream timestamp.
+
+New searches use the D1 version after its activation report and availability are checked. Empty results from that version stay empty. A missing, invalid or unavailable D1 dataset falls back to the bundled snapshot. Worker-side imports load only the relevant state shards when a location filter is provided. National searches may read all shards. Paging is scoped to the backend, snapshot and filters. Static paging stays on its original snapshot if D1 recovers. If a D1 page fails or a cursor's version is replaced, the page discards the old results and starts from page one.
+
+The included official snapshot has 3,932 raw rows, 3,931 valid distinct rows and 2,995 eligible stores across 16 states and territories. Its upstream Last-Modified timestamp is 2026-11-02 12:00:27 UTC. The full version, CSV checksum, attribution and shard checksums are in the active snapshot's manifest.
+
 ## Run from the repository root
 
 Install the locked dependencies (including dev dependencies); use Node 22.13+ on a platform supported by Wrangler. Stop any local server sharing the state directory before migration/refresh. These tools need no Cloudflare account or secrets. They only use local D1; there is no public refresh endpoint or remote import mode.

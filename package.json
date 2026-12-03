@@ -16,6 +16,8 @@
     "procurement:my:import": "node --experimental-strip-types scripts/procurement-my.mjs import",
     "procurement:my:validate": "node --experimental-strip-types scripts/procurement-my.mjs validate",
     "procurement:my:stats": "node --experimental-strip-types scripts/procurement-my.mjs stats",
+    "procurement:my:generate-static": "node --experimental-strip-types scripts/procurement-static.mjs generate",
+    "procurement:my:validate-static": "node --experimental-strip-types scripts/procurement-static.mjs validate",
     "test": "node --experimental-strip-types --test \"tests/*.test.ts\"",
     "test:maps:live": "node --experimental-strip-types tests/maps-live.mjs --live",
     "test:fitness:live": "node tests/ai-usage-live.mjs --live",
