@@ -60,6 +60,7 @@ with disposable_state() as work:
             else: raise RuntimeError('Local Worker did not become ready')
             env.update(SHIKE_RELEASE_ARTIFACTS=str(artifacts),SHIKE_RELEASE_FIXTURE=json.dumps([base,users]))
             subprocess.run([sys.executable,str(root/'tests/account-release-browser.py')],env=env,cwd=root,check=True,timeout=240)
+            subprocess.run([sys.executable,str(root/'tests/diet-log-browser.py')],env=env,cwd=root,check=True,timeout=180)
         finally:
             if worker.poll() is None:
                 if os.name=='nt': subprocess.run(['taskkill','/pid',str(worker.pid),'/T','/F'],stdout=subprocess.DEVNULL,check=False)

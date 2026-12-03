@@ -10,3 +10,10 @@
 .ingredient{border:1px solid var(--border,#d9e0d6);border-radius:10px;padding:10px;min-width:0}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:480px){.panel{padding:12px}.fields{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.panel button,.panel input,.panel select{min-height:44px}}
+.panel h4,.overview dl,.overview dd{margin:0}
+.overview{background:var(--surface-soft,#f2f5ef);border-radius:12px;padding:14px;display:grid;gap:10px}
+.overview dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px}
+.overview dd{font-weight:650}.overview dd small{display:block;font-weight:400}
+.editor{margin:0;padding:0;border:0}.editor legend{font-weight:650;margin-bottom:10px}
+.ingredient,.search{display:grid;gap:8px}.confirm{font-weight:600}.panel input[type=checkbox]{width:auto;min-height:0;margin-right:6px}
+.actions>*{max-width:100%}.panel label input{max-width:100%}.panel{overflow-wrap:anywhere}.meal{align-self:start}

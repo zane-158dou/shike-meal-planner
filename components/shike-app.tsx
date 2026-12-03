@@ -115,11 +115,12 @@ export default function ShikeApp() {
   useEffect(()=>{if(message){const t=setTimeout(()=>notify(''),4500);return()=>clearTimeout(t);}},[message]);
   const requireLogin=(label:string,input:Resume)=>{if(member){expire();return;}setAccountRetry({label,run:()=>actions.current?.resume(input)});setAccountKey(n=>n+1);};
   function navigate(v:View){window.location.hash=v;setView(v);window.scrollTo({top:0});}
+  function openDietLog(){navigate('plan');requestAnimationFrame(()=>{const entry=document.getElementById('diet-log-entry');if(entry?.getAttribute('aria-expanded')==='false')entry.click();entry?.focus();entry?.scrollIntoView({block:'start'});});}
   return <><header className="topbar"><div className="topbar-inner">
     <a className="skip-link" href="#workspace">跳到主要内容</a>
     <button className="brand" onClick={()=>navigate('plan')} aria-label="食刻首页"><Image src="/favicon.svg" width={34} height={34} alt="" unoptimized/><span className="wordmark">食刻 <small>SHIKE</small></span></button>
     <nav className="desktop-nav" aria-label="主要导航"><button onClick={()=>{navigate('plan');requestAnimationFrame(()=>{const b=document.getElementById('fit-entry');if(b?.getAttribute('aria-expanded')==='false')b.click();b?.focus();b?.scrollIntoView({block:'start'})})}}><Sparkles size={18}/>健身饮食</button>{NAV.map(({id,label,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={view===id?'page':undefined}><Icon size={18}/>{label}</button>)}</nav>
-    <div style={{display:'flex',alignItems:'center',gap:8}}><AccountEntry key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange}/><button className="icon-button settings-trigger" onClick={()=>actions.current?.settings()} aria-label="设置"><Settings2 size={22}/></button></div>
+    <div style={{display:'flex',alignItems:'center',gap:8}}><AccountEntry key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={openDietLog}/><button className="icon-button settings-trigger" onClick={()=>actions.current?.settings()} aria-label="设置"><Settings2 size={22}/></button></div>
   </div></header>{message&&<div className="toast" role="status">{message}</div>}{profileError&&<p role="alert">{profileError}<button onClick={()=>setReload(n=>n+1)}>重试</button></p>}
   {member&&<GuestImportPrompt key={`import-${member}`} accountId={member}/>}
   <Workspace key={member?`account:${member}`:'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} setView={setView}/></>;
@@ -574,6 +575,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
+        {view==='plan'&&<DietLogPanel account={member} startDate={startDate} slots={orderedSlots}/>}
         {member&&<div className="plan-toolbar"><button className="secondary" disabled={!accountReady||!!planning} aria-haspopup="dialog" onClick={()=>setHistoryOpen(true)}>计划历史与收藏</button><span role="status">{{idle:'',invalid:'未保存：请核对饮食限制、餐次和自定义食材后修改。',syncing:'正在同步…',synced:'已同步',pending:'待同步：未保存的修改暂存在本页',conflict:'版本冲突：未覆盖云端修改'}[sync]}</span>{sync==='pending'&&<button onClick={()=>void journal.current?.run()}>重试同步</button>}{sync==='conflict'&&<button onClick={()=>journal.current?.fork()}>另存本地修改为副本</button>}</div>}
         {member&&historyOpen&&<HistoryLibrary account={member} current={current} close={()=>setHistoryOpen(false)} restore={restoreHistory} regenerate={regenerateHistory} useFavorite={applyFavorite} updated={(id,expected,v,title,deleted)=>{if(active?.track.id!==id||active.track.version!==expected)return;if(deleted){setActive(null);setSync('idle')}else setActive({...active,track:{...active.track,version:v,title:title??active.track.title}})}}/>}
         {error&&!settings&&!detail&&!locationOpen&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{error}</span><button onClick={()=>setError("")} aria-label="关闭错误提示"><X size={17}/></button></div>}
@@ -635,7 +637,6 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                 })}</div>
               </section>)}
             </div>}
-            {member&&<DietLogPanel account={member} startDate={startDate} slots={orderedSlots}/>}
             {(explanation||isAiPlan)&&<div className="plan-notes">
               {explanation&&<div><h3>搭配思路</h3><p>{explanation}</p></div>}
               {isAiPlan&&<details className="token-usage">

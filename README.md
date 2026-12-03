@@ -16,6 +16,10 @@
 - 接口与运营：[规划、换餐和重算 API](docs/fitness-api.md)、[用量账本、费率边界与真实模型验收](docs/ai-usage.md)。上线新 Worker 前，先向目标 D1 应用新增的 `drizzle/0001_ai_usage_audit.sql` 迁移。
 - 回归：`npm test`、`npm run typecheck`、`npm run lint`、`npm run build`。真实模型验收单独执行 `npm run test:fitness:live`，需要有额度的本地服务端凭据。
 
+## 免费饮食打卡
+
+登录普通账户即可在计划页记录个人实际份量、外食、多条加餐或跳过的餐次。计划不等于摄入；营养小计仅来自实际记录、食品成分库或用户确认的标签，不用模型猜测。详见[打卡、核算、迁移与回滚](docs/diet-log.md)。
+
 ## 先用起来
 
 1. 在「计划」输入用餐需求，或打开「用餐偏好」调整人数、餐次、日数、时间、预算和排除食材。
