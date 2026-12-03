@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from 'react';
 import type { MealSlot, Recipe } from '@/lib/meal-engine';
-import type { DietLog, LogPayload, LogMutation } from '@/lib/diet-log';
+import type { DietLog, LogPayload } from '@/lib/diet-log';
+import { request } from '@/lib/diet-log-client';
 import styles from './diet-log-panel.module.css';
 
 const meals=['早餐','午餐','晚餐'] as const;
@@ -12,12 +13,6 @@ type Item={name:string;quantity:string;unit:string;category:typeof cats[number];
 const blank=():Item=>({name:'',quantity:'',unit:'g',category:'蔬菜水果',edibleGrams:''});
 const fromRecipe=(recipe:Recipe):Item[]=>recipe.ingredients.map(i=>({name:i.name,quantity:String(Number((i.quantity/recipe.servings).toFixed(3))),unit:i.unit,category:cats.find(c=>c===i.category)??'蔬菜水果',edibleGrams:''}));
 const fromLog=(log:DietLog):Item[]=>log.payload.ingredients.map(i=>({...i,quantity:String(i.quantity),edibleGrams:i.edibleGrams===undefined?'':String(i.edibleGrams)}));
-async function request(account:string,path:string,body?:LogMutation,signal?:AbortSignal){
-  const response=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',mode:'same-origin',redirect:'error',headers:{'X-Shike-Expected-Account':account,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:signal??AbortSignal.timeout(15000)});
-  const value=await response.json().catch(()=>null);
-  if(!response.ok)throw new Error(value?.error??'饮食记录暂不可用，请重试。');
-  return value;
-}
 function Editor({account,date,meal,record,recipe,onSaved}:{account:string;date:string;meal:typeof meals[number];record?:DietLog;recipe?:Recipe;onSaved:()=>void}){
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [status,setStatus]=useState<LogPayload['status']>(record?.payload.status??'consumed');
