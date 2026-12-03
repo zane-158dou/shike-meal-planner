@@ -1,0 +1,177 @@
+{
+  "environment": "local Wrangler workerd + disposable D1, synthetic profiles; wall time, not Cloudflare CPU billing",
+  "cases": [
+    {
+      "case": "seven dinners, training/rest",
+      "http": 200,
+      "latencyMs": 87.6,
+      "responseBytes": 29523,
+      "workerCpuMs": null,
+      "algorithmVersion": "bounded-beam-local/1",
+      "databaseVersion": "sr-legacy-2018-04.93417050909e",
+      "candidates": 34,
+      "states": 123,
+      "iterations": 8,
+      "elapsedMs": 22,
+      "baseline": {
+        "objective": 0.5129815766323136,
+        "nutritionDeviation": 0.049381955382921235,
+        "uniqueRecipes": 2,
+        "repeats": 5,
+        "reuse": 0.7857142857142857,
+        "ingredientKinds": 6,
+        "minutes": 210,
+        "priceCoverage": 0,
+        "quotedSubtotal": null,
+        "pantryMatch": 0,
+        "penalties": {
+          "nutrition": 0.3950556430633699,
+          "budget": 0.75,
+          "diversity": 0.6511904761904762,
+          "reuse": 0.37142857142857144,
+          "efficiency": 0.5
+        }
+      },
+      "optimized": {
+        "objective": 0.4657441602015157,
+        "nutritionDeviation": 0.04058524552177243,
+        "uniqueRecipes": 3,
+        "repeats": 4,
+        "reuse": 0.6785714285714286,
+        "ingredientKinds": 9,
+        "minutes": 205,
+        "priceCoverage": 0,
+        "quotedSubtotal": null,
+        "pantryMatch": 0,
+        "penalties": {
+          "nutrition": 0.32468196417417944,
+          "budget": 0.75,
+          "diversity": 0.41428571428571437,
+          "reuse": 0.45714285714285713,
+          "efficiency": 0.4880952380952381
+        }
+      },
+      "slots": 7,
+      "coverageMin": 1
+    },
+    {
+      "case": "all three meals",
+      "http": 200,
+      "latencyMs": 43.4,
+      "responseBytes": 81425,
+      "workerCpuMs": null,
+      "algorithmVersion": "bounded-beam-local/1",
+      "databaseVersion": "sr-legacy-2018-04.93417050909e",
+      "candidates": 40,
+      "states": 473,
+      "iterations": 22,
+      "elapsedMs": 23,
+      "baseline": {
+        "objective": 0.46275015497035854,
+        "nutritionDeviation": 0.03589099429283844,
+        "uniqueRecipes": 5,
+        "repeats": 16,
+        "reuse": 0.8452380952380952,
+        "ingredientKinds": 13,
+        "minutes": 525,
+        "priceCoverage": 0,
+        "quotedSubtotal": null,
+        "pantryMatch": 0,
+        "penalties": {
+          "nutrition": 0.28712795434270755,
+          "budget": 0.75,
+          "diversity": 0.6657142857142858,
+          "reuse": 0.3238095238095238,
+          "efficiency": 0.4166666666666667
+        }
+      },
+      "optimized": {
+        "objective": 0.39934329052414325,
+        "nutritionDeviation": 0.027389724248368594,
+        "uniqueRecipes": 8,
+        "repeats": 13,
+        "reuse": 0.8095238095238095,
+        "ingredientKinds": 16,
+        "minutes": 585,
+        "priceCoverage": 0,
+        "quotedSubtotal": null,
+        "pantryMatch": 0,
+        "penalties": {
+          "nutrition": 0.21911779398694875,
+          "budget": 0.6785714285714286,
+          "diversity": 0.4154761904761905,
+          "reuse": 0.3523809523809524,
+          "efficiency": 0.4642857142857143
+        }
+      },
+      "slots": 21,
+      "coverageMin": 1
+    },
+    {
+      "case": "different adult profile",
+      "http": 200,
+      "latencyMs": 24.7,
+      "responseBytes": 28082,
+      "workerCpuMs": null,
+      "algorithmVersion": "bounded-beam-local/1",
+      "databaseVersion": "sr-legacy-2018-04.93417050909e",
+      "candidates": 34,
+      "states": 221,
+      "iterations": 8,
+      "elapsedMs": 5,
+      "baseline": {
+        "objective": 0.45857955414731594,
+        "nutritionDeviation": 0.035657031888371715,
+        "uniqueRecipes": 4,
+        "repeats": 3,
+        "reuse": 0.6428571428571428,
+        "ingredientKinds": 10,
+        "minutes": 210,
+        "priceCoverage": 0,
+        "quotedSubtotal": null,
+        "pantryMatch": 0,
+        "penalties": {
+          "nutrition": 0.2852562551069737,
+          "budget": 0.75,
+          "diversity": 0.3898809523809524,
+          "reuse": 0.48571428571428577,
+          "efficiency": 0.5
+        }
+      },
+      "optimized": {
+        "objective": 0.43370978272607125,
+        "nutritionDeviation": 0.027733631653665058,
+        "uniqueRecipes": 3,
+        "repeats": 4,
+        "reuse": 0.7142857142857143,
+        "ingredientKinds": 8,
+        "minutes": 210,
+        "priceCoverage": 0,
+        "quotedSubtotal": null,
+        "pantryMatch": 0,
+        "penalties": {
+          "nutrition": 0.22186905322932046,
+          "budget": 0.75,
+          "diversity": 0.41428571428571437,
+          "reuse": 0.4285714285714286,
+          "efficiency": 0.5
+        }
+      },
+      "slots": 7,
+      "coverageMin": 1
+    },
+    {
+      "case": "short time, tight repeats",
+      "http": 422,
+      "latencyMs": 27.0,
+      "responseBytes": 174,
+      "workerCpuMs": null,
+      "error": "NO_WEEKLY_PLAN"
+    }
+  ],
+  "usageLedger": {
+    "admitted": 4,
+    "ai_calls": 0
+  },
+  "aiTokens": 0
+}
