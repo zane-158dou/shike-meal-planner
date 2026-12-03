@@ -1,4 +1,4 @@
-"""Verify a populated 0009 -> 0010 upgrade on a disposable Wrangler LOCAL D1. Run after build."""
+"""Verify populated 0009 -> 0010 -> 0011 upgrades on disposable Wrangler LOCAL D1 after build."""
 import json, os, pathlib, subprocess, tempfile, uuid
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -21,6 +21,12 @@ INSERT INTO dietary_logs(account_id,log_date,meal,version,payload,result,updated
     after=run('--command','SELECT '+cols+',id FROM dietary_logs')
     assert len(before)==len(after)==1 and uuid.UUID(after[0].pop('id')).version==4 and before==after
     assert run('--command','PRAGMA foreign_key_check')==[]
+    old=run('--command','SELECT '+cols+',id FROM dietary_logs')
+    run('--file',str(next(p for p in files if p.name.startswith('0011_'))))
+    assert old==run('--command','SELECT '+cols+',id FROM dietary_logs')
+    run('--command',"INSERT INTO weekly_compute_usage(account_id,request_id,slot_count,started_at,lease_until,status) VALUES('migration-fixture','weekly-migration-fixture',7,1,2,'running')")
+    assert run('--command','PRAGMA foreign_key_check')==[]
     run('--command',"DELETE FROM auth_accounts WHERE id='migration-fixture'")
     assert run('--command','SELECT count(*) AS n FROM dietary_logs')==[{'n':0}]
-    print('PASS local D1: populated 0009 upgraded to 0010; rowid, version, payload, result, timestamp preserved; valid UUID, clean foreign keys and account cascade.')
+    assert run('--command','SELECT count(*) AS n FROM weekly_compute_usage')==[{'n':0}]
+    print('PASS local D1 0009 -> 0010 -> 0011: original data, row identity and versions retained; both ledgers cascade and foreign keys are clean.')

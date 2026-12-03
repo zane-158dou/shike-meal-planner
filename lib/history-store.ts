@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cloudDb } from './cloud-boundary';
+import { weeklyDigest } from './weekly-proof';
 import { ApiError } from './server-helpers';
 import { aggregateIngredients, type Recipe } from './meal-engine';
 import { constraintSchema, mealName, preferencesSchema } from './fitness-planning-schema';
@@ -33,7 +34,7 @@ const macros=z.object({kcal:metric,protein:metric,carbs:metric,fat:metric});
 const fitness=z.object({bmr:metric,averageTdee:metric,restTdee:metric,trainingTdee:metric,rest:macros,training:macros,periodSupport:z.boolean(),
   days:z.array(z.object({day:z.number().int().min(0).max(6),date,training:z.boolean(),target:macros,meals:z.array(z.object({meal:mealName,target:macros})).min(1).max(3)})).min(1).max(7)});
 const snap=z.object({preferences:preferencesSchema,slots,startDate:date,checked:z.array(key).max(1200),extras:z.array(ingredient.extend({id:key,recipes:z.array(text(160)).max(100)})).max(100),
-  method,mode,explanation:z.string().max(8000).optional(),model:text(100).optional(),usageId:uuid.optional(),nutritionSnapshotId:uuid.optional(),fitnessPlan:fitness.optional(),reports:z.record(key,z.unknown()).optional()});
+  method,mode,explanation:z.string().max(8000).optional(),model:text(100).optional(),usageId:uuid.optional(),nutritionSnapshotId:uuid.optional(),fitnessPlan:fitness.optional(),weeklyReport:z.record(z.unknown()).optional(),reports:z.record(key,z.unknown()).optional()});
 function bound(v:unknown) {const s=JSON.stringify(v);if(!s||new TextEncoder().encode(s).length>1024*1024) invalid('记录过大。');}
 function canonical(value:unknown):string { return JSON.stringify(value,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v); }
 async function receipt(v:unknown) {return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(v)))),b=>b.toString(16).padStart(2,'0')).join('');}
@@ -61,6 +62,12 @@ async function prepare(db:D1Database,a:string,id:string,raw:z.infer<typeof snap>
   // Never restore a caller's nutrition claims as verified calculations.
   const f=raw.fitnessPlan;
   if(f && (raw.mode!=='fitness'||f.days.length!==p.days||f.days.some((d,i)=>d.day!==i||d.date!==new Date(Date.parse(raw.startDate)+i*86400000).toISOString().slice(0,10)||d.meals.length!==p.meals.length||!p.meals.every(m=>d.meals.some(x=>x.meal===m))))) invalid('健身目标与餐次不符。');
+  if(raw.weeklyReport!==undefined){
+    if(!f || p.people!==1 || p.days!==7) throw new ApiError('七天报告与餐单不符。',422,'STALE_WEEKLY_REPORT');
+    const digest=await weeklyDigest(p,raw.slots,f,raw.weeklyReport);
+    const issued=await db.prepare("SELECT 1 FROM weekly_compute_usage WHERE account_id=? AND report_digest=? AND status='ok' LIMIT 1").bind(a,digest).first();
+    if(!issued)throw new ApiError('七天报告未由本站为此账号和餐单生成，请重新计算或移除旧报告。',422,'STALE_WEEKLY_REPORT');
+  }
   if(f && new Set(raw.slots.map(s=>s.recipe.id)).size!==raw.slots.length) invalid('健身餐次的核算标识重复。');
   if(raw.reports && Object.keys(raw.reports).some(k=>!f||!raw.slots.some(s=>s.recipe.id===k))) invalid();
   const reports=f?Object.fromEntries(raw.slots.map(s=>{
