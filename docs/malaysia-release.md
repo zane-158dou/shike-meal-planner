@@ -30,3 +30,11 @@ Windows / Node 24.19.0 / 本地 Wrangler D1，官方 CSV SHA-256 `28fdc9e7143aa5
 | Kota Kinabalu / Kuching | 20+ / 20+ |
 
 真实 Google Places、手机地图 App 接管导航、远程预览和生产 D1 不属于上述本地实测。Brand/PriceCatcher 记录不代表价格、库存、清真认证或实时营业。
+
+## 最终回归与截图
+
+合入 main `d97dd51` 后，采购迁移在每周优化迁移之后，编号为 `0012`。最终运行：`npm test` 179/179，`npm run typecheck`、`npm run lint`、`npm run build` 均通过。全新本地 D1 应用 `0000`–`0012` 并导入官方快照；`python tests/shike-e2e.py -v` 19/19；`python tests/malaysia-procurement-browser.py -v` 6/6（11 个视口组合，含全部六个要求尺寸）。两者均需将 `SHIKE_E2E_URL` 指向已就绪的本地 Worker；旧套件使用 `SHIKE_BROWSER_CHANNEL=chrome`。`python tests/run-account-release.py` 在一次性数据库验证了账户 15 项、饮食打卡和 weekly Fit。测试没有调用真实 Places。开发过程中共享构建产物曾造成测试资源 404，另一次并发运行时本地 Wrangler 退出；上述最终浏览器结果来自完整构建，采购专项在隔离 Worker 单独复测通过。
+
+![手机采购筛选](malaysia-release/directory-390.png) ![手机真实门店卡片](malaysia-release/store-card-390.png)
+
+![桌面采购名录](malaysia-release/directory-1440.png)
