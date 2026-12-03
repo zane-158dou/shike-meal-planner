@@ -112,6 +112,15 @@ https://www.amap.com/ssr/embed/search
 
 此前保存的个人菜谱仍可在「食谱 → 个人菜谱」查看并用于用餐计划。食刻继续读取 `shike.workspace.v1` 和 `version: 1` 的食刻计划备份，保留菜谱内容、原始来源信息和采购进度。可在「高级设置 → 计划备份」导出或恢复 `shike-meal-plan.json`，恢复文件需在 16 MiB 以内。
 
+## 马来西亚本地采购
+
+在采购地区选择 Malaysia（马来西亚），可按州属、行政区、品牌、类别或地址查 PriceCatcher 门店，复制地址或打开 Google Maps 导航。采购清单可预选适合的渠道；访客也可使用，无 Plus 限制。地区列表不冒充附近距离，本地检索无需地图 Key 或 LLM。
+
+- [仓库审计与测试基线](docs/malaysia-procurement-baseline.md)
+- [品牌、地区与词库核验方法](docs/malaysia-procurement-phase2.md)
+- [PriceCatcher 导入、实际统计及恢复步骤](docs/pricecatcher-import.md)
+- [使用边界、实测结果、预览与生产部署、回滚](docs/malaysia-release.md)
+
 ## 本地开发
 
 需要 Node.js **22.13 或更新版本**、npm 和 Git。Windows、macOS 与 Linux 均可使用便携执行配置。

@@ -85,6 +85,13 @@
       "when": 1796279722934,
       "tag": "0011_weekly_compute_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796280946188,
+      "tag": "0012_procurement_premises",
+      "breakpoints": true
     }
   ]
 }

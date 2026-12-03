@@ -49,7 +49,9 @@ export const googleProvider:MapProvider = {id:'google',geocode:null,nearby:null,
   },
   directions:(p,d,m)=>{
     const origin=point('google',p),to=destination('google',d);
-    return 'https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin:`${origin.lat},${origin.lng}`,destination:`${to.lat},${to.lng}`,destination_place_id:d.id,travelmode:{walk:'walking',car:'driving',bus:'transit',ride:'bicycling'}[m]});
+    const params=new URLSearchParams({api:'1',destination:`${to.lat},${to.lng}`,destination_place_id:d.id,travelmode:{walk:'walking',car:'driving',bus:'transit',ride:'bicycling'}[m]});
+    if(p.country && p.country!=='MY') params.set('origin',`${origin.lat},${origin.lng}`);
+    return 'https://www.google.com/maps/dir/?'+params;
   },
 };
 

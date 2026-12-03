@@ -32,3 +32,20 @@ jobs:
         run: npm run lint
       - name: Build production Worker
         run: npm run build
+      - name: Guest procurement browser smoke (temporary local D1 only)
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/my-e2e"
+          "$RUNNER_TEMP/my-e2e/bin/pip" install playwright==1.64.0
+          cli=(node node_modules/wrangler/bin/wrangler.js)
+          state="$RUNNER_TEMP/my-e2e-db"
+          "${cli[@]}" d1 migrations apply DB --local --persist-to "$state" --config scripts/procurement-local.json
+          "${cli[@]}" d1 execute DB --local --persist-to "$state" --config scripts/procurement-local.json --file tests/fixtures/procurement-ci-only.sql
+          "${cli[@]}" dev --local --persist-to "$state" --config dist/server/wrangler.json --ip 127.0.0.1 --port 18763 --inspector-port 0 > "$RUNNER_TEMP/my-worker.log" 2>&1 &
+          worker=$!
+          trap 'kill "$worker" || true' EXIT
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:18763/api/config > /dev/null
+          "$RUNNER_TEMP/my-e2e/bin/python" tests/procurement-ci-smoke.py 18763

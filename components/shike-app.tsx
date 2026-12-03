@@ -6,7 +6,10 @@ import { recipeAllowedByProfile } from '@/lib/profile-policy';
 import Image from "next/image";
 import { BookOpen, CalendarDays, ShoppingBasket, MapPin, Settings2, Sparkles, Plus, Minus, Check, ChevronDown, Clock3, Users, RefreshCw, Search, LocateFixed, ExternalLink, Download, Upload, X, Copy, CheckCheck, Navigation, SlidersHorizontal, Store, CircleHelp, ChevronRight, LoaderCircle, KeyRound, CookingPot, Car, Footprints, Bus, Trash2 } from "lucide-react";
 import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, reconcileShoppingChecks, formatQuantity, shoppingText, validatePreferences, containsAvoided, type Preferences, type Recipe, type MealSlot, type ShoppingItem } from "@/lib/meal-engine";
-import { PRESET_LOCATIONS, shoppingSuggestions, validCoordinate } from "@/lib/amap";
+import { PRESET_LOCATIONS, validCoordinate } from "@/lib/amap";
+import { procurementAdapter } from '@/lib/procurement-adapters';
+import MalaysiaDirectory from './malaysia-directory';
+import {listIntent} from '@/lib/malaysia-directory';
 import { amapProvider, configuredGoogleProvider, type MapCandidate, type MapPlace } from '@/lib/map-provider';
 import { mapMode, mapPreferenceKey, resolveMap, type CoordinateSystem, type MapMode, type PurchaseLocation } from '@/lib/map-location';
 import { readShareArchive, restoreShareArchive } from "@/lib/recipe-archive";
@@ -198,6 +201,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   // Workspace is keyed by account identity. A fresh account never inherits the guest draft.
   const mode=mapDraft??(member?mapMode(profile?.mapMode):'auto');
   const [country,setCountry]=useState('');
+  const [directoryIntent,setDirectoryIntent]=useState('');
   const [manualSystem,setManualSystem]=useState<CoordinateSystem>('WGS84');
   const [locationOpen,setLocationOpen]=useState(false);
   const [manualName,setManualName]=useState("");
@@ -205,7 +209,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const [manualLat,setManualLat]=useState("");
   const [draftKeyword,setKeywordInput]=useState<string|null>(null);
   const [submitted,setKeyword]=useState<string|null>(null);
-  const [radius,setRadius]=useState(3000);
+  const [requestedRadius,setRadius]=useState(3000);
   const [placeResult,setPlaceResult]=useState<PlaceSearch|null>(null);
   const searchFlight=useRef<Flight|null>(null), geoFlight=useRef<Flight|null>(null), gpsEpoch=useRef(0);
   const [searching,setSearching]=useState(false);
@@ -234,7 +238,10 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const mapId=useMemo(()=>resolveMap(mode,country,location),[mode,country,location]);
   const mapPost=useCallback(<T,>(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>post<T>(path,body,signal,'same-origin',member),[member]);
   const service=useMemo(()=>mapId==='amap'?amapProvider(mapPost,amapKey,hasAmap):mapId==='google'?configuredGoogleProvider(mapPost,!!config.googleServer,config.embedKey||''):null,[mapId,mapPost,amapKey,hasAmap,config.googleServer,config.embedKey]);
-  const defaultKeyword=mapId==='google'?'Supermarket':'超市';
+  const procurement=procurementAdapter({selectedCountry:country,addressCountry:location?.country},mapId==='amap');
+  const defaultKeyword=procurement.defaultKeyword;
+  const radii=procurement.id==='malaysia'&&mapId==='google'?[3000,5000,10000,20000]:[1000,2000,3000,5000,10000];
+  const radius=radii.includes(requestedRadius)?requestedRadius:3000;
   const keywordInput=draftKeyword??defaultKeyword, keyword=submitted??defaultKeyword;
   const compatible=!!location&&validCoordinate(location.lng,location.lat)&&((mapId==='amap'&&location.source!=='Google Geocoding')||(mapId==='google'&&location.coordinateSystem==='WGS84'));
   const mapLabel=mapId==='amap'?'高德地图':'Google Maps';
@@ -253,10 +260,8 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const remaining=ingredients.length-completed;
   const suggestions=useMemo(()=>{
     const items=ingredients.filter(i=>!checkedSet.has(i.id));
-    if(resolveMap('auto',country,location)!=='google'&&mapId!=='google')return shoppingSuggestions(items).map(s=>s.keyword);
-    const names=items.map(i=>i.name).join(' '), categories=items.map(i=>i.category).join(' ');
-    return ['Supermarket',/蔬菜|水果/.test(categories)&&'Fresh Market',/肉|牛腩|排骨|鸡腿/.test(names)&&'Butcher Shop',/鱼|虾|蟹|贝|海鲜/.test(names)&&'Seafood Market',/调味/.test(categories)&&'Asian Grocery Store',/面粉|酵母|黄油|烘焙/.test(names)&&'Baking Supply Store',/清真|halal/i.test(names)&&'Halal Butcher'].filter((k):k is string=>!!k);
-  },[ingredients,checkedSet,country,location,mapId]);
+    return procurement.suggestions(items,draftKeyword??'');
+  },[ingredients,checkedSet,procurement,draftKeyword]);
   const recipeFilters = ["全部", "中式", "早餐", "家常", "高蛋白", "素食", "快手", ...(customRecipes.length ? [PERSONAL_RECIPES] : [])];
   const activeRecipeFilter = recipeFilters.includes(recipeFilter) ? recipeFilter : "全部";
   const matchingRecipes = recipes.filter(recipe => {
@@ -321,6 +326,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     if(mapSession.mapId!==mapId){setKeywordInput(null);setKeyword(null);setRouteMode('walk');setAddress('');}
   }
   function navigate(next: View) {
+    if(next!=='map')setDirectoryIntent('');
     if (view !== next) window.history.pushState(null, "", `#${next}`);
     setView(next);
     setError("");
@@ -583,6 +589,12 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   async function regenerateHistory({snapshot:s}:Saved){if(!member||!current()||planning||!accountReady)return;const p=s.preferences;setHistoryOpen(false);navigate('plan');setDraft(p);setAvoidText(p.avoid.join('、'));if(s.mode==='fitness'){const input=fitnessInput(s);if(!input){setToast('已载入用餐偏好，请重新确认健身目标后生成。');requestAnimationFrame(()=>{if(!current())return;const b=document.getElementById('fit-entry');if(b?.getAttribute('aria-expanded')==='false')b.click();b?.focus()});return}await generateFitnessAI(p,{...input,startDate:s.startDate},'')}else if(s.method==='ai')await generateAI({p,note:''});else await generate(p)}
   async function applyFavorite(item:Favorite){if(!member||!current()||!accountReady||planning)return;if(item.kind==='recipe'&&slots.length&&!fitnessApplied){setHistoryOpen(false);openRecipe(item.payload.recipe);return}
     const meal=preferences.meals[0];const next=item.kind==='combo'?item.payload.slots:[{id:`0-${meal}`,day:0,meal,recipe:item.payload.recipe}];const p={...preferences,days:1+Math.max(...next.map(s=>s.day)),meals:MEALS.filter(m=>next.some(s=>s.meal===m))};validatePreferences(p);if(!await checkLocal(p,next))return;beginHistory(item.title,{method:'manual'});updatePurchases(next,p.people,'已使用账户收藏。');setPreferences(p);setDraft(p);setSlots(next);setFitnessApplied(null);setAiUsage(null);setExplanation('');setPlanSource('收藏菜谱组合');setHistoryOpen(false);navigate('plan');}
+  const isMalaysia=procurement.id==='malaysia';
+  function shopDirectory(){setDirectoryIntent(listIntent(ingredients.filter(i=>!checkedSet.has(i.id))));navigate('map');}
+  const mapOptions=<><div className="map-selectors"><label>采购地区<select aria-label="采购地区" value={country} onChange={e=>{clearSearch();clearGeo();setKeywordInput(null);setKeyword(null);if(isMalaysia)setDirectoryIntent('');setCountry(e.target.value);setLocation(null);}}><option value="">从采购位置判断</option>{Object.entries(regions).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+    <label>地图服务<select aria-label="地图服务" value={mode} disabled={mapSaving} onChange={e=>chooseMapMode(e.target.value)}><option value="auto">自动选择</option><option value="amap">高德地图</option><option value="google">Google Maps</option></select></label></div>
+    {member&&<><button type="button" className="secondary" disabled={!profile||mapSaving} onClick={()=>void saveMapMode()}>保存地图偏好到当前账户</button><p className="fine-print">只保存地图服务选项，不保存采购地区、地址或定位。</p></>}
+    <p className="map-location-note" id="map-location-note">{!service?'请选择采购地区或定位。':`已为你选择${mapLabel}。${!compatible?'请定位或选择兼容的采购地址。':!service.nearby?'实时门店查询不可用，可在外部地图继续搜索。':''}`} 定位需授权；查找地址、实时门店或查看地图时，采购位置可能发送给所选地图服务商。<a href="/map-privacy.html" target="_blank" rel="noopener noreferrer">地图隐私与条款</a></p></>;
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
@@ -679,7 +691,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <section className="shopping-progress" aria-label="采购进度">
               <div className="progress-info"><strong>{remaining} 项待买</strong><span>已买 {completed} / {ingredients.length} 项</span></div>
               <progress value={completed} max={ingredients.length || 1} aria-label="已采购食材"/>
-              <button className="primary shop-map-link" onClick={()=>navigate("map")}><MapPin size={18}/>找附近超市</button>
+              <button className="primary shop-map-link" onClick={shopDirectory}><MapPin size={18}/>{isMalaysia?'查找适合的采购门店':'找附近超市'}</button>
               {!!completed&&<button className="subtle" onClick={()=>{setResetSnapshot(checked);setChecked([]);setToast("采购勾选已重置。");}}>重置勾选</button>}
               {resetSnapshot&&<button className="subtle" onClick={()=>{setChecked(current=>Array.from(new Set([...current,...resetSnapshot])));setResetSnapshot(null);setToast("采购勾选已恢复。");}}>撤销重置</button>}
             </section>
@@ -717,12 +729,14 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
 
         {view==="map"&&<>
           <section className="page-heading nearby-heading">
-            <div><h1>附近采购</h1><p>按采购位置选择地图服务</p></div>
+            <div><h1>{isMalaysia?'马来西亚采购':'附近采购'}</h1><p>{isMalaysia?'按地区查门店，按地址导航':'按采购位置选择地图服务'}</p></div>
             <button className="secondary" onClick={()=>navigate("shopping")}><ShoppingBasket size={17}/>{remaining} 项待买</button>
           </section>
+          {isMalaysia&&<MalaysiaDirectory initialIntent={directoryIntent}>{mapOptions}</MalaysiaDirectory>}
           <div className="map-layout">
             <div className="map-main">
               <section className="map-panel" aria-label="采购搜索">
+                {isMalaysia&&<h2 id="my-live-search" tabIndex={-1}>地图实时搜索</h2>}
                 <div className="map-toolbar">
                   <button className="map-location" aria-haspopup="dialog" onClick={()=>{setLocationOpen(true);setError("");}}>
                     <span className="pin-box"><MapPin size={20}/></span>
@@ -734,17 +748,14 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                     {locating?"定位中…":"当前位置"}
                   </button>
                 </div>
-                <div className="map-selectors"><label>采购地区<select aria-label="采购地区" value={country} onChange={e=>{clearSearch();clearGeo();setCountry(e.target.value);setLocation(null);}}><option value="">从采购位置判断</option>{Object.entries(regions).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
-                <label>地图服务<select aria-label="地图服务" value={mode} disabled={mapSaving} onChange={e=>chooseMapMode(e.target.value)}><option value="auto">自动选择</option><option value="amap">高德地图</option><option value="google">Google Maps</option></select></label></div>
-                {member&&<><button type="button" className="secondary" disabled={!profile||mapSaving} onClick={()=>void saveMapMode()}>保存地图偏好到当前账户</button><p className="fine-print">只保存地图服务选项，不保存采购地区、地址或定位。</p></>}
-                <p className="map-location-note" id="map-location-note">{!service?'请选择采购地区或定位。':`已为你选择${mapLabel}。${!compatible?'请定位或选择兼容的采购地址。':!service.nearby?'暂不提供站内门店查询，可在外部地图继续搜索。':''}`} 定位需授权；查找地址、门店或查看地图时，采购位置可能发送给所选地图服务商。<a href="/map-privacy.html" target="_blank" rel="noopener noreferrer">地图隐私与条款</a></p>
+                {!isMalaysia&&mapOptions}
                 {service&&(compatible||mapId==='google')&&<><form className="map-filters" onSubmit={e=>{e.preventDefault();if(compatible&&service.nearby)void searchFor(keywordInput);else externalSearch.current?.click();}}>
                   <div className="keyword-field">
                     <Search size={18}/><input type="search" aria-label="门店关键词" value={keywordInput} onChange={e=>{clearSearch();setKeywordInput(e.target.value);}} maxLength={80} placeholder="超市、市场或门店名"/>
                   </div>
                   {service.nearby&&compatible ? <>
                     <label className="radius-field">搜索范围<select aria-label="搜索半径" value={radius} onChange={e=>{clearSearch();setRadius(Number(e.target.value));}}>
-                      {[1000,2000,3000,5000,10000].map(n=><option key={n} value={n}>{n/1000} 公里内</option>)}
+                      {radii.map(n=><option key={n} value={n}>{n/1000} 公里内</option>)}
                     </select></label>
                     <button className="primary" type="submit" disabled={!keywordInput.trim()||searching}><Search size={17}/>搜索</button>
                   </> : <a ref={externalSearch} className="primary" href={externalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={17}/>在{mapLabel}搜索</a>}
@@ -779,7 +790,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               <h2>{mapLabel}</h2>
               {service.nearby&&<a className="secondary" href={externalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={17}/>在{mapId==='amap'?'高德':mapLabel}搜索「{keywordInput.trim()||defaultKeyword}」</a>}
               {service.embed&&<MapDisclosure key={mapId} src={service.embed(location,keyword,embedRadius,selectedPlace?.provider===mapId?selectedPlace:undefined)} label={mapLabel} open={embedOpen} setOpen={next=>{setKeyword(keywordInput.trim()||defaultKeyword);setEmbedRadius(radius);setEmbedOpen(next);}}>
-                {!service.nearby&&<div className="map-embed-controls"><label className="radius-field">地图搜索范围<select aria-label="搜索半径" value={radius} onChange={e=>setRadius(Number(e.target.value))}>{[1000,2000,3000,5000,10000].map(n=><option key={n} value={n}>{n/1000} 公里内</option>)}</select></label><button className="secondary" onClick={()=>setEmbedRadius(radius)}>更新嵌入地图</button></div>}
+                {!service.nearby&&<div className="map-embed-controls"><label className="radius-field">地图搜索范围<select aria-label="搜索半径" value={radius} onChange={e=>setRadius(Number(e.target.value))}>{radii.map(n=><option key={n} value={n}>{n/1000} 公里内</option>)}</select></label><button className="secondary" onClick={()=>setEmbedRadius(radius)}>更新嵌入地图</button></div>}
               </MapDisclosure>}
               {!service.embed&&<p className="fine-print">可通过外部地图查看位置。</p>}
             </section>}
@@ -815,7 +826,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         <footer className="page-footer">{view === 'recipes' && <a href="/recipe-images/credits.html">食谱图片来源</a>}<span className="save-status">{member?'账户计划仅在本次会话使用':ready?(saveFailed?'计划保存失败':'计划保存在此设备'):'正在准备'}</span><span>食刻 SHIKE</span></footer>
       </main>
     </div>
-    {view==="shopping"&&<div className="shopping-mobile-action"><button className="primary full" onClick={()=>navigate("map")}><MapPin size={19}/>找附近超市</button></div>}
+    {view==="shopping"&&<div className="shopping-mobile-action"><button className="primary full" onClick={shopDirectory}><MapPin size={19}/>{isMalaysia?'查找适合的采购门店':'找附近超市'}</button></div>}
     <nav className="mobile-nav" aria-label="手机导航">
       {NAV.map(({id,label,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={view===id?"page":undefined}><Icon size={21}/><span>{label}</span></button>)}
     </nav>

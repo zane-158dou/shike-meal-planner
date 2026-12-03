@@ -26,7 +26,7 @@ async function input(request: Request) {
   }
   if (method === 'geocoding') return {method, address:text('address')} as const;
   const {latitude,longitude,radius=3000} = body;
-  if (typeof latitude !== 'number' || !Number.isFinite(latitude) || Math.abs(latitude)>90 || typeof longitude !== 'number' || !Number.isFinite(longitude) || Math.abs(longitude)>180 || typeof radius !== 'number' || ![1000,2000,3000,5000,10000].includes(radius)) throw invalid();
+  if (typeof latitude !== 'number' || !Number.isFinite(latitude) || Math.abs(latitude)>90 || typeof longitude !== 'number' || !Number.isFinite(longitude) || Math.abs(longitude)>180 || typeof radius !== 'number' || ![1000,2000,3000,5000,10000,20000].includes(radius)) throw invalid();
   const circle = {center:{latitude,longitude},radius};
   if (method === 'text') return {method, payload:{textQuery:text('query'),pageSize:20,locationBias:{circle}}} as const;
   const type = text('type');
