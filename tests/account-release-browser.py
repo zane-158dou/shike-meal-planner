@@ -19,6 +19,66 @@ with sync_playwright() as pl:
   if seed:p.add_init_script("localStorage.setItem('shike.share.checks.v1.abc-def',JSON.stringify(['synthetic-check']))")
   p.goto(base); expect(btn(p,'计划历史与收藏')).to_be_enabled();return p
  p=page(0,1366,True); q=page(1,320); mobile=page(0,390)
+ def featured_planning():
+  for plan in (q,p):
+   fit=plan.locator('#fit-entry')
+   ai=btn(plan,'AI 定制计划')
+   assert fit.evaluate("(el) => !!(el.compareDocumentPosition(document.querySelector('#planner-input')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+   assert fit.bounding_box()['y']<ai.bounding_box()['y']
+   expect(ai).to_be_enabled()
+   assert ai.evaluate("(el) => getComputedStyle(el).backgroundColor")!='rgba(0, 0, 0, 0)', 'The AI gradient needs an opaque color during hover transitions'
+   assert fit.bounding_box()['height']>=44
+   assert fit.evaluate("(el) => getComputedStyle(el.querySelector('.fit-icon'),'::after').animationName")!='none'
+   layout(plan)
+  snap(p,'desktop-featured-planning')
+  q.emulate_media(reduced_motion='reduce')
+  assert q.locator('.fit-icon').evaluate("(el) => getComputedStyle(el,'::after').animationName")=='none'
+  q.locator('#fit-entry').press('Enter')
+  expect(q.get_by_label('年龄（岁）')).to_be_visible()
+  layout(q)
+  q.locator('#fit-entry').click()
+  q.emulate_media(reduced_motion='no-preference')
+ test('Fit precedes AI on mobile and desktop, with reduced-motion support',featured_planning)
+ def appearance():
+  html=q.locator('html')
+  q.emulate_media(color_scheme='light')
+  expect(html).to_have_attribute('data-theme','light',timeout=2500)
+  btn(q,'设置').click()
+  btn(q,'外观').click()
+  daytime=q.get_by_role('radio',name='白天',exact=True)
+  night=q.get_by_role('radio',name='夜晚',exact=True)
+  system=q.get_by_role('radio',name='跟随系统',exact=True)
+  expect(system).to_be_checked()
+  q.get_by_text('夜晚',exact=True).click()
+  expect(html).to_have_attribute('data-theme','dark')
+  dark_bg=html.evaluate("(el) => getComputedStyle(el).backgroundColor")
+  snap(q,'320-appearance')
+  q.reload()
+  expect(html).to_have_attribute('data-theme','dark')
+  btn(q,'设置').click()
+  btn(q,'外观').click()
+  expect(night).to_be_checked()
+  q.get_by_text('白天',exact=True).click()
+  expect(daytime).to_be_checked()
+  expect(html).to_have_attribute('data-theme','light')
+  assert html.evaluate("(el) => getComputedStyle(el).backgroundColor")!=dark_bg
+  q.emulate_media(color_scheme='dark')
+  expect(html).to_have_attribute('data-theme','light')
+  q.get_by_text('跟随系统',exact=True).click()
+  expect(html).to_have_attribute('data-theme','dark')
+  btn(q,'关闭设置').click()
+  layout(q)
+  snap(q,'320-featured-night')
+  nav=q.get_by_role('navigation',name='手机导航')
+  for label in ('清单','采购','食谱','计划'):
+   destination=btn(nav,label)
+   destination.click()
+   expect(destination).to_have_attribute('aria-current','page')
+   expect(html).to_have_attribute('data-theme','dark')
+   layout(q)
+  q.emulate_media(color_scheme='light')
+  expect(html).to_have_attribute('data-theme','light')
+ test('appearance persists and system theme follows live OS changes',appearance)
  def generation():
   assert api(p,0,'history')['items']==[];btn(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible(); rows=api(p,0,'history')['items'];assert len(rows)==1 and rows[0]['method']=='local',rows;item=api(p,0,'history?id='+rows[0]['id']);assert item['snapshot']['slots'] and item['snapshot']['mode']=='ordinary';snap(p,'desktop-plan');layout(p)
  test('ordinary local generation autosaves',generation)
@@ -44,6 +104,31 @@ with sync_playwright() as pl:
   c=br.new_context(viewport={'width':390,'height':844},service_workers='block');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort());g=c.new_page();g.goto(base);btn(g,'本地菜谱规划').click();g.wait_for_function("JSON.parse(localStorage.getItem('shike.workspace.v1'))?.slots?.length > 0");btn(g,'查看清单').click();expect(g.locator('.ingredient-row').first).to_be_visible();snap(g,'guest');assert g.request.get(base+'/api/membership').status==401
   # Explicit guest consent uses A after fresh-device restore checks are complete.
   before=len(api(p,0,'history')['items']);posts=[];g.on('request',lambda r:posts.append(r.method) if r.url.endswith('/api/account-data') and r.method=='POST' else None);c.add_cookies([{'name':'__Host-shike_session','value':users[0][1],'domain':'127.0.0.1','path':'/','secure':True,'httpOnly':True,'sameSite':'Strict'}]);g.reload();agree=btn(g,'同意并导入到当前账号');expect(agree).to_have_count(1);assert not posts and len(api(g,0,'history')['items'])==before
+  g.set_viewport_size({'width':320,'height':760})
+  btn(g.locator('.mobile-nav'),'计划').click()
+  prompt=g.get_by_role('region',name='导入本机游客数据')
+  later=btn(prompt,'稍后再说')
+  skip=btn(prompt,'跳过导入')
+  for action in (agree,later,skip):
+   assert action.bounding_box()['height']>=44, 'Guest import actions need a 44px touch target'
+   assert float(action.evaluate("(el) => parseFloat(getComputedStyle(el).borderTopWidth)"))>=1
+  assert agree.evaluate("(el) => getComputedStyle(el).backgroundColor")!=later.evaluate("(el) => getComputedStyle(el).backgroundColor")
+  body_size=g.locator('body').evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)")
+  for description in (prompt.locator('p').last,g.locator('.plan-intro-copy > p'),g.locator('.planner-note')):
+   assert 12<=description.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)",timeout=6500)<body_size
+  prompt.locator('summary').click()
+  expect(prompt.locator('details li').first).to_be_visible()
+  layout(g)
+  snap(g,'320-guest-import')
+  later.click()
+  expect(prompt.get_by_role('status')).to_have_text('本次暂不导入。')
+  btn(prompt,'查看导入预览').click()
+  skip.click()
+  expect(prompt.get_by_role('status')).to_have_text('已跳过，游客记录仍在本机。')
+  g.reload()
+  expect(btn(prompt,'查看导入预览')).to_be_visible()
+  assert not posts
+  btn(prompt,'查看导入预览').click()
   with g.expect_response(lambda r:r.url.endswith('/api/account-data') and r.request.method=='POST') as rr:agree.click()
   assert rr.value.ok and rr.value.json()['status']=='complete';g.reload();expect(btn(g,'查看导入预览')).to_be_visible();assert len(posts)==1 and len(api(g,0,'history')['items'])==before+1;c.close()
  test('guest plan and shopping without account',guest)

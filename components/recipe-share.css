@@ -16,11 +16,11 @@
 .rs-sheet .rs-options button[aria-pressed=true] { background:var(--sage); border-color:var(--primary); }
 .rs-sheet .rs-actions { gap:8px; }
 .rs-sheet .rs-actions button { flex-direction:column; }
-.rs-sheet .rs-primary { background:var(--primary); color:var(--white); border-color:var(--primary); }
+.rs-sheet .rs-primary { background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
 .rs-sheet .rs-primary:not(:disabled):active { background:var(--primary-hover); }
 .rs-sheet .rs-paper { padding:16px 20px; border-radius:4px 12px 12px 4px; border-left:4px solid; display:grid; gap:4px; }
 .rs-sheet .rs-paper h3 { font:700 1.45rem/1.4 var(--font-display); }
-.rs-sheet .rs-meta,.rs-sheet .rs-empty,.rs-sheet .rs-status { font-size:.875rem; color:var(--muted); }
+.rs-sheet .rs-meta,.rs-sheet .rs-empty,.rs-sheet .rs-status { font-size:var(--text-support); color:var(--muted); }
 .rs-sheet .rs-status:not(:empty) { border-left:3px solid var(--primary); padding:8px 12px; background:var(--canvas); }
 .rs-sheet fieldset { min-width:0; padding:0; margin:0; border:0; }
 .rs-sheet legend,.rs-sheet .rs-label { font-weight:650; font-size:.9rem; margin-bottom:6px; }

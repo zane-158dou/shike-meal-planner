@@ -4,7 +4,7 @@
 .body, .form { display: grid; gap: var(--space-md); min-inline-size: 0; }
 .body { padding: var(--space-md); }
 .note, .identity { overflow-wrap: anywhere; }
-.note, .identity small, .status { color: var(--muted); font-size: .9rem; line-height: 1.6; }
+.note, .identity small, .status { color: var(--muted); font-size: var(--text-support); line-height: 1.6; }
 .links { display: flex; flex-wrap: wrap; justify-content: space-between; }
 .links > :last-child { margin-inline-start: auto; }
 .identity { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; background: var(--sage); padding: 16px; border-radius: var(--radius-sm); color: var(--primary); }

@@ -114,6 +114,28 @@ class ProcurementBrowser(unittest.TestCase):
             expect(p.locator('iframe')).to_have_count(0)
             expect(p.locator('.my-directory')).to_have_count(int(code=='MY'))
 
+    def test_brand_shortcuts_without_directory_or_location(self):
+        for entry in ('country', 'shortcut'):
+            with self.subTest(entry=entry):
+                p=self.open(denied=True)
+                p.route('**/api/procurement/premises?**',lambda route:route.fulfill(json={
+                    'stores': [], 'nextCursor': None, 'updatedAt': None, 'status': 'not-imported',
+                }))
+                if entry=='country':
+                    p.get_by_label('采购地区',exact=True).select_option('MY')
+                else:
+                    button(p,'在马来西亚采购').click()
+                expect(p.get_by_role('heading',name='马来西亚采购',exact=True)).to_be_focused()
+                root=p.get_by_role('region',name='马来西亚采购',exact=True)
+                brands=root.get_by_role('group',name='品牌筛选')
+                for name in (r"^Lotus.s$",r"^Econsave$",r"^99 Speedmart$",r"^MYDIN$",r"^AEON$"):
+                    expect(brands.get_by_role('button',name=re.compile(name,re.I))).to_be_visible()
+                assert root.get_by_role('group',name='采购分类').get_by_role('button').count()>0
+                expect(root.get_by_text('PriceCatcher 门店数据尚未导入。',exact=False)).to_be_visible()
+                expect(root.get_by_role('link',name='在 Google Maps 搜索该地区')).to_be_visible()
+                self.assertEqual(self.calls,[])
+                self.assertFalse(self.problems,self.problems)
+
     def malaysia(self,p):
         p.get_by_label('采购地区',exact=True).select_option('MY')
         root=p.get_by_role('region',name='马来西亚采购',exact=True)
