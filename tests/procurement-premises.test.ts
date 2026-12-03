@@ -8,6 +8,48 @@ import { prepareDataset } from '../scripts/procurement-dataset.mjs';
 import { openLocal, stageAndActivate } from '../scripts/procurement-my.mjs';
 
 const url = 'http://localhost/api/procurement/premises?';
+
+test('production snapshot serves Sepang with no database binding', async () => {
+  const response = await premisesResponse(
+    new Request(url+'country=MY&state=Selangor&district=Sepang&q=Kota+Warisan'),
+    async () => { throw Error('D1 binding unavailable'); },
+  );
+  assert.equal(response.status,200);
+  const page = await response.json<{dataSource:string;stores:{name:string;address:string}[]}>();
+  assert.equal(page.dataSource,'static');
+  assert.ok(page.stores.some(store=>store.name && /Kota Warisan/i.test(store.address)));
+});
+
+test('static sources support real districts, multilingual filters, brand filters and scoped page cursors', async () => {
+  const unavailable=async()=>{throw Error();};
+  const get=(query:string, cursor?:string)=>premisesResponse(
+    new Request(url+'country=MY&'+query+(cursor?'&cursor='+cursor:''),{headers:{'cf-connecting-ip':'static-fixture'}}),unavailable);
+  async function page(query:string,cursor?:string) {
+    const response=await get(query,cursor);
+    assert.equal(response.status,200);
+    const result=await response.json<{dataSource:string;nextCursor:string|null;stores:{sourcePremiseCode:number;state:string;district:string;address:string;brandId:string;category:string}[]}>();
+    assert.equal(result.dataSource,'static');
+    return result;
+  }
+  const selangor=await page('state=Selangor&limit=2');
+  assert.ok(selangor.nextCursor);
+  const second=await page('state=Selangor&limit=2',selangor.nextCursor);
+  assert.ok(second.stores.every(row=>row.state==='Selangor'&&!selangor.stores.some(old=>old.sourcePremiseCode===row.sourcePremiseCode)));
+  assert.equal((await get('state=Johor&limit=2',selangor.nextCursor)).status,400);
+  const city=await page('q=Kuala+Lumpur');
+  assert.ok(city.stores.length);
+  assert.deepEqual((await page('q='+encodeURIComponent('吉隆坡'))).stores,city.stores);
+  assert.ok((await page('q=Cyberjaya')).stores.length);
+  const market=await page('q=Pasar+Basah&state=Selangor');
+  assert.ok(market.stores.length&&market.stores.every(row=>row.category==='wet-market'));
+  assert.deepEqual((await page('state=Selangor&q='+encodeURIComponent('生鲜市场'))).stores,market.stores);
+  assert.deepEqual((await page('q=Wet+Market&state=Selangor')).stores,market.stores);
+  const brand=await page('brand=lotuss-my&state=Selangor');
+  assert.ok(brand.stores.length&&brand.stores.every(row=>row.brandId==='lotuss-my'&&row.address));
+  const perak=await page('state=Perak&district='+encodeURIComponent('Larut, Matang & Selama'));
+  assert.ok(perak.stores.length&&perak.stores.every(row=>row.district==='Larut, Matang & Selama'));
+  assert.deepEqual((await page('state=Selangor&district=Sepang&q=Bandar+Sunsuria')).stores,[]);
+});
 const fixture = (suffix:string) => prepareDataset(Buffer.from([
   'premise_code,premise,address,premise_type,state,district',
   '1,Street Market,Jalan Lotus,Hypermarket,Selangor,Sepang',
@@ -36,15 +78,16 @@ test('anonymous PriceCatcher query: CSV → active D1 snapshot → ranked and sc
     const page = async (params:string) => {
       const response = await read(params);
       assert.equal(response.status,200);
-      return response.json<{stores:{sourcePremiseCode:number; category:string}[]; nextCursor:string|null; status:string; updatedAt:string|null}>();
+      return response.json<{stores:{sourcePremiseCode:number; category:string}[]; nextCursor:string|null; status:string; updatedAt:string|null; dataSource:string; datasetVersion:string}>();
     };
     const ddl = await readFile(new URL('../drizzle/0012_procurement_premises.sql',import.meta.url),'utf8');
     await db.batch(ddl.split('--> statement-breakpoint').map(sql=>db.prepare(sql.trim())));
-    assert.deepEqual(await (await read('country=MY')).json(),{status:'not-imported',stores:[],nextCursor:null,updatedAt:null});
+    assert.equal((await page('country=MY')).dataSource,'static');
     const imported = await stageAndActivate(db,fixture('A'));
     const search = 'country=MY&state=selangor&district=sepang&category=hypermarket&q=LOTUS&limit=2';
     const first = await page(search);
     assert.equal(first.status,'ok'); assert.equal(first.updatedAt,imported.importedAt);
+    assert.equal(first.dataSource,'d1');
     assert.deepEqual(first.stores[0],{id:'pricecatcher:MY:4',name:'Lotus',address:null,state:'Selangor',district:'Sepang',
       brandId:'lotuss-my',category:'hypermarket',source:'pricecatcher',sourcePremiseCode:4});
     const ids = (page:{stores:{sourcePremiseCode:number}[]})=>page.stores.map(s=>s.sourcePremiseCode);
@@ -67,15 +110,45 @@ test('anonymous PriceCatcher query: CSV → active D1 snapshot → ranked and sc
       assert.deepEqual(ids(result),[id]); assert.equal(result.stores[0].category,canonical);
     }
     for (const token of ['seafood','organic','premium-grocery','fresh-food','fruit-vegetable','butcher','other']) {
-      assert.deepEqual(await page(byCategory+token),{stores:[],nextCursor:null,updatedAt:imported.importedAt,status:'ok'});
+      const empty = await page(byCategory+token);
+      assert.deepEqual(empty.stores,[]);
+      assert.equal(empty.dataSource,'d1');
     }
+    const unmatched=await page('country=MY&state=Selangor&q=Cyberjaya');
+    assert.deepEqual(unmatched.stores,[]);
+    assert.equal(unmatched.dataSource,'d1');
+    const brokenQuery = {prepare(sql:string){
+      if (sql.startsWith('WITH matches')) throw new Error('D1 query failed');
+      return db.prepare(sql);
+    }} as unknown as D1Database;
+    const failingNational=url+'country=MY&state=Selangor&limit=1';
+    const fallbackFirst=await (await premisesResponse(new Request(failingNational),async()=>brokenQuery)).json<{
+      stores:{sourcePremiseCode:number}[];dataSource:string;nextCursor:string|null;
+    }>();
+    assert.equal(fallbackFirst.dataSource,'static');
+    assert.ok(fallbackFirst.nextCursor);
+    for (const connection of [brokenQuery,db]) {
+      const continuation=await premisesResponse(new Request(failingNational+'&cursor='+fallbackFirst.nextCursor),async()=>connection);
+      assert.equal(continuation.status,200);
+      const next=await continuation.json<{dataSource:string;stores:{sourcePremiseCode:number}[]}>();
+      assert.equal(next.dataSource,'static');
+      assert.notEqual(next.stores[0].sourcePremiseCode,fallbackFirst.stores[0].sourcePremiseCode);
+    }
+    const queryUrl=url+'country=MY&state=Selangor&district=Sepang&category=hypermarket&q=LOTUS&limit=2';
+    const recovered=await premisesResponse(new Request(queryUrl),async()=>brokenQuery);
+    assert.equal((await recovered.json<{dataSource:string}>()).dataSource,'static');
+    const stale=await premisesResponse(new Request(queryUrl+'&cursor='+first.nextCursor),async()=>brokenQuery);
+    assert.equal(stale.status,400);
+    assert.equal((await stale.json<{code:string}>()).code,'STALE_CURSOR');
     for (const literal of ["' OR 1=1 --",'%', '_']) assert.deepEqual((await page('country=MY&q='+encodeURIComponent(literal))).stores,[]);
     await stageAndActivate(db,fixture('B'));
     assert.equal((await read(search+'&cursor='+first.nextCursor)).status,400);
+    await db.prepare("UPDATE procurement_datasets SET report='{}' WHERE version=(SELECT dataset_version FROM procurement_active WHERE source='pricecatcher')").run();
+    assert.equal((await page('country=MY')).dataSource,'static');
   } finally { await proxy.dispose(); await rm(dir,{recursive:true,force:true}); }
 });
 
-test('invalid public requests fail before storage; DB errors do not leak details', async()=>{
+test('invalid public requests fail before storage; D1 errors fall back without leaking details', async()=>{
   let attempts=0;
   const unavailable=async()=>{attempts++; throw new Error('private DB details');};
   for (const params of ['', 'country=CN','country=MY&country=MY', ...['limit=0','limit=51','limit=1.1','category=restaurant',
@@ -85,7 +158,9 @@ test('invalid public requests fail before storage; DB errors do not leak details
   }
   assert.equal(attempts,0);
   const response = await premisesResponse(new Request(url+'country=MY'), unavailable);
-  assert.equal(response.status,503); assert.deepEqual(await response.json(),{error:'Store search is temporarily unavailable.'});
+  assert.equal(response.status,200);
+  assert.equal((await response.json<{dataSource:string}>()).dataSource,'static');
+  assert.equal(attempts,1);
 });
 
 test('local anonymous burst cap stops repeated requests before database access', async t=>{

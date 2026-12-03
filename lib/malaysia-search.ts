@@ -9,7 +9,7 @@ export const malaysiaIntents=[
   intent('supermarket','supermarket','综合超市','Supermarket','Pasar Raya','超市','super market','pasaraya'),
   intent('hypermarket','hypermarket','大型商超','Hypermarket','Pasar Raya Besar','大型超市','pasaraya besar'),
   intent('mini-market','mini-market','社区超市','Mini Market','Pasar Mini','minimarket'),
-  intent('grocery','supermarket','杂货店','Grocery Store','Kedai Runcit'),
+  intent('grocery','grocery','杂货店','Grocery Store','Kedai Runcit'),
   intent('wet-market','wet-market','生鲜市场','Wet Market','Pasar Basah','菜市场'),
   intent('morning-market','wet-market','传统早市','Morning Market','Pasar Pagi','早市'),
   intent('night-market','other','夜市','Night Market','Pasar Malam'),

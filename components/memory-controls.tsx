@@ -13,7 +13,7 @@ export function MemoryControls({accountId}:{accountId:string}) {
     }catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'请求失败。');}finally{if(!c.signal.aborted)setBusy(false);}
   },[accountId]);
   useEffect(()=>{const t=setTimeout(()=>void update(),0);return()=>{clearTimeout(t);ctrl.current?.abort();};},[update]);
-  return <section aria-label="饮食记忆"><h3>饮食记忆</h3><p>开启后，食刻记录你主动换掉的食材。重复换菜仅用于提出建议；只有经你确认的偏好才会用于模型规划。不会将推荐或采购清单当作喜好。</p>
+  return <section className="memory-notes" aria-label="饮食记忆"><h3>饮食记忆</h3><p>开启后，食刻记录你主动换掉的食材。重复换菜仅用于提出建议；只有经你确认的偏好才会用于模型规划。不会将推荐或采购清单当作喜好。</p>
     {view?<><button className="secondary" disabled={busy} aria-pressed={view.enabled} onClick={()=>void update({action:'enable',enabled:!view.enabled})}>{view.enabled?'关闭偏好学习':'同意并开启偏好学习'}</button>
     {view.enabled&&<div className="field"><label>食材名称<input maxLength={24} value={name} onChange={e=>setName(e.target.value)} placeholder="例如：西兰花"/></label>{(['like','dislike'] as const).map(v=><button key={v} className="secondary" disabled={busy||!name.trim()} onClick={()=>void update({action:'confirm',ingredient:name,value:v})}>{v==='like'?'记为喜欢':'记为不喜欢'}</button>)}</div>}
     {!view.items.length?<p>还没有记忆。过敏原和禁忌仍以饮食档案为准。</p>:<ul>{view.items.map(x=><li key={x.ingredient}><strong>{x.ingredient}</strong> · {x.confirmed?`你确认${x.confirmed==='like'?'喜欢':'不喜欢'}`:`换菜时移出 ${x.swaps} 次，尚未确定偏好`}{view.enabled&&x.swaps>=3&&!x.confirmed&&<button className="text-link" disabled={busy} onClick={()=>void update({action:'confirm',ingredient:x.ingredient,value:'dislike'})}>确认不喜欢</button>} <button className="text-link" disabled={busy} onClick={()=>void update({action:'forget',ingredient:x.ingredient})}>忘记</button></li>)}</ul>}

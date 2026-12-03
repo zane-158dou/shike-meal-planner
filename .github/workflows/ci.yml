@@ -26,6 +26,8 @@ jobs:
         run: npm run install:ci
       - name: Run tests
         run: npm test
+      - name: Validate bundled PriceCatcher snapshot
+        run: npm run procurement:my:validate-static
       - name: Check TypeScript
         run: npm run typecheck
       - name: Lint
@@ -45,11 +47,18 @@ jobs:
           cli=(node node_modules/wrangler/bin/wrangler.js)
           state="$RUNNER_TEMP/my-e2e-db"
           "${cli[@]}" d1 migrations apply DB --local --persist-to "$state" --config scripts/procurement-local.json
+          start_worker() {
+            "${cli[@]}" dev --local --persist-to "$state" --config dist/server/wrangler.json --ip 127.0.0.1 --port 18763 --inspector-port 0 > "$RUNNER_TEMP/my-worker.log" 2>&1 &
+            worker=$!
+            curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:18763/api/config > /dev/null
+          }
+          trap 'kill "$worker" 2>/dev/null || true' EXIT
+          start_worker
+          "$RUNNER_TEMP/my-e2e/bin/python" tests/procurement-ci-smoke.py 18763 --static
+          kill "$worker"
+          wait "$worker" || true
           "${cli[@]}" d1 execute DB --local --persist-to "$state" --config scripts/procurement-local.json --file tests/fixtures/procurement-ci-only.sql
-          "${cli[@]}" dev --local --persist-to "$state" --config dist/server/wrangler.json --ip 127.0.0.1 --port 18763 --inspector-port 0 > "$RUNNER_TEMP/my-worker.log" 2>&1 &
-          worker=$!
-          trap 'kill "$worker" || true' EXIT
-          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:18763/api/config > /dev/null
+          start_worker
           "$RUNNER_TEMP/my-e2e/bin/python" tests/procurement-ci-smoke.py 18763
       - name: Developer permissions and account regressions (isolated local Workers)
         env:
