@@ -34,6 +34,9 @@ export async function PUT(request: Request) {
     assertExpected(request,account);
     let patch: unknown;
     try { patch = JSON.parse(text); } catch { throw new ApiError('请求中的 JSON 无法解析。', 400, 'INVALID_JSON'); }
+    if (patch && typeof patch==='object' && 'mapMode' in patch && !request.headers.has('X-Shike-Expected-Account')) {
+      throw new ApiError('请重新确认登录账户。',401,'AUTH_REQUIRED');
+    }
     return jsonResponse(await putProfile(account.id, patch, request.headers.get('X-Shike-Profile-Version')));
   } catch (e) { return errorResponse(e); }
 }

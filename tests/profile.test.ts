@@ -35,7 +35,7 @@ beforeEach(()=>{
     sql.prepare('INSERT INTO auth_accounts(id,issuer,subject,email) VALUES(?,?,?,?)').run(id,'provider',id,id+'@test.local');
     sql.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').run(createHash('sha256').update(token(id)).digest('hex'),id,Date.now()+60_000);
   }
-  for(const name of ['0003_account_profiles','0004_history_sync_memory','0005_deletion_guards','0006_billing']) sql.exec(migration(name));
+  for(const name of ['0003_account_profiles','0004_history_sync_memory','0005_deletion_guards','0006_billing','0007_map_api_usage','0008_profile_map_mode']) sql.exec(migration(name));
 });
 afterEach(()=>{sql.close();delete g.profileEnv;});
 const origin='https://shike.test', url=origin+'/api/profile?accountId=b';
@@ -45,7 +45,7 @@ function req(id:string,method:string,body?:string,extra:Record<string,string>={}
 const get=(id:string)=>api.GET(req(id,'GET'));
 const put=(id:string,p:unknown,extra?:Record<string,string>)=>api.PUT(req(id,'PUT',JSON.stringify(p),extra));
 async function data(r:Response):Promise<ProfileData> { assert.equal(r.status,200); return r.json() as Promise<ProfileData>; }
-const empty={nickname:'',dietary:null,fitness:null,updatedAt:null,current:null,history:[]};
+const empty={nickname:'',mapMode:null,dietary:null,fitness:null,updatedAt:null,current:null,history:[]};
 const dietary={defaults:{people:2,days:3,meals:['午餐'],diet:'balanced',avoid:[],maxMinutes:30,budget:20},
   hard:{allergies:['虾'],exclusions:[],dietaryPattern:'omnivore',lactoseFree:false},
   soft:{liked:[],disliked:[],pantry:[],cuisines:[],equipment:[],methods:[],flavors:[],skill:''}};
@@ -131,4 +131,23 @@ test('expected-account header guards stale tabs but cannot establish identity',a
   assert.deepEqual(await data(await get('b')),empty);assert.deepEqual(await data(await get('a')),empty);
   const p=await data(await put('a',{nickname:'valid'},headers));assert.equal(p.nickname,'valid');
   assert.deepEqual(await data(await api.GET(req('a','GET',undefined,headers))),p);
+});
+
+test('map-mode opt-in is enum-only, versioned and scoped to the authenticated session',async()=>{
+  const headers={'X-Shike-Expected-Account':'a','X-Shike-Profile-Version':'empty'};
+  assert.equal((await put('a',{mapMode:'google'})).status,401);
+  assert.equal((await put('a',{mapMode:'google'},{'X-Shike-Expected-Account':'a'})).status,409);
+  for(const patch of [{mapMode:'Google Maps'},{mapMode:null},{mapMode:{provider:'amap'}},
+    ...['lng','lat','country','address','source','gps','resolvedProvider','accountId','nickname'].map(key=>({mapMode:'auto',[key]:'private'}))]) {
+    assert.equal((await put('a',patch,headers)).status,400);
+  }
+  assert.equal((await put('b',{mapMode:'amap'},headers)).status,401);
+  for(const mode of ['auto','amap','google']){
+    const a=await data(await put('a',{mapMode:mode},headers));assert.equal(a.mapMode,mode);
+    assert.equal((await put('a',{mapMode:'auto'},headers)).status,409);headers['X-Shike-Profile-Version']=a.updatedAt!;
+  }
+  assert.equal((await data(await put('a',{nickname:'Alice'}))).mapMode,'google');
+  assert.deepEqual(await data(await get('b')),empty);
+  sql.prepare('DELETE FROM auth_sessions WHERE account_id=?').run('a');
+  assert.equal((await get('a')).status,401);assert.equal((await put('a',{mapMode:'amap'},headers)).status,401);
 });

@@ -177,7 +177,17 @@ const GCJ02_REGION_RINGS: [number, number][][] = [
   ],
 ];
 
-function withinGcjRegion(lng: number, lat: number): boolean {
+/** Distance to the simplified outline in degrees; use a conservative uncertainty band. */
+export function nearGcjBoundary(lng: number, lat: number): boolean {
+  return GCJ02_REGION_RINGS.some(ring => ring.slice(1).some(([x,y], i) => {
+    const [a,b] = ring[i];
+    const dx=x-a, dy=y-b;
+    const t=Math.max(0,Math.min(1,((lng-a)*dx+(lat-b)*dy)/(dx*dx+dy*dy || 1)));
+    return Math.hypot(lng-a-t*dx,lat-b-t*dy)<0.2;
+  }));
+}
+
+export function withinGcjRegion(lng: number, lat: number): boolean {
   return GCJ02_REGION_RINGS.some((ring) => {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

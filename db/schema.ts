@@ -62,6 +62,7 @@ export const accountProfiles = sqliteTable("account_profiles", {
   accountId: text("account_id").primaryKey().references(() => accounts.id, { onDelete: "cascade" }),
   nickname: text("nickname").notNull().default(""),
   dietary: text("dietary"),
+  mapMode: text('map_mode', { enum: ['auto', 'amap', 'google'] }),
   updatedAt: text("updated_at").notNull(),
 });
 
@@ -105,3 +106,20 @@ export const subscriptions=sqliteTable('subscriptions',{
 export const paymentEvents=sqliteTable('payment_events',{
   provider:text('provider').notNull(),eventId:text('event_id').notNull(),orderId:text('order_id').notNull().references(()=>paymentOrders.id,{onDelete:'cascade'}),kind:text('kind').notNull(),createdAt:integer('created_at').notNull(),
 },t=>[primaryKey({columns:[t.provider,t.eventId]}),index('payment_order_events').on(t.orderId)]);
+
+// One row per admitted outbound attempt. No location, query, provider payload or raw identity.
+export const mapApiUsage = sqliteTable('map_api_usage', {
+  id: text('id').primaryKey(), requestId: text('request_id').notNull().unique(),
+  provider: text('provider').notNull(), apiMethod: text('api_method').notNull(), sku: text('sku').notNull(),
+  day: text('day').notNull(), month: text('month').notNull(), minute: integer('minute').notNull(),
+  principal: text('principal').notNull(), guestNetwork: text('guest_network'),
+  startedAt: integer('started_at').notNull(), completedAt: integer('completed_at'), leaseUntil: integer('lease_until').notNull(),
+  status: text('status').notNull(), billingStatus: text('billing_status').notNull(),
+  latencyMs: integer('latency_ms'), requestCount: integer('request_count').notNull(),
+  estimatedCostMicros: integer('estimated_cost_micros').notNull(), currency: text('currency').notNull(),
+  pricingVersion: text('pricing_version').notNull(), errorCode: text('error_code'),
+}, t => [
+  index('map_usage_day_method').on(t.day, t.apiMethod), index('map_usage_minute').on(t.minute),
+  index('map_usage_principal').on(t.principal, t.day), index('map_usage_network').on(t.guestNetwork, t.day),
+  check('map_usage_state', sql`(${t.billingStatus} = 'reserved' AND ${t.status} = 'pending' AND ${t.requestCount} = 0) OR (${t.billingStatus} = 'released' AND ${t.status} = 'unsent' AND ${t.requestCount} = 0) OR (${t.billingStatus} = 'exposed' AND ${t.status} IN ('unknown','ok','failed') AND ${t.requestCount} = 1)`),
+]);

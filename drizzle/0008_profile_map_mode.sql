@@ -1,0 +1,1 @@
+ALTER TABLE `account_profiles` ADD `map_mode` text;
