@@ -4,7 +4,8 @@ import { constraintSchema, type Constraints } from './fitness-planning-schema.ts
 import { catalogCandidates, RECIPES, type MealSlot, type Preferences, type Recipe } from './meal-engine.ts';
 import { allowed, recognizedConstraint } from './profile-policy-server.ts';
 import { optimizeRecipe } from './nutrition-optimizer.ts';
-import { ApiError } from './server-helpers';
+import { ApiError } from './server-helpers.ts';
+import { calculateRecipe } from './nutrition-engine.ts';
 
 export const notice = '按列明的食材筛选；请自行核对包装、交叉接触与清真认证。营养值是估算。';
 export function fitnessContext(raw:unknown,p:Preferences) {
@@ -28,21 +29,39 @@ const bowls:Recipe[] = [
 bowls.push({id:'fit-egg-oats',title:'牛奶燕麦配煮蛋香蕉',description:'热燕麦粥配鸡蛋与香蕉。',servings:1,minutes:15,tags:['早餐','素食','高蛋白'],ingredients:[{name:'燕麦片',quantity:60,category:'主食杂粮'},{name:'全脂牛奶',quantity:200,category:'豆奶制品'},{name:'鸡蛋',quantity:85,category:'肉蛋水产'},{name:'香蕉',quantity:65,category:'蔬菜水果'}].map(i=>({...i,unit:'g'})),steps:['鸡蛋打散蒸至完全凝固。','牛奶和燕麦片小火煮软，搭配蒸蛋及香蕉。'],tone:'green',emoji:'🥣',source:'食刻内置菜谱'});
 export const fitnessCandidates=(p:Preferences,c:Constraints,note:string)=>[...catalogCandidates(p,note,bowls.filter(r=>allowed(r,p,c))),...catalogCandidates(p,note,RECIPES.filter(r=>allowed(r,p,c)))];
 export type Result=ReturnType<typeof optimizeRecipe>;
-export function selectLocal(pool:ReturnType<typeof fitnessCandidates>, day:number, meal:string, target:NutritionTarget, used:Set<string>, note='', skipTitle=''): Result | null {
+// Request-local memo; day and slot ID do not enter portion search or accounting.
+export function createPortionFitter(guard = () => {}) {
+  const memo = new Map<Recipe, { one:Recipe; complete:boolean; targets:Map<string,Result|null> }>();
+  return (r:Recipe, target:NutritionTarget) => {
+    guard();
+    let entry=memo.get(r);
+    if (!entry) {
+      const one={...r,servings:1,ingredients:r.ingredients.map(i=>({...i,quantity:i.quantity/r.servings}))};
+      entry={one,complete:calculateRecipe(one).coverage===1,targets:new Map()}; memo.set(r,entry);
+    }
+    if (!entry.complete) return null; // scaling cannot resolve a missing composition or unit
+    const key=JSON.stringify(target);
+    if (!entry.targets.has(key)) {
+      let result:Result|null=null;
+      try { const x=optimizeRecipe(entry.one,target); if(x.report.status==='已核算' && x.report.coverage===1) result=x; }
+      catch(e) { if (!(e instanceof Error && e.message.startsWith('无可行解'))) throw e; }
+      entry.targets.set(key,result);
+    }
+    return entry.targets.get(key) ?? null;
+  };
+}
+export function selectLocal(pool:ReturnType<typeof fitnessCandidates>, day:number, meal:string, target:NutritionTarget, used:Set<string>, note='', skipTitle='', fit=createPortionFitter()): Result | null {
   for (const {recipe:r} of [...pool].sort((a,b)=>Number(used.has(a.recipe.title))-Number(used.has(b.recipe.title))).filter(x=>x.meals.includes(meal))) {
     if(r.title===skipTitle || (note && ![r.title,...r.tags,...r.ingredients.map(i=>i.name)].some(s=>s===note.trim()))) continue;
-    const one={...r,id:`f${day}-${['早餐','午餐','晚餐'].indexOf(meal)}-${r.id}`.slice(0,64),servings:1,ingredients:r.ingredients.map(i=>({...i,quantity:i.quantity/r.servings}))};
-    try {
-      const result=optimizeRecipe(one,target);
-      if(result.report.status==='已核算' && result.report.coverage===1) return result;
-    } catch (e) { if (!(e instanceof Error && e.message.startsWith('无可行解'))) throw e; }
+    const result=fit(r,target);
+    if(result) return {...result,recipe:{...result.recipe,id:`f${day}-${['早餐','午餐','晚餐'].indexOf(meal)}-${r.id}`.slice(0,64)}};
   }
   return null;
 }
-export function localFitness(plan:FitnessPlan,p:Preferences,c:Constraints,note:string) {
-  const pool=fitnessCandidates(p,c,note), used=new Set<string>(), slots:MealSlot[]=[], nutritionReports:Record<string,Result['report']>=Object.create(null);
+export function localFitness(plan:FitnessPlan,p:Preferences,c:Constraints,note:string,fit=createPortionFitter(),pool=fitnessCandidates(p,c,note)) {
+  const used=new Set<string>(), slots:MealSlot[]=[], nutritionReports:Record<string,Result['report']>=Object.create(null);
   for(const d of plan.days) for(const {meal,target} of d.meals){
-    const result=selectLocal(pool,d.day,meal,target,used,note);
+    const result=selectLocal(pool,d.day,meal,target,used,note,'',fit);
     if(!result) return null;
     const {recipe,report}=result; used.add(recipe.title); nutritionReports[recipe.id]=report;
     slots.push({id:`fit-${d.day}-${meal}`,day:d.day,meal,recipe});

@@ -16,6 +16,6 @@ export function googleSearchIntent(value:string) {
   const query = value.trim() || 'Supermarket';
   const token = query.toLowerCase().replace(/\s+/g,'_');
   // Exact categories only: "Asian grocery store" is now Table A, "Chinese grocery store" is not.
-  const type = categories.get(query) ?? nearbyTypes.find(t => t === token);
+  const type = categories.get(token) ?? nearbyTypes.find(t => t === token);
   return type ? {method:'nearby',type} as const : {method:'text',query:keywords.get(query) ?? query} as const;
 }

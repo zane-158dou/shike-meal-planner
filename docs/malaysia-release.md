@@ -11,7 +11,7 @@ PriceCatcher 和实时 Google 结果分开展示，不仅凭品牌名合并同�
 ## 环境与步骤（一次只运行一个发布者）
 
 1. **本地**：Node 24、`npm run install:ci`；运行 `npm run procurement:my:migrate`、`npm run procurement:my:import`、`npm run procurement:my:stats`，最后 `npm run build`。数据保存在本地 D1。这个配置使用本地占位 ID，**不可拿来操作远程库**。
-2. **预览**：在控制台确认独立的预览 D1 ID、数据库备份/恢复点、Cloudflare 账号和目标环境。记录旧版 Worker 及旧 `procurement_active` 指针（首次迁移后应为空）。通过现有平台迁移流程应用本分支的兼容迁移 `0011_procurement_premises.sql`；核对 Drizzle journal，不要对已应用的 SQL 再跑一遍。若其他分支已占用此编号，在合并前基于最新 main 重新生成快照和迁移并复测。
+2. **预览**：在控制台确认独立的预览 D1 ID、数据库备份/恢复点、Cloudflare 账号和目标环境。记录旧版 Worker 及旧 `procurement_active` 指针（首次迁移后应为空）。通过现有平台迁移流程应用本分支的兼容迁移 `0012_procurement_premises.sql`；核对 Drizzle journal，不要对已应用的 SQL 再跑一遍。若其他分支已占用此编号，在合并前基于最新 main 重新生成快照和迁移并复测。
 3. 在管理员机器验证并留存官方 CSV、校验和和旧活动版本。用 `node --experimental-strip-types scripts/procurement-release.mjs --file <verified.csv> --expected <旧版本或none> --output <新的临时.sql>` 生成离线发布文件。它不联网、不改数据库；含公开门店数据，不入代码仓库。SQL 会校验旧指针、覆盖率、所有暂存字段及总数，最后才发布指针。默认不删除旧版本。
 4. 经环境负责人授权后，使用**指向目标环境**的 Wrangler 配置（`DB` 为该环境实际绑定），先在预览执行 `wrangler d1 execute DB --remote --config <preview-config> --file <临时.sql>`，或由同一平台的 D1 导入工具执行。必须遇错停止，不跳过断言。执行 `SELECT a.dataset_version,d.imported_at,json_extract(d.report,'$.eligibleProcurementRows') AS eligible FROM procurement_active a JOIN procurement_datasets d ON d.version=a.dataset_version`，与发布报告对账。用访客搜 Selangor / Sepang 并检查门店、地址导航链接；测试无 Key 和空结果。
 5. **生产**：预览验收、备份、迁移冲突协调及明确发布授权后，确认生产绑定与预览不相同，按生产当前指针重新生成并审核发布文件。重复上述迁移、导入、对账，再部署 Worker。实时 Places 可不开启；没有密钥时名录与外部地图仍可用。如启用，另行获准测试真实请求及账单。不要在 PR CI 提供真实 Key。

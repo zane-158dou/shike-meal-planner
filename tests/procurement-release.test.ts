@@ -8,7 +8,7 @@ import { prepareDataset } from '../scripts/procurement-dataset.mjs';
 test('offline publisher preserves active data on drift, validates resumed rows and safely replays quoted names',()=>{
   const db=new DatabaseSync(':memory:');
   try {
-    db.exec(readFileSync(new URL('../drizzle/0011_procurement_premises.sql',import.meta.url),'utf8'));
+    db.exec(readFileSync(new URL('../drizzle/0012_procurement_premises.sql',import.meta.url),'utf8'));
     const sample=(tag:string)=>prepareDataset(Buffer.from('premise_code,premise,address,premise_type,state,district\n'+Array.from({length:1000},(_,i)=>`${i+1},${tag} O'Brien,"Road 1, town",Pasar Basah,State ${i%12},Area`).join('\n')));
     const a=sample('A'), b=sample('B');
     const active=()=>db.prepare('SELECT dataset_version FROM procurement_active').get()?.dataset_version;

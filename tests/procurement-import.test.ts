@@ -36,7 +36,7 @@ test('local D1: interrupted activation preserves last success; retry resumes and
   const proxy=await openLocal(dir);
   try {
     const db=proxy.env.DB as D1Database;
-    const ddl=await readFile(new URL('../drizzle/0011_procurement_premises.sql',import.meta.url),'utf8');
+    const ddl=await readFile(new URL('../drizzle/0012_procurement_premises.sql',import.meta.url),'utf8');
     await db.batch(ddl.split('--> statement-breakpoint').map(sql=>db.prepare(sql.trim())));
     const fixture=(name:string)=>prepareDataset(csv(...Array.from({length:1000},(_,i)=>`${i+1},${name},Road,Pasar Mini,State ${i%16},District`)));
     const a=fixture('Initial'), b=fixture('Next');

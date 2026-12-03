@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e755d85a-fa3d-4945-a378-7c0fae136154",
+  "id": "5a66afd4-6cb1-46f1-9594-e2bbc67a7ac3",
   "prevId": "2323b6aa-51c7-49d9-aa61-ef78623ffbbf",
   "tables": {
     "account_imports": {
@@ -1615,250 +1615,6 @@
         }
       }
     },
-    "procurement_active": {
-      "name": "procurement_active",
-      "columns": {
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "dataset_version": {
-          "name": "dataset_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "procurement_active_dataset_version_procurement_datasets_version_fk": {
-          "name": "procurement_active_dataset_version_procurement_datasets_version_fk",
-          "tableFrom": "procurement_active",
-          "tableTo": "procurement_datasets",
-          "columnsFrom": [
-            "dataset_version"
-          ],
-          "columnsTo": [
-            "version"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "procurement_datasets": {
-      "name": "procurement_datasets",
-      "columns": {
-        "version": {
-          "name": "version",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "imported_at": {
-          "name": "imported_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "report": {
-          "name": "report",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "procurement_premises": {
-      "name": "procurement_premises",
-      "columns": {
-        "dataset_version": {
-          "name": "dataset_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "country_code": {
-          "name": "country_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_premise_code": {
-          "name": "source_premise_code",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "raw_fields": {
-          "name": "raw_fields",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "normalized_name": {
-          "name": "normalized_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "brand_id": {
-          "name": "brand_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "address": {
-          "name": "address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "raw_premise_type": {
-          "name": "raw_premise_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "normalized_category": {
-          "name": "normalized_category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "eligible": {
-          "name": "eligible",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "district": {
-          "name": "district",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "postcode": {
-          "name": "postcode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "quality_flags": {
-          "name": "quality_flags",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "idx_premise_region": {
-          "name": "idx_premise_region",
-          "columns": [
-            "dataset_version",
-            "country_code",
-            "state",
-            "district"
-          ],
-          "isUnique": false
-        },
-        "idx_premise_brand": {
-          "name": "idx_premise_brand",
-          "columns": [
-            "dataset_version",
-            "country_code",
-            "brand_id"
-          ],
-          "isUnique": false
-        },
-        "idx_premise_category": {
-          "name": "idx_premise_category",
-          "columns": [
-            "dataset_version",
-            "country_code",
-            "normalized_category"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "procurement_premises_dataset_version_procurement_datasets_version_fk": {
-          "name": "procurement_premises_dataset_version_procurement_datasets_version_fk",
-          "tableFrom": "procurement_premises",
-          "tableTo": "procurement_datasets",
-          "columnsFrom": [
-            "dataset_version"
-          ],
-          "columnsTo": [
-            "version"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "procurement_premises_dataset_version_source_country_code_source_premise_code_pk": {
-          "columns": [
-            "dataset_version",
-            "source",
-            "country_code",
-            "source_premise_code"
-          ],
-          "name": "procurement_premises_dataset_version_source_country_code_source_premise_code_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "auth_sessions": {
       "name": "auth_sessions",
       "columns": {
@@ -1998,6 +1754,128 @@
         "subscription_state": {
           "name": "subscription_state",
           "value": "\"subscriptions\".\"status\" in ('free','trialing','active','expired','cancelled')"
+        }
+      }
+    },
+    "weekly_compute_usage": {
+      "name": "weekly_compute_usage",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slot_count": {
+          "name": "slot_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "report_digest": {
+          "name": "report_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "weekly_account_time": {
+          "name": "weekly_account_time",
+          "columns": [
+            "account_id",
+            "started_at"
+          ],
+          "isUnique": false
+        },
+        "weekly_account_receipt": {
+          "name": "weekly_account_receipt",
+          "columns": [
+            "account_id",
+            "report_digest"
+          ],
+          "isUnique": false
+        },
+        "weekly_live_leases": {
+          "name": "weekly_live_leases",
+          "columns": [
+            "status",
+            "lease_until"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "weekly_compute_usage_account_id_auth_accounts_id_fk": {
+          "name": "weekly_compute_usage_account_id_auth_accounts_id_fk",
+          "tableFrom": "weekly_compute_usage",
+          "tableTo": "auth_accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "weekly_compute_usage_account_id_request_id_pk": {
+          "columns": [
+            "account_id",
+            "request_id"
+          ],
+          "name": "weekly_compute_usage_account_id_request_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "weekly_slot_count": {
+          "name": "weekly_slot_count",
+          "value": "\"weekly_compute_usage\".\"slot_count\" BETWEEN 7 AND 21"
+        },
+        "weekly_compute_state": {
+          "name": "weekly_compute_state",
+          "value": "(\"weekly_compute_usage\".\"finished_at\" IS NULL AND \"weekly_compute_usage\".\"status\"='running') OR (\"weekly_compute_usage\".\"finished_at\" IS NOT NULL AND \"weekly_compute_usage\".\"status\" IN ('ok','failed','cancelled','timeout'))"
         }
       }
     }

@@ -38,7 +38,7 @@ test('anonymous PriceCatcher query: CSV → active D1 snapshot → ranked and sc
       assert.equal(response.status,200);
       return response.json<{stores:{sourcePremiseCode:number; category:string}[]; nextCursor:string|null; status:string; updatedAt:string|null}>();
     };
-    const ddl = await readFile(new URL('../drizzle/0011_procurement_premises.sql',import.meta.url),'utf8');
+    const ddl = await readFile(new URL('../drizzle/0012_procurement_premises.sql',import.meta.url),'utf8');
     await db.batch(ddl.split('--> statement-breakpoint').map(sql=>db.prepare(sql.trim())));
     assert.deepEqual(await (await read('country=MY')).json(),{status:'not-imported',stores:[],nextCursor:null,updatedAt:null});
     const imported = await stageAndActivate(db,fixture('A'));

@@ -15,6 +15,7 @@ const snapshot = z.object({
   plans:z.array(z.object({tier, name:z.string().trim().min(1), daily:count, monthly:count, priceMinor:z.null()}))
     .length(2).refine(plans=>new Set(plans.map(plan=>plan.tier)).size===2), purchaseAvailable:z.literal(false)
 });
+export const membershipSchema=snapshot;
 type Membership = z.infer<typeof snapshot>;
 type State = {kind:'loading'} | {kind:'notice';message:string} | {kind:'ready';data:Membership};
 const statusLabel = {free:'免费方案',active:'生效中',trialing:'试用中',expired:'已到期',cancelled:'已取消'};
@@ -72,9 +73,9 @@ export function MembershipPanel({accountId,isCurrent,onExpired}:{accountId:strin
       <p className={s.iconLine}><CalendarClock size={16} aria-hidden="true"/><span>下次重置：<Time value={quota.resetAt}/></span></p>
     </section>
     <section className={s.card}><h3 className={s.title}><Layers size={18} aria-hidden="true"/>方案对比</h3>
-      <p className={s.hint}>两种方案均可使用餐食规划、饮食档案与健身档案。托管 AI 调用额度如下。</p>
+      <p className={s.hint}>基础 Fit 1–7 天规划对所有人免费。Plus 可生成七天联合优化餐单；Free 可查看参数和预设。高级计算不消耗托管 AI 次数。</p>
       <table className={s.table} aria-label="各方案的托管 AI 调用上限"><thead><tr><th scope="col">方案</th><th scope="col">每日上限</th><th scope="col">每月上限</th></tr></thead><tbody>{[...plans].sort((a,b)=>a.tier.localeCompare(b.tier)).map(p=><tr key={p.tier}><th scope="row">{p.name}{level===p.tier&&<small>当前方案</small>}</th><td>{number(p.daily)} 次</td><td>{number(p.monthly)} 次</td></tr>)}</tbody></table>
     </section>
-    <section className={s.management}><LockKeyhole size={18} aria-hidden="true"/><div><h3>订阅管理</h3><p>尚未开放付费购买</p></div></section>
+    <section className={s.management}><LockKeyhole size={18} aria-hidden="true"/><div><h3>订阅管理</h3><p>Plus 购买暂未开放</p><small>尚未开放付费购买</small></div></section>
   </div>;
 }

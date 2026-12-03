@@ -15,7 +15,7 @@ export function releaseSql({rows, report}, expected) {
   const v = literal(report.datasetVersion), columns = Object.keys(rows[0]);
   const expectedActive = `${active} IS ${expected === 'none' ? 'NULL' : literal(expected)}`;
   const ok = `${expectedActive} OR ${active} = ${v}`;
-  const lines = ['-- Offline PriceCatcher release. Requires migration 0011; run one publisher at a time.',assert(ok),
+  const lines = ['-- Offline PriceCatcher release. Requires migration 0012; run one publisher at a time.',assert(ok),
     assert(`${rows.length} >= 0.8 * COALESCE((SELECT json_extract(report,'$.validRows') FROM procurement_datasets WHERE version=${active}),0)`),
     `INSERT INTO procurement_datasets(version,imported_at,report) VALUES(${v},strftime('%Y-%m-%dT%H:%M:%fZ','now'),${literal(JSON.stringify({...report,status:'staging'}))}) ON CONFLICT(version) DO NOTHING;`];
   for (let i=0;i<rows.length;i+=8) {

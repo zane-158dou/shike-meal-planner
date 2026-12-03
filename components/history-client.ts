@@ -3,7 +3,8 @@ import type { FitnessPlan } from '@/lib/fitness';
 import type { Reports } from './fitness-results';
 
 export type Source = {method:'local'|'ai'|'fitness'|'manual'; model?:string;usageId?:string;nutritionSnapshotId?:string};
-export type Snapshot = Source & {preferences:Preferences;slots:MealSlot[];startDate:string;checked:string[];extras:ShoppingItem[];mode:'ordinary'|'fitness';fitnessPlan?:FitnessPlan;reports?:Reports;explanation?:string};
+export type StoredWeeklyReport=Awaited<ReturnType<typeof import('../lib/weekly-optimizer').optimizeWeek>>['weeklyReport'];
+export type Snapshot = Source & {weeklyReport?:StoredWeeklyReport;preferences:Preferences;slots:MealSlot[];startDate:string;checked:string[];extras:ShoppingItem[];mode:'ordinary'|'fitness';fitnessPlan?:FitnessPlan;reports?:Reports;explanation?:string};
 export type Summary = Source & {id:string;title:string;mode:Snapshot['mode'];version:number;starred:boolean;createdAt:string;updatedAt:string;days?:number;dishTitles?:string[];nutritionKcal?:number|null};
 export type Saved = {id:string;version:number;title:string;snapshot:Snapshot};
 export type Favorite = {id:string;title:string} & ({kind:'recipe';payload:{recipe:Recipe}}|{kind:'combo';payload:{slots:MealSlot[]}});

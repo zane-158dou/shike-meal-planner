@@ -18,13 +18,14 @@ function portionRule(item: Ingredient, standardName: string) {
 // there is a quantitative direction, freeze the batch rather than rewrite text
 // with a guessed weight, oven time, or ingredient association.
 const quantitativeStep = /(?:\d|[一二两三四五六七八九十百半数几]+)\s*(?:千克|公斤|斤|克|毫升|升|勺|匙|杯|个|颗|片|块|碗|份|成|分钟|小时|秒|[kmg]g?\b|ml\b|min\b)|\d+\s*[:：/%]|一半/i;
+export const hasQuantitativeStep = (r:Recipe) => r.steps.some(s => quantitativeStep.test(s));
 export type OptimizationOptions = { tolerance?: NutritionTarget; allowedIngredient?: (item: Ingredient) => boolean };
 export function optimizeRecipe(recipe: Recipe, target: NutritionTarget, options: OptimizationOptions = {}) {
   const tolerance = options.tolerance ?? defaultTolerance;
   if (macroKeys.some(k => !Number.isFinite(target[k]) || target[k] < 0 || !Number.isFinite(tolerance[k]) || tolerance[k] < 0) || target.kcal <= 0) throw new Error('营养目标或容差无效');
   if (!recipe.ingredients.length || recipe.ingredients.some(i => !i.name.trim() || !Number.isFinite(i.quantity) || i.quantity < 0 || options.allowedIngredient?.(i) === false)) throw new Error('无可行解：食材不符合硬约束或数量无效');
   const before = calculateRecipe(recipe);
-  const frozen = recipe.steps.some(s => quantitativeStep.test(s));
+  const frozen = hasQuantitativeStep(recipe);
   const warnings = before.ingredients.filter(i => !i.complete).map(i => `${i.originalName}：${!i.foodId ? '未确认成分记录' : i.edibleGrams === null ? '缺少可食重量，不换算体积、毛重或件数' : '宏量营养字段缺失'}，仅计入已知值。`);
   if (frozen) warnings.push('步骤含明确用量或时间，保留原份量以免指令失效。');
   const ingredients = recipe.ingredients.map(i => ({ ...i }));
