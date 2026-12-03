@@ -64,6 +64,20 @@
       "when": 1796275755050,
       "tag": "0008_profile_map_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796275755051,
+      "tag": "0009_dietary_logs",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796278897379,
+      "tag": "0010_dietary_log_identity",
+      "breakpoints": true
     }
   ]
 }
