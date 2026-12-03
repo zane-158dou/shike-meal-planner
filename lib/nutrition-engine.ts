@@ -14,14 +14,20 @@ export const normalizeName = (s: string) => s.normalize('NFKC').trim().toLowerCa
 const names = (food: Food) => [food.nameZh, food.nameEn, ...food.aliases].map(normalizeName).filter(Boolean);
 const catalog: readonly Food[] = foods;
 const indexed = catalog.map(food => ({ food, names: names(food) }));
+const exactIndex = new Map<string,typeof indexed>();
+for (const row of indexed) for (const name of new Set(row.names)) {
+  const bucket=exactIndex.get(name); if (bucket) bucket.push(row); else exactIndex.set(name,[row]);
+}
 
-export function resolveIngredient(item: MeasuredIngredient) {
+export function resolveIngredient(item: MeasuredIngredient, suggestions=true) {
   const query = normalizeName(item.name);
   const stateOk = (f: Food) => !item.preparationState || normalizeName(item.preparationState) === normalizeName(f.preparationState);
-  const exact = indexed.filter(r => r.names.includes(query) && stateOk(r.food));
+  const exact = (exactIndex.get(query) ?? []).filter(r => stateOk(r.food));
   const classified = exact.filter(r => normalizeName(r.food.category) === normalizeName(item.category));
   const eligible = classified.length ? classified : exact;
-  const similar = eligible.length ? eligible : indexed.filter(r => stateOk(r.food) && query.length >= 2 && r.names.some(n => n.length >= 2 && (n.includes(query) || query.includes(n))));
+  // Policy checks only consume .food. Fuzzy candidates cannot produce a food
+  // without explicit ID confirmation, so do not enumerate them for those calls.
+  const similar = eligible.length || (!suggestions && !item.confirmedFoodId) ? eligible : indexed.filter(r => stateOk(r.food) && query.length >= 2 && r.names.some(n => n.length >= 2 && (n.includes(query) || query.includes(n))));
   const food = item.confirmedFoodId ? similar.find(r => r.food.foodId === item.confirmedFoodId)?.food : eligible.length === 1 ? eligible[0].food : undefined;
   const candidates = (food ? [] : similar.slice(0, 5)).map(({ food: f }) => ({ foodId: f.foodId, nameZh: f.nameZh, preparationState: f.preparationState, reason: eligible.length ? '同名记录，请核对部位、状态及加工方式' : '名称部分重合，不能据此核算' }));
   return { food, candidates, matchStatus: food ? (item.confirmedFoodId ? '已确认' : '精确匹配') : candidates.length ? '待确认' : '未匹配' };

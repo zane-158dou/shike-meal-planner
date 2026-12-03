@@ -1,3 +1,4 @@
+import { ApiError } from './server-helpers.ts';
 import { foods } from './food-database.ts';
 import { normalizeName, resolveIngredient } from './nutrition-engine.ts';
 import { containsAvoided, type Preferences, type Recipe } from './meal-engine.ts';
@@ -25,7 +26,7 @@ export function allowed(r:Recipe,p:Preferences,c:Constraints) {
   const terms=raw.map(t=>{const n=normalizeName(t);return Object.hasOwn(aliases,n)?aliases[n]:n;});
   const veg=p.diet==='vegetarian'||c.dietaryPattern==='vegetarian', vegan=c.dietaryPattern==='vegan', halal=c.dietaryPattern==='halal';
   if (!terms.length && !c.lactoseFree && !veg && !vegan && !halal) return true;
-  const checked=r.ingredients.map(i=>({i,food:resolveIngredient(i).food}));
+  const checked=r.ingredients.map(i=>({i,food:resolveIngredient(i,false).food}));
   if (!checked.length || checked.some(x=>!x.food)) return false;
   const evidence=checked.flatMap(({i,food})=>[i.name,food!.nameZh,food!.nameEn,...food!.aliases]);
   const text=[...evidence,r.title,r.description,...r.steps].join('、');
@@ -38,4 +39,17 @@ export function allowed(r:Recipe,p:Preferences,c:Constraints) {
 export function recipeAllowedByProfile(recipe:Recipe,p:Preferences,dietary:DietaryProfile|null):boolean {
   if (!dietary) return true;
   return allowed(recipe,{...p,avoid:[...new Set([...p.avoid,...dietary.defaults.avoid])]},dietary.hard);
+}
+
+export function intersect(a:Constraints,b:Constraints):Constraints {
+  const patterns=[a.dietaryPattern,b.dietaryPattern];
+  const halal=patterns.includes('halal'), vegan=patterns.includes('vegan');
+  return {allergies:[...new Set([...a.allergies,...b.allergies])],exclusions:[...new Set([...a.exclusions,...b.exclusions,...(vegan&&halal?['酒']:[])])],
+    dietaryPattern:vegan?'vegan':halal?'halal':patterns.includes('vegetarian')?'vegetarian':'omnivore',lactoseFree:a.lactoseFree||b.lactoseFree};
+}
+export function fitWithSaved(c:Constraints,profile:DietaryProfile|null):Constraints {
+  return !profile?c:intersect(c,{...profile.hard,exclusions:[...profile.hard.exclusions,...profile.defaults.avoid]});
+}
+export function checkProfileRecipes(recipes:Recipe[],p:Preferences,profile:DietaryProfile|null) {
+  if (!recipes.every(r=>recipeAllowedByProfile(r,p,profile))) throw new ApiError('无法确认餐单符合已保存的饮食限制，未采用这份方案。',422,'PROFILE_CONSTRAINT_MISMATCH');
 }

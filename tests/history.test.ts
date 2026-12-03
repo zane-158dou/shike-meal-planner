@@ -4,6 +4,7 @@ import { DatabaseSync,type SQLInputValue } from 'node:sqlite';
 import { createHash,randomUUID } from 'node:crypto';
 import { readFileSync,readdirSync } from 'node:fs';
 import { build } from 'esbuild';
+import { weeklyDigest } from '../lib/weekly-proof.ts';
 
 let sql:DatabaseSync,api:typeof import('../app/api/history/route') & typeof import('../lib/history-store');
 let beforeBatch:(()=>void)|undefined;
@@ -22,7 +23,7 @@ const snapshot={preferences,slots:[{id:'s',day:0,meal:'午餐',recipe}],startDat
 const save={action:'save',title:'First plan',id,expectedVersion:0,snapshot};
 function req(a:string,body?:unknown,query='',headers:Record<string,string>={}){return new Request(origin+'/api/history'+query,{method:body?'POST':'GET',headers:{cookie:'__Host-shike_session='+a.repeat(64),'content-type':'application/json',origin,'x-shike-expected-account':a,...headers},body:body?JSON.stringify(body):undefined});}
 const post=(body:unknown,a='a')=>api.POST(req(a,body));const get=(q:string,a='a')=>api.GET(req(a,undefined,q));
-type Wire={version:number;items:{id:string;version:number;payload:unknown;days:number;dishTitles:string[];nutritionKcal:number|null}[];snapshot:typeof snapshot & {model?:string;usageId?:string;provenance:string;shopping:{quantity:number}[]};nextCursor:string};
+type Wire={version:number;items:{id:string;version:number;payload:unknown;days:number;dishTitles:string[];nutritionKcal:number|null}[];snapshot:typeof snapshot & {weeklyReport?:unknown;model?:string;usageId?:string;provenance:string;shopping:{quantity:number}[]};nextCursor:string};
 async function ok(r:Promise<Response>){const res=await r;assert.equal(res.status,200,await res.clone().text());return res.json() as Promise<Wire>;}
 
 test('snapshots, atomic CAS/replay, immutable original, rollback, copy and cascading delete',async()=>{
@@ -77,4 +78,25 @@ test('delete atomically reserves only existing IDs and stale creates cannot resu
 test('summaries project only the current version, at most three slot titles, and no snapshot body',async()=>{
   await ok(post(save));const slots=Array.from({length:4},(_,day)=>({...snapshot.slots[0],day,id:`s${day}`,recipe:{...recipe,title:`菜${day}`}}));
   await ok(post({...save,expectedVersion:1,snapshot:{...snapshot,preferences:{...preferences,days:4},slots}}));const item=(await ok(get(''))).items[0];assert.equal(item.days,4);assert.deepEqual(item.dishTitles,['菜0','菜1','菜2']);assert.equal(item.nutritionKcal,null);assert.equal('snapshot' in item,false);
+});
+
+test('weekly history accepts only matching server-issued report for this account, readable after expiry',async()=>{
+  const p={...preferences,days:7,people:1}, target={kcal:300,protein:15,carbs:30,fat:10};
+  const days=Array.from({length:7},(_,day)=>({day,date:`2026-02-${15+day}`,training:false,target,meals:[{meal:'午餐',target}]}));
+  const f={bmr:1500,averageTdee:2000,restTdee:2000,trainingTdee:2000,rest:target,training:target,days,periodSupport:false};
+  const s=days.map(({day})=>({id:`s${day}`,day,meal:'午餐',recipe:{...recipe,id:`r${day}`}}));
+  const report={algorithmVersion:'fixture-v1',optimized:{objective:0.35}};
+  const body={...snapshot,preferences:p,slots:s,mode:'fitness',method:'fitness',fitnessPlan:f,weeklyReport:report};
+  const digest=await weeklyDigest(p,s,f,report);
+  sql.prepare("INSERT INTO weekly_compute_usage(account_id,request_id,slot_count,started_at,lease_until,finished_at,status,report_digest) VALUES(?,?,7,1,3,2,'ok',?)").run('a',randomUUID(),digest);
+  await ok(post({...save,snapshot:body}));
+  // Read/save checkmarks do not require an active subscription or a second compute reservation.
+  assert.deepEqual((await ok(get('?id='+id))).snapshot.weeklyReport,report);
+  await ok(post({...save,expectedVersion:1,snapshot:{...body,checked:[]}}));
+  assert.equal((await post({...save,snapshot:body},'b')).status,422);
+  for(const change of [{weeklyReport:{...report,optimized:{objective:0}}},{slots:s.map(v=>({...v,recipe:{...v.recipe,ingredients:[{...v.recipe.ingredients[0],quantity:75}]}}))}]){
+    const r=await post({...save,expectedVersion:2,snapshot:{...body,...change}});assert.equal(r.status,422);assert.match(await r.text(),/"code":"STALE_WEEKLY_REPORT"/);
+  }
+  const modified={...body,weeklyReport:undefined,slots:s.map(v=>({...v,recipe:{...v.recipe,ingredients:[{...v.recipe.ingredients[0],quantity:75}]}}))};
+  await ok(post({...save,expectedVersion:2,snapshot:modified}));assert.equal((await ok(get('?id='+id))).snapshot.weeklyReport,undefined);
 });

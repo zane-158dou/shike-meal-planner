@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ShikeDialog} from './shike-dialog';
 import {ReportDetails} from './fitness-results';
+import {WeeklyResults} from './weekly-results';
 import {historyRequest,type Favorite,type Summary,type Saved} from './history-client';
 import {aggregateIngredients, shoppingText} from '@/lib/meal-engine';
 const methods={local:'本地规划',ai:'AI 规划',fitness:'本地健身规划',manual:'手动组合'};
@@ -22,6 +23,7 @@ export function HistoryLibrary({account,current,close,restore,regenerate,useFavo
  {!favorites&&<div className="plan-toolbar"><label>搜索标题 <input type="search" value={q} maxLength={80} onChange={e=>search(e.target.value)}/></label><select aria-label="规划模式" value={mode} onChange={e=>filterMode(e.target.value)}><option value="">全部模式</option><option value="ordinary">日常</option><option value="fitness">健身</option></select><select aria-label="生成方式" value={method} onChange={e=>filterMethod(e.target.value)}><option value="">全部方式</option>{Object.entries(methods).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>}
  {error&&<p role="alert">{error}</p>}{busy&&<p role="status">处理中…</p>}{!busy&&!items.length&&!error&&<p>没有符合条件的记录。</p>}
  {detail&&s&&<section aria-label="版本详情"><h3>{detail.title} · 第 {detail.version} 版</h3><p>{s.startDate} 起 · {s.preferences.people} 人 · {methods[s.method]} {s.model}</p>{s.explanation&&<p>{s.explanation}</p>}
+ {s.weeklyReport&&s.fitnessPlan&&s.reports&&<WeeklyResults title="历史七天优化报告" result={{weeklyReport:s.weeklyReport,fitnessPlan:s.fitnessPlan,slots:s.slots,nutritionReports:s.reports}}/>}
  <ol>{s.slots.map(slot=><li key={slot.id}><details><summary>第 {slot.day+1} 天 · {slot.meal}：{slot.recipe.title}</summary><p>{slot.recipe.description}</p><ul>{slot.recipe.ingredients.map((i,k)=><li key={k}>{i.name} · {i.quantity} {i.unit}（原方 {slot.recipe.servings} 人份）</li>)}</ul><ol>{slot.recipe.steps.map((step,k)=><li key={k}>{step}</li>)}</ol>{s.reports?.[slot.recipe.id]&&<ReportDetails r={s.reports[slot.recipe.id]}/>}</details></li>)}</ol>
  <details><summary>采购清单与勾选进度</summary><pre style={{whiteSpace:'pre-wrap'}}>{shoppingText([...aggregateIngredients(s.slots,s.preferences.people),...s.extras],new Set(s.checked))}</pre></details>
  <div className="plan-toolbar"><button disabled={busy} onClick={()=>{if(confirm('恢复将替换当前菜单和采购进度，并另存为新计划。继续吗？'))void run(()=>restore(detail))}}>恢复此版本</button><button disabled={busy} onClick={()=>void run(()=>regenerate(detail))}>按此偏好重新生成</button><button onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(detail,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=detail.title+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}}>导出此版本</button></div></section>}
