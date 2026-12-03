@@ -313,7 +313,8 @@ test('shared Qwen is pinned, deduplicates across providers, ignores claimed tier
   await post('plan',{preferences,provider:'qwen',apiKey:'managed-qwen',model:'expensive',requestId,tier:'plus'});
   await post('plan',{preferences,requestId},409,'AI_DUPLICATE_REQUEST');
   for(let i=0;i<2;i++)await post('plan',{preferences,provider:'qwen'});
-  await post('plan',{preferences,tier:'plus'},429,'AI_QUOTA_LIMIT');assert.equal(calls,3);
+  await post('plan',{preferences,tier:'plus'},429,'AI_DAILY_LIMIT');assert.equal(calls,3);
+  await post('plan',{preferences,provider:'qwen',apiKey:'managed-deepseek'},400,'AI_PROVIDER_AUTH_ERROR');assert.equal(calls,3);
   const rows=ledger.prepare('SELECT * FROM ai_usage').all(); assert.ok(rows.every(r=>r.provider==='qwen' && r.subscription_tier==='free' && r.billing_status==='charged'));
 });
 
@@ -359,8 +360,20 @@ test("quick meals honor the same 15-minute limit as the local planner", async ()
 test("upstream model errors are readable without echoing the API key", async () => {
   globalThis.fetch = async () => Response.json({ error: { message: "Invalid model for key test-only" } }, { status: 400 });
   const data = await post("plan", { preferences, apiKey: "test-only" }, 502, "UPSTREAM_ERROR");
-  assert.match(data.error, /Invalid model/);
+  assert.doesNotMatch(data.error, /Invalid model|test-only/);
   assert.ok(!data.error.includes("test-only"));
+});
+
+test('provider errors use HTTP/structured codes, never balance guesses or raw detail', async () => {
+  for (const [provider,status,code,http,expected] of [
+    ['deepseek',402,'',502,'AI_PROVIDER_BALANCE_INSUFFICIENT'],['qwen',403,'Arrearage',502,'AI_PROVIDER_BALANCE_INSUFFICIENT'],
+    ['qwen',402,'unrecognized',502,'UPSTREAM_ERROR'],['deepseek',429,'',429,'AI_PROVIDER_RATE_LIMIT'],
+    ['qwen',401,'',502,'AI_PROVIDER_AUTH_ERROR'],['deepseek',504,'',504,'AI_PROVIDER_TIMEOUT'],
+  ] as const) {
+    globalThis.fetch=async()=>Response.json({error:{code,message:'insufficient balance: private-value'}},{status});
+    const data=await post('plan',{preferences,provider,apiKey:'test-only'},http,expected);
+    assert.doesNotMatch(data.error,/insufficient balance|private-value/);
+  }
 });
 
 test("upstream redirects are rejected without forwarding credentials", async () => {

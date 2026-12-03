@@ -78,7 +78,7 @@ with sync_playwright() as pl:
  test('simulated network interruption then real recovery',offline)
  def quota():
   data=api(q,1,'membership');assert data['quota']['remaining']==0,data
-  r=q.request.post(base+'/api/plan',data={'provider':'deepseek','preferences':{'people':1,'days':1,'maxMinutes':45,'budget':90,'diet':'balanced','meals':['晚餐'],'avoid':[]}},headers={'Origin':base,'X-Shike-Expected-Account':users[1][0]});print('quota response',r.status,r.text());assert r.status==429 and r.json()['code']=='AI_QUOTA_LIMIT'
+  r=q.request.post(base+'/api/plan',data={'provider':'deepseek','preferences':{'people':1,'days':1,'maxMinutes':45,'budget':90,'diet':'balanced','meals':['晚餐'],'avoid':[]}},headers={'Origin':base,'X-Shike-Expected-Account':users[1][0]});print('quota response',r.status,r.text());assert r.status==429 and r.json()['code']=='AI_DAILY_LIMIT'
  test('real plan request denied before upstream',quota)
  def owner():
   r=q.request.get(base+'/api/membership',headers={'X-Shike-Expected-Account':users[0][0]});assert r.status==401 and not r.json().get('quota')

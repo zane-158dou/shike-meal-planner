@@ -8,7 +8,7 @@ import { defaultWeeklyOptions as options } from '../lib/weekly-options.ts';
 import { weeklyDigest } from '../lib/weekly-proof.ts';
 import type { optimizeWeek } from '../lib/weekly-optimizer';
 
-let sql:DatabaseSync,failWrite='',api:typeof import('../app/api/weekly-optimization/route') & typeof import('../lib/account-data-store');
+let sql:DatabaseSync,failWrite='',api:typeof import('../app/api/weekly-optimization/route') & typeof import('../lib/account-data-store') & {membership:typeof import('../app/api/membership/route').GET;save:typeof import('../app/api/history/route').POST;history:typeof import('../app/api/history/route').GET};
 const binding={prepare(q:string){return {bind(...args:SQLInputValue[]){return {
   first:()=>sql.prepare(q).get(...args)??null,all:()=>({success:true,results:sql.prepare(q).all(...args)}),
   run:()=>failWrite && q.startsWith(failWrite)?{success:false,meta:{changes:0}}:{success:true,meta:sql.prepare(q).run(...args)},
@@ -17,7 +17,7 @@ const g=globalThis as typeof globalThis & {weeklyTestDB?:typeof binding},db=bind
 const files=readdirSync('drizzle').filter(s=>/^\d{4}.*\.sql$/.test(s)).sort();
 const migrate=(f:string)=>sql.exec(readFileSync('drizzle/'+f,'utf8'));
 before(async()=>{
-  const b=await build({stdin:{contents:`export * from './app/api/weekly-optimization/route';export * from './lib/account-data-store';`,resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false,plugins:[{name:'d1',setup(b){
+  const b=await build({stdin:{contents:`export * from './app/api/weekly-optimization/route';export * from './lib/account-data-store';export {GET as membership} from './app/api/membership/route';export {POST as save,GET as history} from './app/api/history/route';`,resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false,plugins:[{name:'d1',setup(b){
     b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'env',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const env={get DB(){return globalThis.weeklyTestDB}}'}));
   }}]});api=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].contents).toString('base64'));
 });
@@ -99,4 +99,31 @@ test('global live-job ceiling and compute timeout; failed work gets no receipt',
   let clock=0;t.mock.method(performance,'now',()=>clock+=3000);
   await expectError(post(),503,'WEEKLY_TIMEOUT');const row=sql.prepare("SELECT status,report_digest FROM weekly_compute_usage WHERE account_id='a'").get()!;
   assert.equal(row.status,'timeout');assert.equal(row.report_digest,null);assert.equal(count('ai_usage'),0);
+});
+
+const sessionHeaders={origin,'content-type':'application/json',cookie:'__Host-shike_session='+'a'.repeat(64),'x-shike-expected-account':'a'};
+const member=async()=>{const r=await api.membership(new Request(origin+'/api/membership',{headers:sessionHeaders}));assert.equal(r.status,200,await r.clone().text());return r.json() as Promise<Awaited<ReturnType<typeof import('../lib/entitlements').membershipView>>>;};
+test('session membership separates commercial, test, and developer features; accounting follows UTC+8, actual leases and pool',async()=>{
+  const insert=(pool:string,status:string,day:string,period:string,until:number)=>sql.prepare(`INSERT INTO ai_usage(id,account_id,day,quota_period,usage_pool,quota_exempt,started_at,model,status,billing_status,lease_until) VALUES(?,'a',?,?,?,?, 't','m','ok',?,?)`).run(randomUUID(),day,period,pool,Number(pool==='developer'),status,until);
+  const day=new Date(Date.now()+28800000).toISOString().slice(0,10),period=day.slice(0,7),until=Date.now()+60000;
+  insert('consumer','charged',day,period,0);insert('developer','charged',day,period,0);insert('consumer','reserved',day,period,until);insert('consumer','reserved',day,period,0);insert('consumer','released',day,period,0);insert('developer','reserved','2000-01-01','2000-01',until);
+  sql.exec("UPDATE auth_accounts SET role='admin' WHERE id='a'");let m=await member();assert.equal(m.plusFeaturesEnabled,false);assert.equal(m.role,'admin');assert.equal(m.ai.unlimited,false);
+  assert.deepEqual([m.ai.daily.used,m.ai.daily.reserved,m.ai.daily.remaining,m.ai.monthly.remaining,m.ai.concurrent.used],[1,1,1,8,2]);
+  assert.equal(m.ai.daily.resetAt,new Date(Date.parse(day+'T16:00:00Z')).toISOString());assert.equal(m.ai.monthly.resetAt,m.quota.resetAt);assert.ok(m.ai.monthly.resetAt.endsWith('T16:00:00.000Z'));
+  sql.exec("INSERT INTO account_capability_grants VALUES('a','plus_testing_access',0,NULL,NULL)");m=await member();assert.equal(m.plusFeatureSource,'test_grant');assert.deepEqual([m.tier,m.ai.mode,m.ai.daily.limit],['free','consumer',3]);
+  sql.exec("INSERT INTO account_capability_grants VALUES('a','developer_access',0,NULL,NULL)");m=await member();assert.equal(m.plusFeatureSource,'developer_grant');assert.equal(m.ai.poolState,'disabled');assert.deepEqual([m.tier,m.ai.mode,m.ai.daily.used,m.ai.daily.remaining,m.ai.monthly.limit,m.ai.concurrent.used],['free','developer',1,null,null,2]);
+  sql.exec("UPDATE account_capability_grants SET revoked_at=1 WHERE capability='developer_access';UPDATE account_capability_grants SET expires_at=1 WHERE capability='plus_testing_access'");m=await member();assert.equal(m.plusFeaturesEnabled,false);assert.equal(m.ai.daily.remaining,1);
+});
+
+for(const cap of ['developer_access','plus_testing_access'])test(`${cap}: actual weekly preview, revocation, confirmation and shopping history`,async()=>{
+  sql.prepare("INSERT INTO account_capability_grants VALUES('a',?,0,NULL,NULL)").run(cap);
+  const preview=await post();assert.equal(preview.status,200,await preview.clone().text());const r=await preview.json() as Awaited<ReturnType<typeof optimizeWeek>>;
+  const id=randomUUID(),payload={action:'save',id,title:'weekly',expectedVersion:0,snapshot:{preferences,slots:r.slots,startDate:fitness.startDate,checked:[],extras:[],method:'fitness',mode:'fitness',fitnessPlan:r.fitnessPlan,weeklyReport:r.weeklyReport,reports:r.nutritionReports}};
+  const confirm=()=>api.save(new Request(origin+'/api/history',{headers:sessionHeaders,method:'POST',body:JSON.stringify(payload)}));
+  sql.exec('UPDATE account_capability_grants SET revoked_at=1');await expectError(confirm(),403,'PLUS_REQUIRED');assert.equal(count('meal_history'),0);
+  sql.exec('UPDATE account_capability_grants SET revoked_at=NULL');const saved=await confirm();assert.equal(saved.status,200,await saved.clone().text());
+  sql.exec('UPDATE account_capability_grants SET revoked_at=1');await expectError(post(),403,'PLUS_REQUIRED');
+  const read=(q='')=>api.history(new Request(origin+'/api/history'+q,{headers:sessionHeaders}));
+  const list=await (await read()).json() as {items:{id:string}[]};assert.deepEqual(list.items.map(i=>i.id),[id]);
+  const detail=await (await read('?id='+id)).json() as {snapshot:{shopping:{quantity:number}[];weeklyReport:unknown}};assert.deepEqual(detail.snapshot.weeklyReport,r.weeklyReport);assert.ok(detail.snapshot.shopping.length&&detail.snapshot.shopping.every(i=>i.quantity>0));assert.equal(count('ai_usage'),0);
 });

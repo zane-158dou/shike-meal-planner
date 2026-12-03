@@ -30,6 +30,8 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
+      - name: Check Drizzle migration snapshots
+        run: npx --no-install drizzle-kit check
       - name: Build production Worker
         run: npm run build
       - name: Guest procurement browser smoke (temporary local D1 only)
@@ -49,3 +51,10 @@ jobs:
           trap 'kill "$worker" || true' EXIT
           curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:18763/api/config > /dev/null
           "$RUNNER_TEMP/my-e2e/bin/python" tests/procurement-ci-smoke.py 18763
+      - name: Developer permissions and account regressions (isolated local Workers)
+        env:
+          SHIKE_BROWSER_CHANNEL: chrome
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          "$RUNNER_TEMP/my-e2e/bin/python" tests/run-developer-release.py
+          "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py

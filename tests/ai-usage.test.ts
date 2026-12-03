@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Worker } from 'node:worker_threads';
+import { getDeveloperPoolPolicy } from '../lib/ai-pool-policy.ts';
 import { build } from 'esbuild';
 import { readTokenUsage, estimateDeepSeekCost, planTokenBudget } from '../lib/ai-usage.ts';
 
 const sql = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-function migrated() {
-  const db = new DatabaseSync(':memory:');
+function migrated(filename=':memory:') {
+  const db = new DatabaseSync(filename);
   for (const file of readdirSync(new URL('../drizzle/', import.meta.url)).filter(f=>f.endsWith('.sql')).sort()) db.exec(sql(`drizzle/${file}`));
   return db;
 }
@@ -30,10 +34,11 @@ test('actual fields only: partial, missing, cache, zero and inconsistent usage',
   assert.deepEqual(estimateDeepSeekCost(), {estimatedCostCnyE8: null, pricingVersion: null});
 });
 
-async function fixture() {
-  const db = migrated();
+async function fixture(filename=':memory:', write?: (stmt:string,args:SQLInputValue[])=>Promise<unknown>) {
+  const db = migrated(filename);
+  const hooks: {beforeWrite?:()=>void} = {};
   const d1 = { prepare: (stmt: string) => ({ bind: (...args: SQLInputValue[]) => ({
-    run: () => ({meta: db.prepare(stmt).run(...args)}),
+    run: () => { hooks.beforeWrite?.(); return write ? write(stmt,args) : {meta: db.prepare(stmt).run(...args)}; },
     first: (key?: string) => { const row = db.prepare(stmt).get(...args); return key ? row?.[key] : row; },
   }) }) };
   const g = globalThis as typeof globalThis & { auditTestDb?: typeof d1 };
@@ -47,7 +52,7 @@ async function fixture() {
     }]});
     const store: typeof import('../lib/ai-usage-store') = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
     const reserve = (ctx: Partial<Parameters<typeof store.reserveSharedCall>[0]> = {}) => store.reserveSharedCall({accountId:'user', provider:'deepseek', model:'deepseek-flash', tokens:100, ...ctx});
-    return {db, reserve, settle:store.settleSharedCall, close:()=>{delete g.auditTestDb;db.close();}};
+    return {db, hooks, reserve, settle:store.settleSharedCall, close:()=>{delete g.auditTestDb;db.close();}};
 }
 
 test('reservation deduplicates, limits each plan and keeps failure usage exactly once', async t => {
@@ -96,14 +101,14 @@ test('shared providers compete for the last daily and monthly unit; China month 
     await charge(); await charge('qwen');
     const pair = await Promise.allSettled([charge(),charge('qwen')]);
     assert.equal(pair.filter(p=>p.status==='fulfilled').length,1);
-    await assert.rejects(charge(),{code:'AI_QUOTA_LIMIT'});
+    await assert.rejects(charge(),{code:'AI_DAILY_LIMIT'});
     clock += 86400_000;
   }
   const monthlyPair=await Promise.allSettled([charge(),charge('qwen')]);
   assert.equal(monthlyPair.filter(p=>p.status==='fulfilled').length,1);
-  await assert.rejects(charge('qwen'),{code:'AI_QUOTA_LIMIT'});
+  await assert.rejects(charge('qwen'),{code:'AI_MONTHLY_LIMIT'});
   clock = Date.parse('2026-02-28T15:59:59.999Z');
-  await assert.rejects(charge(),{code:'AI_QUOTA_LIMIT'});
+  await assert.rejects(charge(),{code:'AI_MONTHLY_LIMIT'});
   clock++; await charge();
   const latest=db.prepare('SELECT * FROM ai_usage ORDER BY rowid DESC LIMIT 1').get()!;
   assert.equal(latest.day,'2026-03-01'); assert.equal(latest.quota_period,'2026-03');
@@ -140,21 +145,21 @@ test('global money guard is atomic across accounts; unknown exposure survives fa
   const winners=pair.filter(r=>r.status==='fulfilled'); assert.equal(winners.length,1);
   const e=winners[0].value;
   db.exec('UPDATE ai_usage SET lease_until=0');
-  await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
+  await assert.rejects(reserve(),{code:'AI_COST_BUDGET_LIMIT'});
   await assert.rejects(settle(e,undefined,readTokenUsage({total_tokens:0}),'ok'),{code:'AI_USAGE_UNAVAILABLE'});
   assert.equal(db.prepare('SELECT billing_status FROM ai_usage').get()?.billing_status,'released');
   await settle(await reserve(),undefined,readTokenUsage({total_tokens:5}),'invalid');
-  await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
+  await assert.rejects(reserve(),{code:'AI_COST_BUDGET_LIMIT'});
   const next=await reserve({tokens:95});
   await settle(next,undefined,null,'timeout');
   const rows=db.prepare('SELECT reserved_cost_e8, estimated_cost_cny_e8 FROM ai_usage ORDER BY rowid').all();
   assert.deepEqual(rows.map(r=>r.reserved_cost_e8),[0,10,190]); assert.ok(rows.every(r=>r.estimated_cost_cny_e8===null));
-  await assert.rejects(reserve({tokens:1}),{code:'AI_QUOTA_LIMIT'});
+  await assert.rejects(reserve({tokens:1}),{code:'AI_COST_BUDGET_LIMIT'});
 });
 
 test('stale lease frees consumer concurrency without allowing a late charge', async t=>{
   const {reserve,settle,db,close}=await fixture();t.after(close);
-  const stale=await reserve(); await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
+  const stale=await reserve(); await assert.rejects(reserve(),{code:'AI_CONCURRENT_LIMIT'});
   db.exec('UPDATE ai_usage SET lease_until=0'); const fresh=await reserve();
   await assert.rejects(settle(stale,undefined,readTokenUsage({total_tokens:19}),'ok'));
   await settle(fresh,undefined,null,'ok');
@@ -173,5 +178,89 @@ test('Plus enforces 20 per day and 100 per month, including simultaneous reserva
     // Advance existing rows to previous days; the month remains unchanged.
     db.exec(`UPDATE ai_usage SET day='previous-day-${day}' WHERE day=date('now','+8 hours')`);
   }
-  await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
+  await assert.rejects(reserve(),{code:'AI_MONTHLY_LIMIT'});
+});
+
+const grant = (db:DatabaseSync, accountId='user') => db.prepare("INSERT INTO account_capability_grants(account_id,capability,starts_at) VALUES(?,'developer_access',0)").run(accountId);
+
+test('developer privilege is an immutable admission snapshot, not a commercial charge',async t=>{
+  const {db,hooks,reserve,settle,close}=await fixture(); t.after(close);
+  process.env.AI_DAILY_REQUEST_LIMIT='3';
+  t.after(()=>{delete process.env.AI_DEVELOPER_POOL_ENABLED;delete process.env.AI_DAILY_REQUEST_LIMIT;});
+  const planId=crypto.randomUUID();
+  const finish=(e:Awaited<ReturnType<typeof reserve>>)=>settle(e,undefined,readTokenUsage({total_tokens:8}),'ok');
+  for(let i=0;i<3;i++) await finish(await reserve({planId}));
+  await assert.rejects(reserve(),{code:'AI_DAILY_LIMIT'});
+  await assert.rejects(reserve({accountId:'other'}),{code:'AI_CONSUMER_POOL_LIMIT'});
+  grant(db); await assert.rejects(reserve(),{code:'AI_DEVELOPER_POOL_DISABLED'});
+  process.env.AI_DEVELOPER_POOL_ENABLED='true';
+  const five=await Promise.all(Array.from({length:5},()=>reserve({planId})));
+  await assert.rejects(reserve(),{code:'AI_CONCURRENT_LIMIT'});
+  await Promise.all(five.slice(1).map(finish));
+  // Revoke after request arrival but immediately before the conditional INSERT executes.
+  hooks.beforeWrite=()=>{db.exec("UPDATE account_capability_grants SET revoked_at=1");delete hooks.beforeWrite;};
+  await assert.rejects(reserve(),{code:'AI_CONCURRENT_LIMIT'});
+  await finish(five[0]); await assert.rejects(finish(five[0]));
+  await assert.rejects(reserve({requestId:five[0].id}),{code:'AI_DUPLICATE_REQUEST'});
+  await assert.rejects(reserve(),{code:'AI_DAILY_LIMIT'});
+  const rows=db.prepare('SELECT usage_pool,entitlement_source,quota_exempt, count(*) n,sum(total_tokens) tokens FROM ai_usage GROUP BY usage_pool ORDER BY usage_pool').all();
+  assert.deepEqual(rows.map(Object.values),[['consumer','subscription',0,3,24],['developer','developer_access',1,5,40]]);
+  // Continue as Free: only the earlier consumer rows count against the same plan/month.
+  db.exec("UPDATE ai_usage SET day='yesterday' WHERE usage_pool='consumer'");
+  await finish(await reserve({planId})); await assert.rejects(reserve({planId}),{code:'AI_PLAN_LIMIT'});
+});
+
+test('two independent SQLite writers compete for one global / developer slot across accounts and models',async t=>{
+  const dir=mkdtempSync(join(process.env.PI_SCRATCH_DIR || tmpdir(),'ai-race-')), filename=join(dir,'race.db');
+  const write=(stmt:string,args:SQLInputValue[])=>new Promise((resolve,reject)=>{
+    const worker=new Worker(`const {parentPort,workerData:w}=require('node:worker_threads');
+      const db=new(require('node:sqlite').DatabaseSync)(w.filename); db.exec('PRAGMA busy_timeout=5000');
+      const meta=db.prepare(w.stmt).run(...w.args); db.close(); parentPort.postMessage({meta});`,
+      {eval:true,workerData:{filename,stmt,args}});
+    worker.once('message',resolve);worker.once('error',reject);
+  });
+  const {db,reserve,close}=await fixture(filename,write);
+  t.after(()=>{close();rmSync(dir,{recursive:true,force:true});for(const key of ['AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT','AI_DEVELOPER_POOL_ENABLED','AI_DEVELOPER_DAILY_REQUEST_LIMIT'])delete process.env[key];});
+  grant(db);process.env.AI_DEVELOPER_POOL_ENABLED='true';process.env.AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT='1';
+  const race=async(code:string)=>{
+    const results=await Promise.allSettled([reserve(),reserve({accountId:'other',provider:'qwen',model:'qwen-plus'})]);
+    assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+    assert.deepEqual(results.filter(r=>r.status==='rejected').map(r=>r.reason.code),[code]);
+    assert.equal(db.prepare('SELECT count(*) n FROM ai_usage').get()?.n,1);
+  };
+  await race('AI_GLOBAL_LIMIT'); db.exec('DELETE FROM ai_usage');grant(db,'other');
+  delete process.env.AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT;process.env.AI_DEVELOPER_DAILY_REQUEST_LIMIT='1';
+  await race('AI_DEVELOPER_POOL_LIMIT');
+});
+
+test('developer exposure is bounded separately and also charged to global guard; missing D1 fails closed',async t=>{
+  const {db,reserve,settle,close}=await fixture(); t.after(close);
+  Object.assign(process.env,{AI_DEVELOPER_POOL_ENABLED:'true',AI_DEVELOPER_DAILY_BUDGET_CNY_E8:'100',AI_DAILY_BUDGET_CNY_E8:'200',AI_MAX_CNY_E8_PER_TOKEN:'1'});
+  t.after(()=>{for(const k of ['AI_DEVELOPER_POOL_ENABLED','AI_DEVELOPER_DAILY_BUDGET_CNY_E8','AI_DAILY_BUDGET_CNY_E8','AI_MAX_CNY_E8_PER_TOKEN'])delete process.env[k];});
+  grant(db);await settle(await reserve(),undefined,null,'AI_PROVIDER_TIMEOUT');
+  await assert.rejects(reserve({tokens:1}),{code:'AI_COST_BUDGET_LIMIT'});
+  await settle(await reserve({accountId:'other'}),undefined,null,'ok');
+  await assert.rejects(reserve({accountId:'other',tokens:1}),{code:'AI_COST_BUDGET_LIMIT'});
+  delete (globalThis as {auditTestDb?:unknown}).auditTestDb;
+  await assert.rejects(reserve(),{code:'AI_USAGE_UNAVAILABLE'});
+});
+
+test('configuration fails closed on non-decimal, empty, unsafe arithmetic and missing rates',()=>{
+  for(const raw of ['',' 5','+5','2e3','0.5','-1',null,Infinity,Number.MAX_SAFE_INTEGER+1])
+    assert.throws(()=>getDeveloperPoolPolicy({AI_DAILY_REQUEST_LIMIT:raw}),{code:'AI_USAGE_UNAVAILABLE'});
+  for(const bindings of [{AI_DEVELOPER_POOL_ENABLED:'yes'}, {AI_DEVELOPER_POOL_ENABLED:true,AI_DAILY_REQUEST_LIMIT:Number.MAX_SAFE_INTEGER},
+    {AI_DEVELOPER_DAILY_BUDGET_CNY_E8:'1'},{AI_MAX_CNY_E8_PER_TOKEN:Number.MAX_SAFE_INTEGER}])
+    assert.throws(()=>getDeveloperPoolPolicy(bindings),{code:'AI_USAGE_UNAVAILABLE'});
+  assert.equal(getDeveloperPoolPolicy({AI_DEVELOPER_POOL_ENABLED:true}).global,150);
+});
+
+test('impossible totals and unsafe measured spend never release money as zero',async t=>{
+  assert.equal(readTokenUsage({prompt_cache_hit_tokens:2,total_tokens:0}),null);
+  assert.equal(readTokenUsage({completion_tokens_details:{reasoning_tokens:1},total_tokens:0}),null);
+  const {db,reserve,settle,close}=await fixture(); t.after(close);
+  process.env.AI_DAILY_BUDGET_CNY_E8='200';process.env.AI_MAX_CNY_E8_PER_TOKEN='2';
+  t.after(()=>{delete process.env.AI_DAILY_BUDGET_CNY_E8;delete process.env.AI_MAX_CNY_E8_PER_TOKEN;});
+  await settle(await reserve(),undefined,readTokenUsage({total_tokens:Number.MAX_SAFE_INTEGER}),'AI_INVALID_PLAN');
+  assert.equal(db.prepare('SELECT reserved_cost_e8 FROM ai_usage').get()?.reserved_cost_e8,null);
+  await assert.rejects(reserve({tokens:1}),{code:'AI_COST_BUDGET_LIMIT'});
 });

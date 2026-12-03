@@ -7,7 +7,7 @@ import { planningOwner, checkProfileRecipes } from '@/lib/profile-planning';
 import { weeklyOptionsSchema } from '@/lib/weekly-options';
 import { weeklyDigest } from '@/lib/weekly-proof';
 import { optimizeWeek, weeklyLimits as searchLimits } from '@/lib/weekly-optimizer';
-import { finishWeekly, plusRequired, reserveWeekly, weeklyUnavailable, type WeeklyOutcome } from '@/lib/weekly-usage';
+import { finishWeekly, requireWeeklyPlus, reserveWeekly, weeklyUnavailable, type WeeklyOutcome } from '@/lib/weekly-usage';
 import { ApiError, errorResponse, jsonResponse } from '@/lib/server-helpers';
 
 export const dynamic='force-dynamic';
@@ -28,7 +28,7 @@ export async function POST(request:Request){
   try {
     const account=await cloudAccount(request);
     if(request.headers.get('x-shike-expected-account')!==account.id)throw new ApiError('账号已切换，请刷新后重试。',401,'AUTH_REQUIRED');
-    if(account.membership!=='plus')throw plusRequired();
+    const db=await cloudDb();await requireWeeklyPlus(db,account.id);
     const parsed=inputSchema.safeParse(await cloudBody(request,24*1024));
     if(!parsed.success)throw new ApiError('请核对七天单人健身档案和优化参数。',400,'INVALID_WEEKLY_INPUT');
     const {requestId,preferences,fitness,options}=parsed.data;
@@ -39,7 +39,6 @@ export async function POST(request:Request){
     // The optimizer also consumes the saved dietary profile directly.
     const merged={...options,likes:unique([...options.likes,...memory.filter(m=>m.preference==='like').map(m=>m.ingredient)]).slice(0,24),
       dislikes:unique([...options.dislikes,...memory.filter(m=>m.preference==='dislike').map(m=>m.ingredient)]).slice(0,24)};
-    const db=await cloudDb();
     if(request.signal.aborted)throw cancelled();
     await reserveWeekly(db,account.id,requestId,preferences.meals.length*7);
     let digest:string|null=null;

@@ -89,7 +89,12 @@ test('weekly history accepts only matching server-issued report for this account
   const body={...snapshot,preferences:p,slots:s,mode:'fitness',method:'fitness',fitnessPlan:f,weeklyReport:report};
   const digest=await weeklyDigest(p,s,f,report);
   sql.prepare("INSERT INTO weekly_compute_usage(account_id,request_id,slot_count,started_at,lease_until,finished_at,status,report_digest) VALUES(?,?,7,1,3,2,'ok',?)").run('a',randomUUID(),digest);
+  sql.exec("UPDATE auth_accounts SET membership='plus' WHERE id='a'");
+  beforeBatch=()=>sql.exec("UPDATE auth_accounts SET membership='free' WHERE id='a'");
+  assert.equal((await post({...save,snapshot:body})).status,403);assert.equal((await get('?id='+id)).status,404);
+  sql.exec("UPDATE auth_accounts SET membership='plus' WHERE id='a'");
   await ok(post({...save,snapshot:body}));
+  sql.exec("UPDATE auth_accounts SET membership='free' WHERE id='a'");
   // Read/save checkmarks do not require an active subscription or a second compute reservation.
   assert.deepEqual((await ok(get('?id='+id))).snapshot.weeklyReport,report);
   await ok(post({...save,expectedVersion:1,snapshot:{...body,checked:[]}}));
