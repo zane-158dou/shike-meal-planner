@@ -124,6 +124,7 @@ export async function fetchJson(
   service = "外部服务",
   timeoutMs = 20_000,
   maxBytes = 2 * 1024 * 1024,
+  onFailureBody?: (body: Record<string,unknown>) => void,
 ): Promise<Record<string, unknown>> {
   const response = await fetch(url, {
     ...options,
@@ -139,6 +140,7 @@ export async function fetchJson(
     let detail = "";
     try {
       const failure = JSON.parse(await boundedText(response, 32 * 1024));
+      if (failure && typeof failure === 'object' && !Array.isArray(failure)) onFailureBody?.(failure);
       const raw = failure?.error?.message ?? failure?.message;
       if (typeof raw === "string") {
         detail = raw.replace(/[\r\n\t]/g, " ").replace(/<[^>]*>/g, "");

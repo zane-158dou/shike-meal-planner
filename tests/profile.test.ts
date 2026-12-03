@@ -35,7 +35,7 @@ beforeEach(()=>{
     sql.prepare('INSERT INTO auth_accounts(id,issuer,subject,email) VALUES(?,?,?,?)').run(id,'provider',id,id+'@test.local');
     sql.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').run(createHash('sha256').update(token(id)).digest('hex'),id,Date.now()+60_000);
   }
-  sql.exec(migration('0003_account_profiles'));
+  for(const name of ['0003_account_profiles','0004_history_sync_memory','0005_deletion_guards','0006_billing']) sql.exec(migration(name));
 });
 afterEach(()=>{sql.close();delete g.profileEnv;});
 const origin='https://shike.test', url=origin+'/api/profile?accountId=b';

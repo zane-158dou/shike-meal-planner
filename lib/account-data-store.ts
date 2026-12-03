@@ -27,7 +27,9 @@ const tables=[
   ['meal_versions','plan_id,version,snapshot,created_at'],['cloud_favorites','id,kind,title,payload,updated_at'],
   ['meal_tombstones','id,deleted_at'],
   ['account_imports','digest,status,archive,created_at'],['account_memory_settings','enabled'],['food_memory','ingredient,positive,negative,swaps,confirmed,updated_at'],
-  ['ai_usage','id,day,started_at,model,status,input_tokens,cache_hit_tokens,cache_miss_tokens,output_tokens,reasoning_tokens,total_tokens,off_peak_cny_e8,peak_cny_e8,plan_id,operation,provider_model,latency_ms,estimated_cost_cny_e8,pricing_version']
+  ['ai_usage','id,day,started_at,model,status,input_tokens,cache_hit_tokens,cache_miss_tokens,output_tokens,reasoning_tokens,total_tokens,off_peak_cny_e8,peak_cny_e8,plan_id,operation,provider_model,latency_ms,estimated_cost_cny_e8,pricing_version,provider,quota_period,subscription_tier,billing_status'],
+  ['subscriptions','tier,status,starts_at,ends_at,updated_at'],
+  ['payment_orders','id,product_id,amount_minor,currency,status,provider,created_at,updated_at,expires_at']
 ] as const;
 export async function exportPage(db:D1Database,account:string,cursor:string|null){
   const parts=/^(\d{1,2}):(\d{1,16})$/.exec(cursor??'0:0');if(!parts)throw new ApiError('分页位置无效。');
@@ -43,6 +45,6 @@ export async function authorizeErase(db:D1Database,account:{id:string;email:stri
 }
 export async function eraseLocal(db:D1Database,account:string,proof:{issuer:string;subject:string;email:string}){
   const where='id=? AND issuer=? AND subject=? AND lower(email)=?',args=[account,proof.issuer,proof.subject,proof.email.toLowerCase()];
-  const rows=await db.batch([db.prepare(`INSERT INTO provider_erasure_queue(issuer,subject,requested_at) SELECT issuer,subject,? FROM auth_accounts WHERE ${where} ON CONFLICT(issuer,subject) DO NOTHING`).bind(new Date().toISOString(),...args),db.prepare(`DELETE FROM ai_usage WHERE account_id IN (SELECT id FROM auth_accounts WHERE ${where})`).bind(...args),db.prepare(`DELETE FROM auth_accounts WHERE ${where}`).bind(...args)]);
+  const rows=await db.batch([db.prepare(`INSERT INTO provider_erasure_queue(issuer,subject,requested_at) SELECT issuer,subject,? FROM auth_accounts WHERE ${where} ON CONFLICT(issuer,subject) DO NOTHING`).bind(new Date().toISOString(),...args),db.prepare(`UPDATE ai_usage SET account_id=NULL,plan_id=NULL,provider_id=NULL,subscription_tier=NULL WHERE account_id IN (SELECT id FROM auth_accounts WHERE ${where})`).bind(...args),db.prepare(`DELETE FROM auth_accounts WHERE ${where}`).bind(...args)]);
   if(!rows.every(r=>r.success)||rows[2].meta.changes!==1)throw new ApiError('本地注销未完成，请重试。',503,'LOCAL_ERASURE_FAILED');
 }

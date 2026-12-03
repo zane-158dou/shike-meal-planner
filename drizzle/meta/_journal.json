@@ -43,6 +43,13 @@
       "when": 1796253640486,
       "tag": "0005_deletion_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796256103499,
+      "tag": "0006_billing",
+      "breakpoints": true
     }
   ]
 }

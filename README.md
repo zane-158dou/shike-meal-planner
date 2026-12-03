@@ -191,7 +191,7 @@ python tests/shike-e2e.py
 - `.openai/hosting.json` 的 `project_id` 对应当前 Site，更新同一站点应保留它。新建另一个 Site 时应由部署流程登记新身份，不复用别人的站点 ID。
 - Sites 受众设置只决定能否访问站点，不等于食刻账号。食刻使用独立邮箱验证码登录；本地规划、基础营养计算、采购与导航不要求登录。配置、D1 迁移和验收见[邮箱认证](docs/email-auth.md)。
 - [我的食刻](docs/personal-profile.md)将用户主动保存的饮食偏好、健身档案和营养快照存入账号专属 D1 记录。登录用户可恢复云端餐单版本、采购进度和收藏；游客仍可在本机规划。见[历史、迁移与饮食记忆](docs/history-sync-memory.md)。
-- 共享模型仅限已登录账号使用；托管 DeepSeek 仍采用现有全站和单计划限额。本阶段不提供按用户计费或会员额度。
+- [会员与共享 AI 额度](docs/membership.md)：Free/Plus 的每日、每月和并发额度统一在模型调用前检查；失败不扣产品次数，已产生的 Token 仍记录。支付未开放，不能在线购买或自动续费。[v2.1 验收与发布](docs/account-release.md)。
 
 在受管理的开发环境里，浏览器预览应通过平台 `sites-preview` 工作流启动。普通本机开发使用上面的 npm 命令即可。不要将 `.sites-runtime` 中的机器执行配置或凭据上传到仓库。
 

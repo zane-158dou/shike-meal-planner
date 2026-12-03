@@ -218,7 +218,8 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(dialog.get_by_role("button", name="恢复计划备份")).to_be_visible()
         dialog.get_by_role("button", name="AI 规划", exact=True).click()
         expect(dialog.get_by_label("模型服务")).to_have_value("deepseek")
-        expect(dialog.locator('input[type="password"]')).to_have_count(0)
+        # The optional BYOK field is rendered, but must never contain the platform credential.
+        expect(dialog.locator('#model-key')).to_have_value("")
         dialog.get_by_role("button", name="高德地图", exact=True).click()
         expect(dialog.locator('input[type="password"]')).to_have_count(0)
         page.get_by_role("button", name="关闭设置").click()

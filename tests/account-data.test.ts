@@ -37,8 +37,23 @@ test('fresh OTP proof, origin, confirmation, identity, provider failures and all
   const body={action:'delete',confirmation:'永久注销我的账号',code:'123456'};const badOrigin=req('a',body);badOrigin.headers.set('origin','https://foreign.test');assert.equal((await api.POST(badOrigin)).status,403);assert.equal((await api.POST(req('a',{...body,confirmation:''}))).status,400);assert.equal(verified,0);
   assert.equal((await api.POST(req('a',body))).status,403);assert.equal(deleted,0);wrong=false;sql.exec("CREATE TRIGGER fail BEFORE DELETE ON auth_accounts BEGIN SELECT RAISE(ABORT,'fail'); END");assert.equal((await api.POST(req('a',body))).ok,false);assert.equal(count('auth_sessions'),1);assert.equal(deleted,0);sql.exec('DROP TRIGGER fail');
   for(const item of preview())assert.equal((await post(item)).status,200);sql.exec("INSERT INTO account_memory_settings VALUES('a',1);INSERT INTO food_memory(account_id,ingredient,updated_at) VALUES('a','盐','now');INSERT INTO ai_usage(id,account_id,day,started_at,model,status) VALUES('use','a','today','now','local','ok')");
+  for(const id of ['a','b']) {
+    sql.prepare("INSERT INTO payment_orders(id,account_id,provider,product_id,amount_minor,currency,status,created_at,expires_at,transaction_id,updated_at) VALUES(?,?,'fixture','fixture-product',1,'CNY','paid',1,10,?,1)").run('order-'+id,id,'private-transaction-'+id);
+    sql.prepare("INSERT INTO subscriptions(account_id,tier,status,starts_at,ends_at,updated_at) VALUES(?,'plus','active',1,10,1)").run(id);
+  }
+  let cursor:string|null=null;const billingRows:unknown[]=[];
+  do{const response=await api.GET(req('a',undefined,'?view=export'+(cursor?'&cursor='+cursor:'')));const pg=await response.json() as {table:string;rows:unknown[];next:string|null};if(['subscriptions','payment_orders'].includes(pg.table))billingRows.push(...pg.rows);cursor=pg.next;}while(cursor);
+  assert.equal(billingRows.length,2);assert.match(JSON.stringify(billingRows),/order-a/);assert.doesNotMatch(JSON.stringify(billingRows),/order-b|private-transaction/);
   const ok=await api.POST(req('a',body));assert.equal(ok.status,200);assert.match(ok.headers.get('set-cookie')??'',/Max-Age=0/);for(const table of ['auth_sessions','account_imports','cloud_favorites','meal_history','meal_versions','food_memory','ai_usage','account_memory_settings'])assert.equal(count(table),0);assert.equal(count('auth_sessions','b'),1);assert.equal((await api.GET(req('a',undefined,'?view=export'))).status,401);assert.equal(verified,3);assert.equal(deleted,1);assert.equal(sql.prepare('SELECT count(*) n FROM provider_erasure_queue').get()?.n,0);
 });
+test('erasure detaches platform budget exposure without resetting the global spend ceiling',async t=>{
+  t.mock.method(globalThis,'fetch',async(input:string)=>input.endsWith('/verify')?Response.json({access_token:'fixture',user:{id:subject,email:'a@example.com',email_confirmed_at:'yes'}}):new Response(null,{status:200}));
+  sql.exec("INSERT INTO ai_usage(id,day,started_at,model,status,account_id,plan_id,provider_id,subscription_tier,reserved_cost_e8) VALUES('audit','day','now','m','ok','a','plan','provider-ref','plus',500)");
+  const r=await api.POST(req('a',{action:'delete',confirmation:'永久注销我的账号',code:'012345'}));assert.equal(r.status,200);
+  const row=sql.prepare("SELECT account_id,plan_id,provider_id,subscription_tier,reserved_cost_e8 FROM ai_usage WHERE id='audit'").get()!;
+  assert.deepEqual(Object.values(row),[null,null,null,null,500]);assert.equal(count('auth_sessions','b'),1);
+});
+
 test('upstream outage leaves durable reconciliation request, no remaining D1 session',async t=>{
   t.mock.method(globalThis,'fetch',async(input:string)=>input.endsWith('/verify')?Response.json({access_token:'secret',user:{id:subject,email:'a@example.com',email_confirmed_at:'yes'}}):new Response(null,{status:503}));
   const r=await api.POST(req('a',{action:'delete',confirmation:'永久注销我的账号',code:'012345'}));assert.equal(r.status,202);assert.deepEqual(await r.json(),{deleted:true,providerPending:true});assert.equal(count('auth_sessions'),0);assert.equal(sql.prepare('SELECT subject FROM provider_erasure_queue').get()?.subject,subject);

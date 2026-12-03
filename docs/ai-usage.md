@@ -1,13 +1,13 @@
 # AI 用量账本与真实验收
 
-本账本覆盖使用服务端托管 DeepSeek 密钥的调用；本地计算不消耗模型额度。不要用此表估算用户自带密钥或其他供应商的账单。先在目标 D1 应用 `drizzle/0001_ai_usage_audit.sql`；旧记录保留，不补造关联 ID、延迟、价格或用量。
+阶段 7 起，现有 `ai_usage` 账本统一记录托管 DeepSeek **和通义千问**；本地计算及自带密钥不扣平台额度。应用至 `0006_billing.sql` 后再发布新 Worker。旧记录保留，不补造账号、套餐、价格或 Token。精确额度、失败及预算策略见[会员与共享 AI 额度](membership.md)。
 
 ## 路由集成约定
 
 - 客户端每次生成一个随机 UUID 作为 `planId`；同一计划替换时复用。每次独立操作另生成 `requestId`；同次双击/重发复用相同 UUID。两者不是用户 ID，禁止放入姓名、备注等信息。
 - 仅传必要候选和派生目标。对**最终消息数组**先调 `planTokenBudget(messages)`；若返回 null，在预留额度/发请求前返回 413，否则用 `budget.maxOutputTokens` 作为 `max_tokens`。输入按 UTF-8 字节及消息封装留量保守估算；它不是供应商实测 token。总预算 40,000、输入限 32,768、输出限 16,000，保留网络超时且不自动重试。
-- 发出请求前 `entry = await reserveDeepSeekCall({requestId, planId, operation:'generate', model})`；真实 AI 替换传 `replace`，纯本地替换不写账本。不传参数与旧路由兼容，但无法跨次去重或关联替换。每个计划最多 4 次；每日托管调用限额按 UTC+8，原子预留；同 requestId 再次提交返回 409，不再次调用供应商。
-- 先读 `usage = readTokenUsage(providerResult.usage)`，再解析菜谱；`finally` 中 `await recordDeepSeekCall(entry, providerResult, usage, outcome)`。成功标记 `ok`；失败传枚举错误码，不传异常消息。建议响应加 `{requestId:entry.id,planId:entry.planId}`（错误响应同理），保留原有字段。`id` 即本地 requestId；`provider_id` 和 `provider_model` 来自应答，`model` 是实际请求模型。`latency_ms` 包含预留至解析/校验结束的服务端耗时，不是推理时间。
+- 两种共享模型都先调用 `reserveSharedCall`，传入已验证账号、供应商、可信模型、请求 ID、计划 ID 和 Token 预留上界；本地规划/BYOK 不创建消费者额度预留。按北京时间检查用户与全站限额；重复 ID 返回 409，不再次请求上游。
+- 先读取供应商用量，再验证模型输出。通过 `settleSharedCall` 提交成功或失败结果，结算成功后才向用户返回成功。`id` 为本地请求 ID，成功时以 `usageId` 关联历史；供应商报告的 ID、模型和耗时独立保存。处理中的预算上界不是实际费用。
 - 未报告字段存 NULL，显式 0 才是 0。即使 JSON 解析或营养校验失败也保留已返回的用量。超时、无响应、挂起、非 2xx 没有可读取的 usage 时，费用未知，不能当作免费。挂起行应与供应商控制台对账。
 
 ## 价格与统计

@@ -35,7 +35,7 @@ type TestPayloads = {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const names: ApiName[] = ['plan', 'places', 'config', 'profile/check-recipes', 'fitness','memory'];
 const routes = {} as Record<ApiName, ApiRoute>;
-const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY"];
+const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "AI_DAILY_BUDGET_CNY_E8", "AI_MAX_CNY_E8_PER_TOKEN", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY"];
 const originalEnvironment = new Map(environmentKeys.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
 let temporaryDirectory = "";
@@ -243,6 +243,7 @@ test("the public DeepSeek plan records exact provider usage without assigning un
   assert.equal(usage?.total_tokens, 2400);
   assert.equal(usage?.provider_id, "model-request-1");
   assert.equal(usage?.status, "ok");
+  assert.equal(usage?.billing_status,'charged'); assert.equal(usage?.provider,'deepseek');
   assert.equal(usage?.off_peak_cny_e8, null);
   assert.equal(usage?.peak_cny_e8, null);
   assert.equal(usage?.pricing_version, null);
@@ -262,6 +263,7 @@ test("a rejected plan keeps its billed tokens and missing usage stays unknown", 
   await post("plan", { preferences });
   const [rejected, missing] = ledger.prepare("SELECT * FROM ai_usage ORDER BY rowid").all();
   assert.equal(rejected.status, "AI_OUTPUT_TRUNCATED");
+  assert.equal(rejected.billing_status,'released'); assert.equal(missing.billing_status,'charged');
   assert.equal(rejected.total_tokens, 1300);
   assert.equal(rejected.cache_hit_tokens, null);
   assert.equal(rejected.off_peak_cny_e8, null);
@@ -291,6 +293,30 @@ test("Qwen JSON mode uses the provider endpoint with thinking disabled", async (
     return modelResponse();
   };
   await post("plan", { preferences, provider: "qwen", apiKey: "test-only" });
+});
+
+test('shared Qwen is pinned, deduplicates across providers, ignores claimed tier and shares daily quota',async()=>{
+  await signInForLedgerTest(); process.env.DASHSCOPE_API_KEY='managed-qwen';process.env.DEEPSEEK_API_KEY='managed-deepseek';
+  let calls=0; globalThis.fetch=async(_url,options)=>{calls++; const payload=JSON.parse(String(options?.body));assert.equal(payload.model,'qwen-plus');return modelResponse();};
+  const requestId=crypto.randomUUID();
+  await post('plan',{preferences,provider:'qwen',apiKey:'managed-qwen',model:'expensive',requestId,tier:'plus'});
+  await post('plan',{preferences,requestId},409,'AI_DUPLICATE_REQUEST');
+  for(let i=0;i<2;i++)await post('plan',{preferences,provider:'qwen'});
+  await post('plan',{preferences,tier:'plus'},429,'AI_QUOTA_LIMIT');assert.equal(calls,3);
+  const rows=ledger.prepare('SELECT * FROM ai_usage').all(); assert.ok(rows.every(r=>r.provider==='qwen' && r.subscription_tier==='free' && r.billing_status==='charged'));
+});
+
+test('shared HTTP errors keep returned usage; settlement error withholds valid response',async()=>{
+  await signInForLedgerTest();process.env.DASHSCOPE_API_KEY='managed-qwen';
+  globalThis.fetch=async()=>Response.json({usage:{total_tokens:45}}, {status:500});
+  await post('plan',{preferences,provider:'qwen'},502,'UPSTREAM_ERROR');
+  assert.equal(ledger.prepare('SELECT total_tokens FROM ai_usage').get()?.total_tokens,45);
+  ledger.exec("CREATE TEMP TRIGGER reject_settlement BEFORE UPDATE ON ai_usage BEGIN SELECT RAISE(ABORT,'ledger failure'); END");
+  try {
+    globalThis.fetch=async()=>modelResponse();
+    await post('plan',{preferences,provider:'qwen'},503,'AI_USAGE_UNAVAILABLE');
+    assert.equal(ledger.prepare('SELECT billing_status FROM ai_usage ORDER BY rowid DESC LIMIT 1').get()?.billing_status,'reserved');
+  } finally {ledger.exec('DROP TRIGGER reject_settlement');}
 });
 
 test("AI rejects ingredient exclusions including aliases", async () => {

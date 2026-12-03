@@ -23,6 +23,7 @@ export function readTokenUsage(value: unknown): TokenUsage | null {
   const outputTokens = tokenCount(raw.completion_tokens);
   const totalTokens = tokenCount(raw.total_tokens);
   if (inputTokens !== null && outputTokens !== null && totalTokens !== null && totalTokens !== inputTokens + outputTokens) return null;
+  if (totalTokens !== null && (totalTokens < (inputTokens ?? 0) || totalTokens < (outputTokens ?? 0))) return null;
   let cacheHitTokens = tokenCount(raw.prompt_cache_hit_tokens) ?? tokenCount(fields(raw.prompt_tokens_details).cached_tokens);
   let cacheMissTokens = tokenCount(raw.prompt_cache_miss_tokens);
   if (inputTokens !== null && ((cacheHitTokens ?? 0) + (cacheMissTokens ?? 0) > inputTokens ||

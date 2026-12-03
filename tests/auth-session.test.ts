@@ -13,7 +13,7 @@ const secret = 'test-only-secret-at-least-32-characters';
 const g = globalThis as typeof globalThis & { authFixture?: ReturnType<typeof fixture> };
 function fixture() {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(migration('0002_auth_sessions')); sql.exec(migration('0005_deletion_guards'));
+  for (const file of ['0000_ai_usage','0001_ai_usage_audit','0002_auth_sessions','0003_account_profiles','0004_history_sync_memory','0005_deletion_guards','0006_billing']) sql.exec(migration(file));
   const DB = {
     prepare(query: string) { return { bind(...args: SQLInputValue[]) {
       const stmt = sql.prepare(query);
