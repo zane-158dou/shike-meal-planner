@@ -3,8 +3,14 @@ import { z } from 'zod';
 import type { LogMutation } from './diet-log.ts';
 const number=z.number().finite().nonnegative();
 const nutrients=<T extends z.ZodTypeAny>(n:T)=>z.object({kcal:n,protein:n,carbs:n,fat:n,fiber:n,iron:n,calcium:n,vitaminC:n,sodium:n});
-const result=z.object({databaseVersion:z.string().min(1),perServing:nutrients(number.nullable()),coverage:number.max(1),missing:nutrients(number.int()),status:z.enum(['已核算','部分核算','需要确认食材','未达到规划目标','无可行解'])});
-const ingredient=z.object({name:z.string().trim().min(1),quantity:number,unit:z.string().min(1),category:z.enum(['蔬菜水果','肉蛋水产','主食杂粮','豆奶制品','调味配料']),edibleGrams:number.optional()});
+const result=z.object({databaseVersion:z.string().min(1),perServing:nutrients(number.nullable()),coverage:number.max(1),missing:nutrients(number.int()),status:z.enum(['已核算','部分核算','需要确认食材'])});
+const ingredient=z.object({
+  name:z.string().trim().min(1).max(50),quantity:number.max(50000),unit:z.string().min(1).max(12),
+  category:z.enum(['蔬菜水果','肉蛋水产','主食杂粮','豆奶制品','调味配料']),edibleGrams:number.max(50000).optional(),
+  weightBasis:z.enum(['edible','gross']).optional(),confirmedGramsPerUnit:number.positive().max(50000).optional(),
+  state:z.enum(['raw','cooked','unspecified']).optional(),eaten:z.boolean().optional(),foodId:z.string().min(1).max(64).optional(),
+  labelPer100g:z.object({kcal:number.max(900),protein:number.max(100),carbs:number.max(100),fat:number.max(100)}).optional(),
+});
 const payload=z.object({title:z.string().min(1),status:z.enum(['consumed','skipped']),source:z.enum(['planned','manual']),recipeId:z.string().optional(),ingredients:z.array(ingredient).max(30)});
 const record=z.object({date:z.string().date(),meal:z.enum(['早餐','午餐','晚餐','加餐']),version:number.int().positive(),payload,result:result.nullable(),updatedAt:z.string().datetime(),id:z.string().uuid().optional()});
 const list=z.object({records:z.array(record)}),save=z.object({record}),remove=z.object({deleted:z.literal(true)});
