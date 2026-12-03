@@ -390,6 +390,7 @@ class ShikeBrowserTests(unittest.TestCase):
         mode = page.get_by_label('地图服务', exact=True)
         expect(mode).to_have_value('google')
         page.get_by_label('采购地区', exact=True).select_option('MY')
+        page.get_by_label('地图与采购设置', exact=True).click()
         mode.select_option('auto')  # resolved Google, but only the requested mode may be saved
         self.assertEqual(writes, [])
         page.get_by_role('button', name='保存地图偏好到当前账户').click()

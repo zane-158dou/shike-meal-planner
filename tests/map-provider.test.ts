@@ -42,7 +42,7 @@ test('Amap maps provider IDs, coordinates and distances; Google only offers keyl
 });
 
 test('Google intent uses Table A types only and preserves brand/local text',()=>{
-  for(const [label,type] of [[' Supermarket ','supermarket'],['grocery store','grocery_store'],['Food Store','food_store'],['Butcher Shop','butcher_shop'],['肉铺','butcher_shop'],['超市','supermarket']]) assert.deepEqual(googleSearchIntent(label),{method:'nearby',type});
+  for(const [label,type] of [[' Supermarket ','supermarket'],['PASAR RAYA','supermarket'],['grocery store','grocery_store'],['Food Store','food_store'],['Butcher Shop','butcher_shop'],['肉铺','butcher_shop'],['超市','supermarket']]) assert.deepEqual(googleSearchIntent(label),{method:'nearby',type});
   assert.deepEqual(googleSearchIntent('Asian grocery store'),{method:'nearby',type:'asian_grocery_store'});
   for(const label of ["Lotus's",'AEON','亚洲商店 ABC','Halal butcher','Chinese grocery store','Fresh market','Seafood Market','Bakery Supply Store']) assert.deepEqual(googleSearchIntent(label),{method:'text',query:label});
   assert.deepEqual(googleSearchIntent('水产市场'),{method:'text',query:'Seafood market'});
@@ -64,6 +64,11 @@ test('Embed-only works independently of Places, encodes selection and rejects fo
   const p:MapPlace={id:'fixtureID',name:'Store A&B',address:'',latitude:3,longitude:101,provider:'google',coordinateSystem:'WGS84',category:'',distanceKind:'straight-line',distanceMeters:0};
   const center=gps(101,3), search=new URL(service.embed!(center,'Store A&B',3000));
   assert.equal(search.pathname,'/maps/embed/v1/search');assert.equal(search.searchParams.get('q'),'Store A&B near 3,101');assert.equal(search.searchParams.get('key'),'public-embed');
+  for(const country of [undefined,'MY','SG']) {
+    const nav:URL=new URL(service.directions({...center,country},p,'walk'));
+    assert.equal(nav.searchParams.get('origin'),country==='SG'?'3,101':null);
+    assert.equal(nav.searchParams.get('destination_place_id'),p.id);
+  }
   const place=new URL(service.embed!(center,'',3000,p));assert.equal(place.pathname,'/maps/embed/v1/place');assert.equal(place.searchParams.get('q'),'place_id:fixtureID');
   assert.throws(()=>service.embed!(center,'',3000,{...p,provider:'amap',coordinateSystem:'GCJ02',distanceKind:'nearby'}));assert.equal(new URL(service.directions(center,p,'walk')).searchParams.get('destination_place_id'),p.id);
 });

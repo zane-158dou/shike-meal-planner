@@ -138,3 +138,28 @@ export const dietaryLogs=sqliteTable('dietary_logs',{
 export const dietaryLogTombstones=sqliteTable('dietary_log_tombstones',{
   accountId:owner(),id:text('id').notNull(),
 },t=>[primaryKey({columns:[t.accountId,t.id]})]);
+
+// Immutable version partitions; readers join the singleton pointer, never staging rows.
+export const procurementDatasets = sqliteTable('procurement_datasets', {
+  version: text('version').primaryKey(),
+  importedAt: text('imported_at').notNull(),
+  report: text('report').notNull(),
+});
+export const procurementActive = sqliteTable('procurement_active', {
+  source: text('source').primaryKey(),
+  datasetVersion: text('dataset_version').notNull().references(() => procurementDatasets.version),
+});
+export const procurementPremises = sqliteTable('procurement_premises', {
+  datasetVersion: text('dataset_version').notNull().references(() => procurementDatasets.version),
+  source: text('source').notNull(), countryCode: text('country_code').notNull(),
+  sourcePremiseCode: integer('source_premise_code').notNull(),
+  rawFields: text('raw_fields').notNull(), name: text('name').notNull(), normalizedName: text('normalized_name').notNull(),
+  brandId: text('brand_id'), address: text('address'), rawPremiseType: text('raw_premise_type').notNull(),
+  normalizedCategory: text('normalized_category').notNull(), eligible: integer('eligible').notNull(),
+  state: text('state'), district: text('district'), postcode: text('postcode'), qualityFlags: text('quality_flags').notNull(),
+}, t => [
+  primaryKey({columns: [t.datasetVersion, t.source, t.countryCode, t.sourcePremiseCode]}),
+  index('idx_premise_region').on(t.datasetVersion, t.countryCode, t.state, t.district),
+  index('idx_premise_brand').on(t.datasetVersion, t.countryCode, t.brandId),
+  index('idx_premise_category').on(t.datasetVersion, t.countryCode, t.normalizedCategory),
+]);
