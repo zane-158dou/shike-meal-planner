@@ -5,7 +5,8 @@ root = pathlib.Path(__file__).resolve().parents[1]
 scratch = os.environ.get('PI_SCRATCH_DIR') or None
 artifacts = pathlib.Path(tempfile.mkdtemp(prefix='shike-release-evidence-', dir=scratch))
 print('Screenshots:', artifacts, flush=True)
-users = [(str(uuid.uuid4()), secrets.token_hex(32)) for _ in range(2)]
+# Weekly tests need accounts whose dietary profile and history were not changed by older suites.
+users = [(str(uuid.uuid4()), secrets.token_hex(32)) for _ in range(4)]
 now = int(time.time()*1000)
 env = {k:v for k,v in os.environ.items() if not k.startswith(('SUPABASE_', 'CLOUDFLARE_', 'AI_', 'DEEPSEEK_', 'DASHSCOPE_', 'AMAP_', 'AUTH_RATE_'))}
 env.update(WRANGLER_SEND_METRICS='false', CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV='false', PYTHONUTF8='1')
@@ -36,7 +37,7 @@ with disposable_state() as work:
     args = ['--config',str(root/'dist/server/wrangler.json'),'--local','--persist-to',str(tmp/'db'),'--env-file',str(empty)]
     statements = [p.read_text(encoding='utf8') for p in sorted((root/'drizzle').glob('*.sql'))]
     for i,(account,token) in enumerate(users):
-        digest=hashlib.sha256(token.encode()).hexdigest(); end=now+(3600000 if i==0 else -1000)
+        digest=hashlib.sha256(token.encode()).hexdigest(); end=now+(3600000 if i%2==0 else -1000)
         statements += [f"INSERT INTO auth_accounts(id,issuer,subject,email) VALUES('{account}','local-fixture','{account}','s{i}@example.invalid');",
                        f"INSERT INTO auth_sessions VALUES('{digest}','{account}',{now+3600000});",
                        f"INSERT INTO subscriptions(account_id,tier,status,starts_at,ends_at,updated_at) VALUES('{account}','plus','active',{now-86400000},{end},{now});"]
@@ -58,11 +59,23 @@ with disposable_state() as work:
                 except OSError: pass
                 time.sleep(.25)
             else: raise RuntimeError('Local Worker did not become ready')
-            env.update(SHIKE_RELEASE_ARTIFACTS=str(artifacts),SHIKE_RELEASE_FIXTURE=json.dumps([base,users]))
-            subprocess.run([sys.executable,str(root/'tests/account-release-browser.py')],env=env,cwd=root,check=True,timeout=240)
-            subprocess.run([sys.executable,str(root/'tests/diet-log-browser.py')],env=env,cwd=root,check=True,timeout=180)
+            env['SHIKE_RELEASE_ARTIFACTS']=str(artifacts)
+            scripts=(['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
+                     ['account-release-browser.py','diet-log-browser.py','weekly-browser.py'])
+            for script in scripts:
+                env['SHIKE_RELEASE_FIXTURE']=json.dumps([base,users[2:] if script.startswith('weekly-') else users[:2]])
+                subprocess.run([sys.executable,str(root/'tests'/script)],env=env,cwd=root,check=True,timeout=240)
         finally:
             if worker.poll() is None:
                 if os.name=='nt': subprocess.run(['taskkill','/pid',str(worker.pid),'/T','/F'],stdout=subprocess.DEVNULL,check=False)
                 else: os.killpg(worker.pid,signal.SIGTERM)
                 worker.wait(timeout=15)
+    if '--weekly-bench' in sys.argv:
+        # These two accounts were created only for this local benchmark. Verify zero AI writes, not an inferred token price.
+        account=users[2][0]
+        query=f"SELECT (SELECT count(*) FROM weekly_compute_usage WHERE account_id='{account}') AS admitted, (SELECT count(*) FROM ai_usage WHERE account_id='{account}') AS ai_calls"
+        raw=subprocess.check_output(cli+['d1','execute','DB']+args+['--command',query,'--json'],env=env,cwd=root,encoding='utf8',timeout=60)
+        row=json.loads(raw)[-1]['results'][0]; path=artifacts/'weekly-worker.json'; evidence=json.loads(path.read_text(encoding='utf8'))
+        assert row=={'admitted':len(evidence['cases']),'ai_calls':0}, row
+        evidence.update(usageLedger=row,aiTokens=0);path.write_text(json.dumps(evidence,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
+        print('Verified separate ledger:',row,flush=True)

@@ -5,7 +5,7 @@ export const weeklyLimits = { perHour: 6, perDay: 24, concurrent: 1, globalConcu
 export const plusRequired = () => new ApiError('七天联合营养优化为 Plus 专属功能。',403,'PLUS_REQUIRED');
 export const weeklyUnavailable = () => new ApiError('高级优化服务暂不可用，请稍后重试。',503,'WEEKLY_UNAVAILABLE');
 // A linked paid order must still belong to this account and be paid; never resurrect an old grant.
-const eligible = `${EFFECTIVE_TIER_SQL}='plus' AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id=a.id AND (s.status<>'active' OR (s.source_order_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_orders o WHERE o.id=s.source_order_id AND o.account_id=a.id AND o.status='paid'))))`;
+const eligible = `${EFFECTIVE_TIER_SQL}='plus' AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id=a.id AND s.source_order_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_orders o WHERE o.id=s.source_order_id AND o.account_id=a.id AND o.status='paid'))`;
 export type WeeklyOutcome = 'ok'|'failed'|'timeout'|'cancelled';
 
 export async function reserveWeekly(db:D1Database, account:string, requestId:string, slots:number) {

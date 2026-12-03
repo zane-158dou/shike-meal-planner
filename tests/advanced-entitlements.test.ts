@@ -54,7 +54,7 @@ test('real session, origin, expected owner, subscription windows, grant, role, B
   for(const [s,start,end] of [['active',n-2000,n-1000],['active',n+50000,n+100000],['cancelled',n-1000,n+100000],['expired',n-1000,n+100000]] as const){sub(s,start,end);await expectError(post(),403,'PLUS_REQUIRED');}
   sql.exec("INSERT INTO payment_orders VALUES('refund','a','test','plus',100,'CNY','refunded',1,2,NULL,2)");
   sub('active',n-1000,n+100000,'refund');await expectError(post(),403,'PLUS_REQUIRED');assert.equal(count('weekly_compute_usage'),0);
-  sub('active',n-1000,n+100000);const r=await post();assert.equal(r.status,200,await r.clone().text());
+  for(const valid of ['active','trialing']){sub(valid,n-1000,n+100000);const r=await post();assert.equal(r.status,200,await r.clone().text());}
 });
 
 test('strict size, shape and confirmed profile; no client targets or baseline accepted',async()=>{
