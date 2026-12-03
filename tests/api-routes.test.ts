@@ -35,7 +35,7 @@ type TestPayloads = {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const names: ApiName[] = ['plan', 'places', 'config', 'profile/check-recipes', 'fitness','memory'];
 const routes = {} as Record<ApiName, ApiRoute>;
-const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "AI_DAILY_BUDGET_CNY_E8", "AI_MAX_CNY_E8_PER_TOKEN", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY"];
+const environmentKeys = ["DEEPSEEK_API_KEY", "AI_DAILY_REQUEST_LIMIT", "AI_DAILY_BUDGET_CNY_E8", "AI_MAX_CNY_E8_PER_TOKEN", "DASHSCOPE_API_KEY", "AMAP_WEB_KEY", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_EMBED_KEY"];
 const originalEnvironment = new Map(environmentKeys.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
 let temporaryDirectory = "";
@@ -138,8 +138,19 @@ test("config exposes availability booleans without secret values", async () => {
   process.env.DEEPSEEK_API_KEY = "test-server-secret";
   const response = await routes.config.GET!();
   const data = await response.json();
-  assert.deepEqual(data, { deepseek: true, qwen: false, amap: false });
+  assert.deepEqual(data, { deepseek: true, qwen: false, amap: false, googleMaps: { serverConfigured: false, embedConfigured: false } });
   assert.ok(!JSON.stringify(data).includes("secret"));
+});
+
+test("Google configuration is independent and never publishes credential values", async () => {
+  for (const [server, embed] of [["server-fixture", ""], ["", "embed-fixture"], ["server-fixture", "embed-fixture"], ["shared-fixture", "shared-fixture"]]) {
+    process.env.GOOGLE_MAPS_SERVER_KEY = server;
+    process.env.GOOGLE_MAPS_EMBED_KEY = embed;
+    const response = await routes.config.GET!();
+    const body = await response.text();
+    assert.ok(!body.includes("fixture"));
+    assert.deepEqual(JSON.parse(body).googleMaps, { serverConfigured: Boolean(server && server !== embed), embedConfigured: Boolean(embed && server !== embed) });
+  }
 });
 
 test("AI without a configured key returns a clear error and no fake plan", async () => {

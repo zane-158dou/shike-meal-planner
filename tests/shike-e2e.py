@@ -171,6 +171,71 @@ class ShikeBrowserTests(unittest.TestCase):
         actual = json.loads(exported.value.path().read_text(encoding="utf-8"))
         self.assertEqual(actual, LEGACY_WORKSPACE)
 
+    def select_mainland_center(self, page):
+        page.locator('.map-location').click()
+        page.get_by_label('示例城区').select_option(label='深圳福田市民中心')
+
+    def test_overseas_auto_and_manual_preference(self):
+        page = self.open_app()
+        calls = []
+        page.route('**/api/config', lambda r: r.fulfill(json={'amap': True}))
+        page.route('**/api/places', lambda r: (calls.append(r.request.post_data_json), r.fulfill(json={'places': []})))
+        page.add_init_script("Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(cb){cb({coords:{longitude:101.6869,latitude:3.139}})}}});")
+        self.navigate(page, '#map')
+        page.get_by_role('button', name='用当前位置').click()
+        expect(page.get_by_role('link', name='在Google Maps搜索')).to_have_attribute('href', re.compile(r'www.google.com/maps/search'))
+        expect(page.locator('iframe[src*="amap.com"]')).to_have_count(0)
+        self.assertEqual(calls, [])
+        page.get_by_label('地图服务', exact=True).select_option('amap')
+        expect(page.get_by_text('没有找到「超市」门店。', exact=False)).to_be_visible()
+        self.assertEqual(len(calls), 1)
+        page.reload()
+        expect(page.get_by_label('地图服务', exact=True)).to_have_value('amap')
+        expect(page.locator('.map-location')).to_contain_text('选择采购位置')
+        self.assertEqual(len(calls), 1)
+
+    def test_map_preference_account_opt_in_switch_and_logout(self):
+        page = self.open_app()
+        account = ['alice']
+        saved = {'alice': 'google', 'bob': None}
+        writes = []
+        page.add_init_script("localStorage.setItem('shike.map.mode.v1', 'amap')")
+
+        def session(route):
+            user = account[0]
+            route.fulfill(json={'user': {'id': user, 'email': user+'@example.test', 'role': 'user', 'membership': 'free'} if user else None})
+
+        def profile(route):
+            user = route.request.headers['x-shike-expected-account']
+            if route.request.method == 'PUT':
+                body = route.request.post_data_json
+                writes.append((user, route.request.headers['x-shike-profile-version'], body))
+                saved[user] = body['mapMode']
+            route.fulfill(json={'nickname': '', 'dietary': None, 'fitness': None, 'current': None, 'history': [], 'updatedAt': 'v2' if writes else 'v1', 'mapMode': saved[user]})
+
+        page.route('**/api/auth/session', session)
+        page.route('**/api/profile', profile)
+        page.goto(BASE_URL+'/#map')
+        mode = page.get_by_label('地图服务', exact=True)
+        expect(mode).to_have_value('google')
+        page.get_by_label('采购地区', exact=True).select_option('MY')
+        mode.select_option('auto')  # resolved Google, but only the requested mode may be saved
+        self.assertEqual(writes, [])
+        page.get_by_role('button', name='保存地图偏好到当前账户').click()
+        expect(page.get_by_text('已保存地图服务偏好到当前账户。')).to_be_visible()
+        self.assertEqual(writes, [('alice', 'v1', {'mapMode': 'auto'})])
+        self.assertEqual(page.evaluate("localStorage.getItem('shike.map.mode.v1')"), 'amap')
+        mode.select_option('google')  # unsaved draft must not cross accounts
+        account[0] = 'bob'
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(mode).to_have_value('auto')
+        expect(page.get_by_label('采购地区', exact=True)).to_have_value('')
+        account[0] = None
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(mode).to_have_value('amap')
+        expect(page.get_by_role('button', name='保存地图偏好到当前账户')).to_have_count(0)
+        self.assertEqual(len(writes), 1)
+
     def test_mobile_plan_shopping_and_keyless_amap(self):
         page = self.open_app()
         self.navigate(page)
@@ -187,8 +252,9 @@ class ShikeBrowserTests(unittest.TestCase):
         page.reload()
         expect(item).to_be_checked()
         page.locator(".shopping-mobile-action").get_by_role("button", name="找附近超市").tap()
+        self.select_mainland_center(page)
         page.get_by_role("group", name="门店类型").get_by_role("button", name="菜市场", exact=True).click()
-        link = page.get_by_role("link", name="在高德搜索", exact=True)
+        link = page.get_by_role("link", name="在高德地图搜索", exact=True)
         expect(link).to_be_visible()
         url = urlparse(link.get_attribute("href"))
         self.assertTrue(url.hostname.endswith("amap.com"))
@@ -234,6 +300,7 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(tokens.get_by_text("374", exact=True)).to_be_visible()
         expect(tokens.get_by_text("190", exact=True)).to_be_visible()
         page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购").click()
+        self.select_mainland_center(page)
         expect(page.get_by_role("heading", name="测试社区超市")).to_be_visible()
         page.get_by_role("button", name="驾车").click()
         navigation_url = page.get_by_role("link", name="导航到测试社区超市").get_attribute("href")
@@ -310,6 +377,7 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(page.get_by_role("textbox", name="AI 用餐需求")).to_have_value("少盐")
         expect(page.locator(".menu-recipe .recipe-title").first).to_have_text(original)
         page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购").click()
+        self.select_mainland_center(page)
         expect(page.get_by_role("alert")).to_have_text("测试门店查询失败。")
         expect(page.get_by_role("link", name="在高德搜索「超市」")).to_be_visible()
         page.get_by_role("button", name="用当前位置").click()
@@ -348,6 +416,7 @@ class ShikeBrowserTests(unittest.TestCase):
 
         page.route("**/api/places", collect)
         self.navigate(page, "#map")
+        self.select_mainland_center(page)
         page.get_by_role("button", name="设置", exact=True).click()
         page.get_by_role("dialog").get_by_role("button", name="高德地图", exact=True).click()
         key_field = page.get_by_label("高德 Web 服务 API Key")
@@ -364,7 +433,10 @@ class ShikeBrowserTests(unittest.TestCase):
 
     def test_worker_no_longer_exposes_import_route_or_configuration(self):
         page = self.open_app()
-        self.assertEqual(set(page.request.get(f"{BASE_URL}/api/config").json()), {"deepseek", "qwen", "amap"})
+        config = page.request.get(f"{BASE_URL}/api/config").json()
+        self.assertEqual(set(config), {"deepseek", "qwen", "amap", "googleMaps"})
+        self.assertEqual(set(config["googleMaps"]), {"serverConfigured", "embedConfigured"})
+        self.assertTrue(all(isinstance(v, bool) for v in config["googleMaps"].values()))
         self.assertEqual(page.request.post(f"{BASE_URL}/api/mealie", data={}).status, 404)
 
     def test_fitness_plan_preserves_session_privacy_and_shows_targets(self):

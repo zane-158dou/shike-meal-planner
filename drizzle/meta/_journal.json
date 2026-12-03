@@ -50,6 +50,20 @@
       "when": 1796256103499,
       "tag": "0006_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796275347160,
+      "tag": "0007_map_api_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796275755050,
+      "tag": "0008_profile_map_mode",
+      "breakpoints": true
     }
   ]
 }

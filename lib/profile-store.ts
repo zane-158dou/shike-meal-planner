@@ -28,10 +28,12 @@ const patchSchema = z.object({ nickname: z.string().trim().max(40).optional(), d
   }).strict().optional(),
 }).strict().refine(v => Object.keys(v).length > 0);
 
+// Separate strict patch: a map preference cannot carry region, coordinates, or other profile edits.
+const mapPatchSchema = z.object({mapMode:z.enum(['auto','amap','google'])}).strict();
 function preparePatch(raw: unknown) {
-  const parsed = z.union([patchSchema, defaultsPatchSchema]).safeParse(raw);
+  const parsed = z.union([mapPatchSchema, patchSchema, defaultsPatchSchema]).safeParse(raw);
   if (!parsed.success) throw new ApiError('档案字段或长度不正确。');
-  if ('defaults' in parsed.data) return parsed.data;
+  if ('defaults' in parsed.data || 'mapMode' in parsed.data) return parsed.data;
   const { nickname, dietary, fitness } = parsed.data;
   if (!fitness) return { nickname, dietary };
   try {
@@ -86,10 +88,10 @@ export function getNutritionSnapshotForAccount(id:string, snapshotId:string):Pro
     return row ? decodeSnapshot(row) : null;
   });
 }
-type Row = { nickname:string; dietary:string|null; updatedAt:string; id:string; createdAt:string; formulaVersion:string; input:string; result:string };
+type Row = { nickname:string; mapMode:ProfileData['mapMode']; dietary:string|null; updatedAt:string; id:string; createdAt:string; formulaVersion:string; input:string; result:string };
 async function finish(db:D1Database, id:string, writes:D1PreparedStatement[], guarded=false):Promise<ProfileData> {
   const rows = await db.batch<Row>([...writes,
-    db.prepare('SELECT nickname,dietary,updated_at AS updatedAt FROM account_profiles WHERE account_id=?').bind(id),
+    db.prepare('SELECT nickname,map_mode AS mapMode,dietary,updated_at AS updatedAt FROM account_profiles WHERE account_id=?').bind(id),
     db.prepare(`SELECT id,created_at AS createdAt,formula_version AS formulaVersion,input,result FROM nutrition_snapshots
       WHERE account_id=? ORDER BY seq DESC LIMIT 20`).bind(id),
   ]);
@@ -98,7 +100,7 @@ async function finish(db:D1Database, id:string, writes:D1PreparedStatement[], gu
   if(guarded && !rows[0].meta.changes) throw new ApiError('另一设备已更新档案，请重新读取后再编辑。',409,'PROFILE_VERSION_CONFLICT');
   const history = rows[writes.length+1].results.map(decodeSnapshot);
   const current = history[0] ?? null;
-  return { nickname:p?.nickname ?? '', dietary:p?.dietary ? JSON.parse(p.dietary) : null, updatedAt:p?.updatedAt ?? null,
+  return { nickname:p?.nickname ?? '', mapMode:p?.mapMode ?? null, dietary:p?.dietary ? JSON.parse(p.dietary) : null, updatedAt:p?.updatedAt ?? null,
     fitness:current?.input ?? null, current, history };
 }
 
@@ -109,6 +111,13 @@ export async function putProfile(id:string, raw:unknown, expected:string|null=nu
     const now = new Date().toISOString();
     const guard=`WHERE ? IS NULL OR ?=coalesce((SELECT updated_at FROM account_profiles WHERE account_id=?),'empty')`;
     const nextTime=`CASE WHEN excluded.updated_at>updated_at THEN excluded.updated_at ELSE strftime('%Y-%m-%dT%H:%M:%fZ',updated_at,'+0.001 seconds') END`;
+    if ('mapMode' in patch) {
+      if (!expected) throw new ApiError('需要档案版本。', 409, 'PROFILE_VERSION_CONFLICT');
+      const write = db.prepare(`INSERT INTO account_profiles(account_id,map_mode,updated_at) SELECT ?,?,? ${guard}
+        ON CONFLICT(account_id) DO UPDATE SET map_mode=excluded.map_mode,updated_at=${nextTime}`)
+        .bind(id,patch.mapMode,now,expected,expected,id);
+      return finish(db,id,[write],true);
+    }
     if ('defaults' in patch) {
       const { defaults, softPatch = {} } = patch;
       const initial: DietaryProfile = { defaults, hard: constraintSchema.parse({}), soft: { ...emptySoft, ...softPatch } };

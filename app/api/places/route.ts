@@ -16,7 +16,7 @@ const AMAP_ERRORS: Record<string, string> = {
 
 function coordinates(value: unknown): { lng: number; lat: number } | null {
   const parts = providerText(value).split(",");
-  if (parts.length !== 2) return null;
+  if (parts.length !== 2 || parts.some(part => !part.trim())) return null;
   const lng = Number(parts[0]);
   const lat = Number(parts[1]);
   return Number.isFinite(lng) && Number.isFinite(lat) && Math.abs(lng) <= 180 && Math.abs(lat) <= 90 ? { lng, lat } : null;
@@ -51,7 +51,11 @@ export async function POST(request: Request) {
         const point = coordinates(item.location);
         const province = providerText(item.province);
         const cityName = providerText(item.city) || (/^(北京|上海|天津|重庆)市?$/.test(province) ? province : "");
-        return point ? [{ name: providerText(item.formatted_address) || address, ...point, level: providerText(item.level), city: cityName }] : [];
+        // Only infer region from structured Amap administrative codes, not address text.
+        const adcode = providerText(item.adcode);
+        const country = /^\d{6}$/.test(adcode) ? ({'81':'HK','82':'MO','71':'TW'}[adcode.slice(0,2)] ??
+          (/^(?:1[1-5]|2[1-3]|3[1-7]|4[1-6]|5[0-4]|6[1-5])/.test(adcode) ? 'CN' : undefined)) : undefined;
+        return point ? [{ name: providerText(item.formatted_address) || address, ...point, level: providerText(item.level), city: cityName, country }] : [];
       });
       return jsonResponse({ locations, source: "amap" });
     }
