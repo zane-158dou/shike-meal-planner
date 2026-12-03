@@ -1,8 +1,8 @@
 # 食刻 · SHIKE
 
-**把用餐计划变成食材清单，再用高德地图找到附近的采购地点。**
+**把用餐计划变成食材清单，再按实际采购地点，用高德或 Google Maps 找到附近门店。**
 
-食刻是面向家庭日常采购的独立 Web 应用，也是「阿里黑客 song」项目的高德地图首版。它提供可直接使用的本地菜谱规划、食材汇总与采购勾选，并可选连接 AI 模型和高德 Web 服务。
+食刻为家庭和健身人群提供本地菜谱规划、食材汇总与采购勾选；可选连接 AI 模型和地图服务。以下说明对应本分支，不代表生产 Site 已上线此版本。
 
 - **已部署 Site：** <https://shike-amap-zane.my-team-3593.chatgpt.site>（访问权限由 Sites 管理）
 - **GitHub 源码：** <https://github.com/zane-158dou/shike-meal-planner>
@@ -21,9 +21,9 @@
 1. 在「计划」输入用餐需求，或打开「用餐偏好」调整人数、餐次、日数、时间、预算和排除食材。
 2. 选择「AI 定制计划」或「本地菜谱规划」。在按日期分组的菜单中查看做法，也可换一道。
 3. 在「清单」查看合并后的食材用量，勾选已买到或家中已有的食材。换菜后，清单会保留用量仍足够的已购项，并提示哪些食材需要重新确认。
-4. 在「采购」设置位置和搜索关键词。有高德 Web 服务时可查看门店及搜索距离、选择方式并导航，也可直接在高德搜索。
+4. 在「采购」选择地区、定位或手动输入位置，确认关键词及半径后搜索。Auto 依据采购地点选择地图；判断不清时由你选择，也可随时手动切换。
 
-基础流程不要求配置 AI 或高德开发者 Key。首次进入时地图使用**明确标记的示例城区**；请先切换为自己的位置，再做出采购决定。
+无需自行提供 Google Key。没有运营方 Key 或额度耗尽时，仍可在外部地图继续搜索或导航。默认不会对深圳示例位置发起搜索。参见[双地图集成](docs/google-maps-integration.md)、[用量与成本 SQL](docs/map-api-usage.md)、[验收、发布及回滚](docs/map-release-checklist.md)。
 
 ## 已实现的功能
 
@@ -36,7 +36,7 @@
 | 采购清单 | 按类别查看、勾选、隐藏已购、追加与删除自定义食材、复制或下载文本 | 勾选表示用户自己的采购进度，不代表商家已确认库存 |
 | 计划保存 | 在当前浏览器保存计划、个人菜谱与采购进度，支持导出和恢复食刻备份 | 使用 `localStorage`，没有跨设备云同步 |
 | 高德采购地图 | 官方嵌入式周边搜索，设置关键词与半径，打开高德地图 | 直接展示高德结果；不编造商家、库存、价格或到达时间 |
-| 定位 | 用户点击后申请浏览器定位；选择示例城区；手动输入高德坐标 | 浏览器 GPS 坐标在境内做近似 WGS84→GCJ-02 转换；也可直接使用高德坐标 |
+| 定位与 Google 采购地图 | 按需授权定位、海外地址候选、显式坐标系、附近与品牌搜索、卡片导航 | 海外使用原始 WGS84；Google 卡片标注直线距离，不等于步行里程；不提供实时库存或食品认证 |
 | 高德增强查询 | 配置 Web 服务 Key 后，查询结构化门店列表、解析地址、生成步行/驾车/公交路线链接 | 门店距离是周边搜索返回距离，不能当作实际步行距离 |
 | 可选 AI 定制 | 连接 DeepSeek 或通义千问，按自然语言说明生成结构化餐次和菜谱 | 只在用户点击 AI 按钮时调用；模型失败会报错，不用本地规则冒充成功 |
 
@@ -66,7 +66,7 @@ https://www.amap.com/ssr/embed/search
 | 周边门店搜索 | `GET https://restapi.amap.com/v3/place/around` |
 | 官方 GPS 坐标转换 | `GET https://restapi.amap.com/v3/assistant/coordinate/convert` |
 
-浏览器界面的无 Key 定位使用本地近似转换。导航链接使用高德经纬度；预设位置和手动输入位置均按 GCJ-02 处理。高德地图主要服务中国境内采购场景，境外地点的 POI 与导航覆盖需以高德实际结果为准。
+高德导航使用适用的高德坐标；境内浏览器 GPS 在高德调用边界近似转换，手工坐标须指定坐标系。Google 海外场景不使用 GCJ-02 偏移坐标；只有不兼容坐标时需要重新定位。
 
 地图页始终保留「在高德打开」入口，便于嵌入页因网络或浏览器限制无法加载时继续使用。高德 PC 网页搜索与移动端对 `center` 参数的支持不同，因此电脑外链按城市检索；精确周边范围以嵌入地图或 Web 服务返回为准。
 
@@ -137,6 +137,10 @@ npm start
 | `DEEPSEEK_API_KEY` | DeepSeek 模型服务 Key |
 | `DASHSCOPE_API_KEY` | 阿里云百炼 / 通义千问服务 Key |
 | `AMAP_WEB_KEY` | 高德「Web 服务」类型 Key |
+| `GOOGLE_MAPS_SERVER_KEY` / `GOOGLE_MAPS_EMBED_KEY` | 服务端 Places/Geocoding 与公开受限 Embed 凭据，必须分开 |
+| `AUTH_RATE_SECRET` | 至少 32 个字符的服务器秘密，签名游客会话与限流桶 |
+| `GOOGLE_NEARBY_DAILY_LIMIT` / `GOOGLE_TEXT_SEARCH_DAILY_LIMIT` / `GOOGLE_GEOCODING_DAILY_LIMIT` | 各接口每日硬上限，未设置时依次为 50 / 50 / 100 |
+| `GOOGLE_MAPS_RATE_LIMIT_PER_MINUTE` | 付费地图接口合计每分钟上限，未设置时为 10；0 停止发送 |
 
 Key 不应写入源码、`NEXT_PUBLIC_*`、GitHub 或 `.openai/hosting.json`。本地 `.env*` / `.dev.vars*` 已列入 Git 忽略规则。配置的存在不等于凭据已验证，需要实际发起对应操作才能确认服务可用。
 
@@ -155,7 +159,7 @@ npm run build
 
 测试文件通过 Node 直接执行 TypeScript，因此项目的 `noEmit` 类型检查需允许 `.ts` 扩展名导入，即 `allowImportingTsExtensions: true`。
 
-浏览器端到端测试需要 Python 3.11+ 和 Playwright。运行 `npm start` 后，在另一终端执行以下命令。默认测试 `http://127.0.0.1:8787`，可通过 `SHIKE_E2E_URL` 指定本地测试地址。AI 和高德增强结果由测试提供，可在未配置服务密钥的环境运行。
+浏览器端到端测试需要 Python 3.11+ 和 Playwright。运行 `npm start` 后在另一终端执行以下命令，默认测试 `http://127.0.0.1:8787`；用 `SHIKE_E2E_URL` 指定其他本地地址。AI、高德及 Google 上游使用测试数据。真实 Google 验收须另外授权，见[低调用量步骤](docs/map-release-checklist.md)。
 
 ```bash
 python -m pip install playwright
@@ -173,9 +177,10 @@ python tests/shike-e2e.py
 | `app/globals.css` | 响应式视觉样式 |
 | `lib/meal-engine.ts` | 内置菜谱、本地筛选、换菜与食材合并 |
 | `lib/amap.ts` | 高德链接、示例位置、采购类别建议与坐标转换 |
-| `app/api/config/route.ts` | 仅返回服务是否配置，不返回 Key |
+| `app/api/config/route.ts` | 提供能力状态；唯一允许返回的凭据是域名/API 受限的公开 Embed Key，绝不返回 Server Key |
 | `app/api/plan/route.ts` | 可选模型规划请求和返回数据验证 |
 | `app/api/places/route.ts` | 可选高德地址解析、周边查询与坐标转换 |
+| `app/api/google-places/route.ts` | 单次受配额保护的地址、类型或文本查询，不公开原始响应 |
 | `lib/server-helpers.ts` | 请求大小、超时、同源检查、错误与秘密读取边界 |
 | `worker/index.ts` | Cloudflare Worker 入口 |
 | `tests/` | 核心逻辑、API 与浏览器端到端测试 |
@@ -199,7 +204,7 @@ python tests/shike-e2e.py
 
 - 默认计划与采购勾选保留在当前浏览器；清理浏览器数据会删除本机保存内容，可先导出备份。
 - AI 提示与偏好仅在点击 AI 定制时发往所选模型；模型 Key 通过本站服务端转发到固定服务商地址。
-- 定位需要用户主动点击并授权；加载高德地图或发起高德查询时，搜索位置会传给高德。
+- 定位只在主动授权后使用。查地址、搜门店、展开嵌入或跳转时，地址、关键词或位置会送至所选地图服务；不发送给 AI。账户仅在主动保存时同步地图模式。见[定位隐私与使用条款](public/map-privacy.html)。
 - 会话中填写的 API Key 和位置不进入计划导出文件，也不写入本地计划存储。
 - 应用没有实现盒马/淘宝闪购下单、Agent Pay、自动扣款、库存跟踪或真实商品比价。
 
@@ -207,7 +212,7 @@ python tests/shike-e2e.py
 
 - 界面、原创菜谱和 SVG 插画为食刻项目编写。
 - 旧版个人菜谱可能包含 Mealie 来源信息。Mealie 的协议与版权信息见 [Mealie 官方仓库](https://github.com/mealie-recipes/mealie)。
-- 地图、POI、路线及高德品牌属于相应权利方，实际使用遵守[高德开放平台文档和条款](https://developer.amap.com/)。
+- 地图、POI 和品牌属于相应权利方。请参阅[高德开放平台](https://developer.amap.com/)、[Google Maps 使用条款](https://maps.google.com/help/terms_maps/)和[Google 隐私政策](https://policies.google.com/privacy)。
 - UI 图标使用 [Lucide](https://lucide.dev/)，运行时主要依赖 React、[Vinext](https://github.com/cloudflare/vinext) 和 Cloudflare Workers；各依赖遵循其各自许可。
 - 仓库保留 `vendor/` 与 `scripts/vite/` 中第三方附带的许可说明。本文不替项目所有者新增源码授权协议。
 

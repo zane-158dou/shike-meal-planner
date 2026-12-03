@@ -10,7 +10,8 @@ export async function GET() {
     runtimeSecret("GOOGLE_MAPS_SERVER_KEY"),
     runtimeSecret("GOOGLE_MAPS_EMBED_KEY"),
   ]);
+  const publicEmbedKey = googleEmbed && googleEmbed !== googleServer ? googleEmbed : undefined;
   return jsonResponse({ deepseek: Boolean(deepseek), qwen: Boolean(qwen), amap: Boolean(amap),
-    googleMaps: { serverConfigured: Boolean(googleServer && googleServer !== googleEmbed), embedConfigured: Boolean(googleEmbed && googleEmbed !== googleServer) },
+    googleMaps: { serverConfigured: Boolean(googleServer && googleServer !== googleEmbed), embedConfigured: Boolean(publicEmbedKey), publicEmbedKey },
   });
 }

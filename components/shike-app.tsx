@@ -7,7 +7,7 @@ import Image from "next/image";
 import { BookOpen, CalendarDays, ShoppingBasket, MapPin, Settings2, Sparkles, Plus, Minus, Check, ChevronDown, Clock3, Users, RefreshCw, Search, LocateFixed, ExternalLink, Download, Upload, X, Copy, CheckCheck, Navigation, SlidersHorizontal, Store, CircleHelp, ChevronRight, LoaderCircle, KeyRound, CookingPot, Car, Footprints, Bus, Trash2 } from "lucide-react";
 import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, reconcileShoppingChecks, formatQuantity, shoppingText, validatePreferences, containsAvoided, type Preferences, type Recipe, type MealSlot, type ShoppingItem } from "@/lib/meal-engine";
 import { PRESET_LOCATIONS, shoppingSuggestions, validCoordinate } from "@/lib/amap";
-import { amapProvider, googleProvider, type MapCandidate, type MapPlace } from '@/lib/map-provider';
+import { amapProvider, configuredGoogleProvider, type MapCandidate, type MapPlace } from '@/lib/map-provider';
 import { mapMode, mapPreferenceKey, resolveMap, type CoordinateSystem, type MapMode, type PurchaseLocation } from '@/lib/map-location';
 import { readShareArchive, restoreShareArchive } from "@/lib/recipe-archive";
 import { RecipeShare } from "./recipe-share";
@@ -24,9 +24,10 @@ import { HistoryLibrary } from './history-library';
 import { Journal, newTrack, historyRequest, type Saved, type Favorite, type Source, type Track, type SyncState } from './history-client';
 
 type View = "plan" | "shopping" | "map" | "recipes";
-type PlaceQuery = { location: PurchaseLocation|null; keyword: string; radius: number };
-type PlaceSearch = { query: PlaceQuery; revision: number; places: MapPlace[]; error: string };
-type Config = {deepseek:boolean;qwen:boolean;amap:boolean};
+type Flight = {key:string; controller:AbortController};
+type PlaceSearch = {scope:object; keyword:string; places:MapPlace[]; error:string};
+type Config = {deepseek:boolean;qwen:boolean;amap:boolean;googleServer?:boolean;embedKey?:string};
+const regions:Record<string,string>={CN:'中国大陆',HK:'中国香港',MO:'中国澳门',TW:'中国台湾',MY:'马来西亚',SG:'新加坡',GB:'英国',US:'美国',JP:'日本',AU:'澳大利亚'};
 type Provider = "deepseek" | "qwen";
 type SettingsTab = "ai" | "map" | "data";
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [{id:"ai",label:"AI 规划"},{id:"map",label:"高德地图"},{id:"data",label:"计划备份"}];
@@ -68,17 +69,12 @@ function recipePresentation(recipe: Recipe): Recipe {
   };
 }
 
-function AmapDisclosure({ src, onOpen, children }: { src: string; onOpen: () => void; children?: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return <details className="map-disclosure" onToggle={event => {
-    const expanded = event.currentTarget.open;
-    if (expanded) onOpen();
-    setOpen(expanded);
-  }}>
-    <summary><MapPin size={17}/>查看嵌入地图</summary>
-    {children}
-    {open&&<div className="map-frame"><iframe title="高德地图附近门店" src={src} loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></div>}
-  </details>;
+function MapDisclosure({src,label,open,setOpen,children}:{src:string;label:string;open:boolean;setOpen:(open:boolean)=>void;children?:ReactNode}) {
+  const [full,setFull]=useState(false);
+  const frame=<div className="map-frame"><iframe title={`${label}附近门店`} src={src} loading="lazy" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></div>;
+  return <div className="map-disclosure"><button className="secondary" aria-expanded={open} onClick={()=>setOpen(!open)}><MapPin size={17}/>{open?'收起地图':'查看嵌入地图'}</button>
+    {open&&<>{children}<button className="subtle" onClick={()=>setFull(true)}>全屏查看地图</button>{full?<ShikeDialog className="map-fullscreen" titleId="map-full-title" onDismiss={()=>setFull(false)}><div className="modal-heading"><h2 id="map-full-title">{label}</h2><button className="secondary" onClick={()=>setFull(false)}>退出全屏</button></div>{frame}</ShikeDialog>:frame}</>}
+  </div>;
 }
 
 type Resume = {p:Preferences; note:string; fitness?:FitnessProfile};
@@ -202,12 +198,16 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const [manualName,setManualName]=useState("");
   const [manualLng,setManualLng]=useState("");
   const [manualLat,setManualLat]=useState("");
-  const [keywordInput,setKeywordInput]=useState("超市");
-  const [keyword,setKeyword]=useState("超市");
+  const [draftKeyword,setKeywordInput]=useState<string|null>(null);
+  const [submitted,setKeyword]=useState<string|null>(null);
   const [radius,setRadius]=useState(3000);
   const [placeResult,setPlaceResult]=useState<PlaceSearch|null>(null);
-  const [searchRevision,setSearchRevision]=useState(0);
-  const [routeMode,setRouteMode]=useState<"walk"|"car"|"bus">("walk");
+  const searchFlight=useRef<Flight|null>(null), geoFlight=useRef<Flight|null>(null), gpsEpoch=useRef(0);
+  const [searching,setSearching]=useState(false);
+  const [selectedPlace,setSelectedPlace]=useState<MapPlace>();
+  const [embedRadius,setEmbedRadius]=useState(3000);
+  const [embedOpen,setEmbedOpen]=useState(false);
+  const [routeMode,setRouteMode]=useState<'walk'|'car'|'bus'|'ride'>('walk');
   const [address,setAddress]=useState("");
   const [geoCandidates,setGeoCandidates]=useState<MapCandidate[]>([]);
   const [recipeSearch,setRecipeSearch]=useState("");
@@ -227,11 +227,15 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const checkedRef=useRef(checked);
   const hasAmap=!!amapKey.trim()||config.amap;
   const mapId=useMemo(()=>resolveMap(mode,country,location),[mode,country,location]);
-  const service=useMemo(()=>mapId==='amap'?amapProvider(post,amapKey,hasAmap):mapId==='google'?googleProvider:null,[mapId,amapKey,hasAmap]);
+  const mapPost=useCallback(<T,>(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>post<T>(path,body,signal,'same-origin',member),[member]);
+  const service=useMemo(()=>mapId==='amap'?amapProvider(mapPost,amapKey,hasAmap):mapId==='google'?configuredGoogleProvider(mapPost,!!config.googleServer,config.embedKey||''):null,[mapId,mapPost,amapKey,hasAmap,config.googleServer,config.embedKey]);
+  const defaultKeyword=mapId==='google'?'Supermarket':'超市';
+  const keywordInput=draftKeyword??defaultKeyword, keyword=submitted??defaultKeyword;
+  const compatible=!!location&&validCoordinate(location.lng,location.lat)&&((mapId==='amap'&&location.source!=='Google Geocoding')||(mapId==='google'&&location.coordinateSystem==='WGS84'));
   const mapLabel=mapId==='amap'?'高德地图':'Google Maps';
-  const compatible=!!location&&validCoordinate(location.lng,location.lat)&&(mapId==='amap'||(mapId==='google'&&location.coordinateSystem==='WGS84'));
-  const placeQuery = useMemo(() => ({ location, keyword, radius }), [location, keyword, radius]);
-  const placeSearch = placeResult?.query === placeQuery && placeResult.revision === searchRevision ? placeResult : null;
+  const scope=useMemo(()=>({service,location,mode,country,current}),[service,location,mode,country,current]);
+  const placeSearch=placeResult?.scope===scope?placeResult:null;
+  const externalUrl=location&&compatible&&service?service.externalSearch(location,keywordInput.trim()||defaultKeyword):mapId==='google'?'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:[keywordInput.trim()||defaultKeyword,regions[country]].filter(Boolean).join(' ')}):'';
   const managedModel = config[provider];
   const hasAI = managedModel || !!apiKey.trim();
   const recipes=useMemo(()=>[...RECIPES,...customRecipes],[customRecipes]);
@@ -242,7 +246,12 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const checkedSet=useMemo(()=>new Set(checked),[checked]);
   const completed=ingredients.filter(i=>checkedSet.has(i.id)).length;
   const remaining=ingredients.length-completed;
-  const suggestions=useMemo(()=>shoppingSuggestions(ingredients.filter(i=>!checkedSet.has(i.id))),[ingredients,checkedSet]);
+  const suggestions=useMemo(()=>{
+    const items=ingredients.filter(i=>!checkedSet.has(i.id));
+    if(resolveMap('auto',country,location)!=='google'&&mapId!=='google')return shoppingSuggestions(items).map(s=>s.keyword);
+    const names=items.map(i=>i.name).join(' '), categories=items.map(i=>i.category).join(' ');
+    return ['Supermarket',/蔬菜|水果/.test(categories)&&'Fresh Market',/肉|牛腩|排骨|鸡腿/.test(names)&&'Butcher Shop',/鱼|虾|蟹|贝|海鲜/.test(names)&&'Seafood Market',/调味/.test(categories)&&'Asian Grocery Store',/面粉|酵母|黄油|烘焙/.test(names)&&'Baking Supply Store',/清真|halal/i.test(names)&&'Halal Butcher'].filter((k):k is string=>!!k);
+  },[ingredients,checkedSet,country,location,mapId]);
   const recipeFilters = ["全部", "中式", "早餐", "家常", "高蛋白", "素食", "快手", ...(customRecipes.length ? [PERSONAL_RECIPES] : [])];
   const activeRecipeFilter = recipeFilters.includes(recipeFilter) ? recipeFilter : "全部";
   const matchingRecipes = recipes.filter(recipe => {
@@ -266,7 +275,8 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     fetch("/api/config",{signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000)])}).then(r=>r.ok?r.json():null).then(d=>{
       if (!d||typeof d!=="object") return;
       const c=d as Record<string,unknown>;
-      const next={deepseek:c.deepseek===true,qwen:c.qwen===true,amap:c.amap===true};
+      const google=c.googleMaps as {serverConfigured?:unknown;embedConfigured?:unknown;publicEmbedKey?:unknown}|undefined;
+      const next={deepseek:c.deepseek===true,qwen:c.qwen===true,amap:c.amap===true,googleServer:google?.serverConfigured===true,embedKey:google?.embedConfigured===true&&typeof google.publicEmbedKey==='string'?google.publicEmbedKey:''};
       setConfig(next);
       if(!next.deepseek&&next.qwen)setProvider("qwen");
     }).catch(()=>{}).finally(()=>{if(!request.signal.aborted)setConfigReady(true);});
@@ -293,30 +303,18 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     return () => window.removeEventListener("hashchange", updateView);
   }, [setView]);
 
-  useEffect(() => {
-    if (view !== 'map' || !service?.nearby || !placeQuery.location || !compatible) return;
-    const request = new AbortController();
-    let active = true;
-    const timer = window.setTimeout(() => request.abort(), 25_000);
-    const { keyword,radius }=placeQuery;
-    service.nearby(placeQuery.location,keyword,radius,request.signal).then(places => {
-      if (active) setPlaceResult({ query: placeQuery, revision: searchRevision, places, error: "" });
-    }).catch(error => {
-      if (active) setPlaceResult({
-        query: placeQuery,
-        revision: searchRevision,
-        places: [],
-        error: request.signal.aborted || error instanceof TypeError
-          ? "暂时无法查询门店，请重试或在高德查看。"
-          : (error as Error).message,
-      });
-    }).finally(() => window.clearTimeout(timer));
-    return () => {
-      active = false;
-      request.abort();
-      window.clearTimeout(timer);
-    };
-  }, [view, service, compatible, placeQuery, searchRevision]);
+  function clearSearch(){searchFlight.current?.controller.abort();searchFlight.current=null;setSearching(false);setPlaceResult(null);setSelectedPlace(undefined);setEmbedOpen(false);}
+  function clearGeo(){geoFlight.current?.controller.abort();geoFlight.current=null;setGeocoding(false);setGeoCandidates([]);}
+  useEffect(()=>()=>{
+    searchFlight.current?.controller.abort();searchFlight.current=null;
+    geoFlight.current?.controller.abort();geoFlight.current=null;
+    gpsEpoch.current++;
+  },[scope,view]);
+  const [mapSession,setMapSession]=useState({scope,view,mapId});
+  if(mapSession.scope!==scope||mapSession.view!==view){
+    setMapSession({scope,view,mapId});setSearching(false);setGeocoding(false);setLocating(false);setGeoCandidates([]);setSelectedPlace(undefined);setEmbedOpen(false);
+    if(mapSession.mapId!==mapId){setKeywordInput(null);setKeyword(null);setRouteMode('walk');setAddress('');}
+  }
   function navigate(next: View) {
     if (view !== next) window.history.pushState(null, "", `#${next}`);
     setView(next);
@@ -324,11 +322,17 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     window.scrollTo({ top: 0 });
   }
 
-  function searchFor(value: string) {
-    const query = value.trim() || "超市";
-    setKeywordInput(query);
-    setKeyword(query);
-    if (query === keyword) setSearchRevision(revision => revision + 1);
+  async function searchFor(value:string){
+    const query=value.trim()||defaultKeyword, key=JSON.stringify([query,radius]);
+    if(searchFlight.current?.key===key)return;
+    clearSearch();setKeywordInput(query);setKeyword(query);
+    if(!service?.nearby||!location||!compatible||!current())return;
+    const controller=new AbortController(); searchFlight.current={key,controller};setSearching(true);
+    const live=()=>current()&&searchFlight.current?.controller===controller;
+    try{const places=await service.nearby(location,query,radius,AbortSignal.any([controller.signal,AbortSignal.timeout(25000)]));
+      if(live())setPlaceResult({scope,keyword:query,places:places.filter(p=>p?.provider===mapId&&p.id&&p.name&&validCoordinate(p.longitude,p.latitude)),error:''});
+    }catch(e){if(live())setPlaceResult({scope,keyword:query,places:[],error:e instanceof TypeError||e instanceof DOMException?'暂时无法查询门店，可在外部地图继续搜索。':(e as Error).message});}
+    finally{if(live()){searchFlight.current=null;setSearching(false);}}
   }
   function openSettings(tab: SettingsTab = "data"){setAmapKeyDraft(amapKey);setSettingsTab(tab);setSettings(true);setError("");}
   function getPrefs(){return {...draft,avoid:avoidText.split(/[,，、;；\n]/).map(s=>s.trim()).filter(Boolean).slice(0,20)};}
@@ -511,6 +515,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(member||!current())return;if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);if(s.share!==undefined)restoreShareArchive(localStorage,s.share);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setFitnessApplied(null);setPurchaseNotice("");setResetSnapshot(null);setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
   function locate() {
     if (locating) return;
+    const epoch=++gpsEpoch.current;
     setError("");
     if (!navigator.geolocation) {
       setError("浏览器不支持定位。可以选择示例城区或填写坐标。");
@@ -519,19 +524,29 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(position => {
+      if(!current()||epoch!==gpsEpoch.current)return;
       const {longitude:lng,latitude:lat}=position.coords;
-      if(!validCoordinate(lng,lat)){setLocating(false);setError('定位坐标无效，请重新定位。');return;}
+      if(!validCoordinate(lng,lat)){setLocating(false);setLocationOpen(true);setError('定位坐标无效，请重新定位。');return;}
       setLocation({name:'我的当前位置',city:'',lng,lat,source:'GPS',coordinateSystem:'WGS84',accuracyMeters:position.coords.accuracy});
       setLocationOpen(false);
       setLocating(false);
       setToast("已更新采购位置。");
     }, failure => {
+      if(!current()||epoch!==gpsEpoch.current)return;
       setLocating(false);
       setError(failure.code===1 ? "定位未授权。可以选择示例城区或填写坐标。" : "暂时无法定位。可以稍后重试或手动设置位置。");
       setLocationOpen(true);
     }, {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
   }
-  async function geocode(){if(!address.trim()||!service?.geocode)return;setGeocoding(true);try{const rows=await service.geocode(address,location?.city||'');setGeoCandidates(rows);if(!rows.length)setToast('没有找到该地址，请补充城市和街道。');}catch(e){setError((e as Error).message);}finally{setGeocoding(false);}}
+  function closeLocation(){++gpsEpoch.current;setLocating(false);clearGeo();setLocationOpen(false);setError('');}
+  async function geocode(){
+    const key=address.trim();if(!key||!service?.geocode||geoFlight.current?.key===key||!current())return;
+    clearGeo();setError('');const controller=new AbortController();geoFlight.current={key,controller};setGeocoding(true);
+    const live=()=>current()&&geoFlight.current?.controller===controller;
+    try{const rows=await service.geocode(key,mapId==='amap'&&compatible?location?.city||'':'',AbortSignal.any([controller.signal,AbortSignal.timeout(25000)]));if(live()){setGeoCandidates(rows);if(!rows.length)setError('没有找到该地址，请补充城市和街道。');}}
+    catch(e){if(live())setError(e instanceof DOMException||e instanceof TypeError?'暂时无法查找地址，请重试或手动填写坐标。':(e as Error).message);}
+    finally{if(live()){geoFlight.current=null;setGeocoding(false);}}
+  }
   function addItem(){const q=Number(itemQty);if(!itemName.trim()||!Number.isFinite(q)||q<=0||q>50000){setToast("请填写食材名称和有效数量。");return;}if(extras.length>=100){setToast("自定义食材最多 100 项。");return;}setExtras(s=>[...s,{id:`custom-${Date.now()}`,name:itemName.trim().slice(0,50),quantity:q,unit:itemUnit.trim().slice(0,10)||"份",category:"蔬菜水果",recipes:["手动添加"]}]);setItemName("");setItemQty("1");setAddItemOpen(false);setToast("食材已加入清单。");}
   function openRecipe(r:Recipe){setDetail(r);setTargetSlot("");setError("");}
   async function applyRecipe(){if(!detail||!targetSlot||planning||!accountReady)return;if(containsAvoided(detail,preferences.avoid)||(member&&!recipeAllowedByProfile(detail,preferences,profile?.dietary??null))){setError('这道菜不符合饮食限制，请选择其他菜谱。');return;}try{setPlanning('local');const next=slots.map(s=>s.id===targetSlot?{...s,recipe:detail}:s);if(JSON.stringify(slots.find(s=>s.id===targetSlot)?.recipe)===JSON.stringify(detail)){setDetail(null);setToast('该餐次已使用这道菜。');return}if(!await checkLocal(preferences,next))return;swapped(slots.find(s=>s.id===targetSlot)?.recipe,detail);manualOrdinary();updatePurchases(next,preferences.people,'已替换计划中的菜谱。');setSlots(next);setFitnessApplied(null);setPlanSource('自选菜谱组合');setExplanation('');setAiUsage(null);setDetail(null);}catch(e){setError((e as Error).message);}finally{setPlanning(null);}}
@@ -692,9 +707,6 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
           <div className="map-layout">
             <div className="map-main">
               <section className="map-panel" aria-label="采购搜索">
-                <label>地图服务<select aria-label="地图服务" value={mode} disabled={mapSaving} onChange={e=>chooseMapMode(e.target.value)}><option value="auto">自动选择</option><option value="amap">高德地图</option><option value="google">Google Maps</option></select></label>
-                {member&&<><button type="button" className="secondary" disabled={!profile||mapSaving} onClick={()=>void saveMapMode()}>保存地图偏好到当前账户</button><p className="fine-print">只保存地图服务选项，不保存采购地区、地址或定位。</p></>}
-                <label>采购地区<select aria-label="采购地区" value={country} onChange={e=>{setCountry(e.target.value);if(country||resolveMap('auto','',location))setLocation(null);setGeoCandidates([]);}}><option value="">从采购位置判断</option>{Object.entries({CN:'中国大陆',HK:'中国香港',MO:'中国澳门',TW:'中国台湾',MY:'马来西亚',SG:'新加坡',GB:'英国',US:'美国',JP:'日本',AU:'澳大利亚'}).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
                 <div className="map-toolbar">
                   <button className="map-location" aria-haspopup="dialog" onClick={()=>{setLocationOpen(true);setError("");}}>
                     <span className="pin-box"><MapPin size={20}/></span>
@@ -706,51 +718,54 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                     {locating?"定位中…":"当前位置"}
                   </button>
                 </div>
-                <p className="map-location-note" id="map-location-note">{!service?'请指定采购地区或地图服务。':!compatible?`${mapLabel}：请重新定位或选择兼容坐标。`:`${mode==='auto'?'自动选择':'手动选择'}：${mapLabel}。使用地图服务时会发送采购位置。`}</p>
-                {service&&location&&compatible&&<><form className="map-filters" onSubmit={e=>{e.preventDefault();if(service.nearby)searchFor(keywordInput);else externalSearch.current?.click();}}>
+                <div className="map-selectors"><label>采购地区<select aria-label="采购地区" value={country} onChange={e=>{clearSearch();clearGeo();setCountry(e.target.value);setLocation(null);}}><option value="">从采购位置判断</option>{Object.entries(regions).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+                <label>地图服务<select aria-label="地图服务" value={mode} disabled={mapSaving} onChange={e=>chooseMapMode(e.target.value)}><option value="auto">自动选择</option><option value="amap">高德地图</option><option value="google">Google Maps</option></select></label></div>
+                {member&&<><button type="button" className="secondary" disabled={!profile||mapSaving} onClick={()=>void saveMapMode()}>保存地图偏好到当前账户</button><p className="fine-print">只保存地图服务选项，不保存采购地区、地址或定位。</p></>}
+                <p className="map-location-note" id="map-location-note">{!service?'请选择采购地区或定位。':`已为你选择${mapLabel}。${!compatible?'请定位或选择兼容的采购地址。':!service.nearby?'暂不提供站内门店查询，可在外部地图继续搜索。':''}`} 定位需授权；查找地址、门店或查看地图时，采购位置可能发送给所选地图服务商。<a href="/map-privacy.html" target="_blank" rel="noopener noreferrer">地图隐私与条款</a></p>
+                {service&&(compatible||mapId==='google')&&<><form className="map-filters" onSubmit={e=>{e.preventDefault();if(compatible&&service.nearby)void searchFor(keywordInput);else externalSearch.current?.click();}}>
                   <div className="keyword-field">
-                    <Search size={18}/><input type="search" aria-label="门店关键词" value={keywordInput} onChange={e=>setKeywordInput(e.target.value)} maxLength={40} placeholder="搜超市、菜市场或门店名"/>
+                    <Search size={18}/><input type="search" aria-label="门店关键词" value={keywordInput} onChange={e=>{clearSearch();setKeywordInput(e.target.value);}} maxLength={80} placeholder="超市、市场或门店名"/>
                   </div>
-                  {service.nearby ? <>
-                    <label className="radius-field">搜索范围<select aria-label="搜索半径" value={radius} onChange={e=>setRadius(Number(e.target.value))}>
+                  {service.nearby&&compatible ? <>
+                    <label className="radius-field">搜索范围<select aria-label="搜索半径" value={radius} onChange={e=>{clearSearch();setRadius(Number(e.target.value));}}>
                       {[1000,2000,3000,5000,10000].map(n=><option key={n} value={n}>{n/1000} 公里内</option>)}
                     </select></label>
-                    <button className="primary" type="submit" disabled={!keywordInput.trim()}><Search size={17}/>搜索</button>
-                  </> : <a ref={externalSearch} className="primary" href={service.externalSearch(location,keywordInput.trim()||keyword)} onClick={()=>searchFor(keywordInput)} target="_blank" rel="noopener noreferrer"><ExternalLink size={17}/>在{mapLabel}搜索</a>}
+                    <button className="primary" type="submit" disabled={!keywordInput.trim()||searching}><Search size={17}/>搜索</button>
+                  </> : <a ref={externalSearch} className="primary" href={externalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={17}/>在{mapLabel}搜索</a>}
                 </form>
                 <div className="store-filters" role="group" aria-label="门店类型">
-                  {(mapId==='google'?['Supermarket','Grocery store','Fresh market']:suggestions.map(s=>s.keyword)).map(k=><button key={k} type="button" aria-pressed={keyword===k} onClick={()=>searchFor(k)}>{k}</button>)}
+                  {suggestions.map(k=><button key={k} type="button" aria-pressed={keywordInput===k} onClick={()=>void searchFor(k)}>{k}</button>)}
                 </div></>}
+                <p className="fine-print">门店信息来自地图服务，具体商品库存与价格以实际门店为准。分类建议不代表食品认证。</p>
               </section>
 
-              {location&&compatible&&service?.nearby&&<section className="places-panel" aria-label="附近门店" aria-busy={placeSearch===null}>
-                <div className="panel-heading"><h2>附近门店</h2>{placeSearch?.places.length ? <span>{placeSearch.places.length} 家 · 按搜索距离</span> : null}</div>
-                {!placeSearch&&<p className="places-status" role="status"><LoaderCircle size={18} className="spin"/>正在查找门店…</p>}
+              {location&&compatible&&service?.nearby&&<section className="places-panel" aria-label="附近门店" aria-busy={searching}>
+                <div className="panel-heading"><h2>附近门店</h2>{!!placeSearch?.places.length&&<span>{placeSearch.places.length} 家</span>}</div>
+                {!placeSearch&&<p className="places-status" role="status">{searching?<><LoaderCircle size={18} className="spin"/>正在查找门店…</>:'点击搜索或选择门店类型，查看附近门店。'}</p>}
                 {placeSearch?.error&&<div className="places-status places-error"><p role="alert">{placeSearch.error}</p><button className="secondary" onClick={()=>searchFor(keyword)}>重试</button></div>}
                 {placeSearch&&!placeSearch.error&&placeSearch.places.length===0&&<p className="places-status">没有找到「{keyword}」门店。试试扩大范围或换个关键词。</p>}
                 {!!placeSearch?.places.length&&<>
                   <div className="route-modes" role="group" aria-label="出行方式">
                     {[{id:"walk" as const,label:"步行",Icon:Footprints},{id:"car" as const,label:"驾车",Icon:Car},{id:"bus" as const,label:"公交",Icon:Bus}].map(({id,label,Icon})=><button type="button" key={id} aria-pressed={routeMode===id} onClick={()=>setRouteMode(id)}><Icon size={16}/>{label}</button>)}
+                    {mapId==='google'&&<button type="button" aria-pressed={routeMode==='ride'} onClick={()=>setRouteMode('ride')}>骑行</button>}
                   </div>
                   {placeSearch.places.map(place=><article className="place-row" key={place.id}>
                     <span className="place-icon"><Store size={20}/></span>
-                    <div><h3>{place.name}</h3><p>{place.address||'门店地址以地图为准'}</p>{place.distanceMeters!==null&&<small>距搜索中心 {place.distanceMeters>=1000?(place.distanceMeters/1000).toFixed(1)+' 公里':Math.round(place.distanceMeters)+' 米'}</small>}</div>
+                    <div><h3>{place.name}</h3>{place.address&&<p>{place.address}</p>}{place.category&&<p>{place.category}</p>}{Number.isFinite(place.distanceMeters)&&place.distanceMeters!==null&&<small>{place.distanceKind==='straight-line'?'直线距离约':'距搜索中心 '}{place.distanceMeters>=1000?(place.distanceMeters/1000).toFixed(1)+' 公里':Math.round(place.distanceMeters)+' 米'}</small>}
+                    <p className="map-credit">{mapId==='google'?<Image unoptimized className="google-attribution" src="/google-maps-attribution.svg" width={98} height={18} alt="Google Maps"/>:<span>{mapLabel}</span>}{place.attributions?.map((a,i)=><span key={i}> · {a.url&&/^https?:\/\//i.test(a.url)?<a href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>:a.name}</span>)}</p>
+                    {mapId==='google'&&service.embed&&<button className="subtle" onClick={()=>{setSelectedPlace(place);setEmbedOpen(true);requestAnimationFrame(()=>document.getElementById('map-preview')?.focus());}}>在地图查看</button>}</div>
                     <a className="secondary place-navigation" href={service.directions(location,place,routeMode)} target="_blank" rel="noopener noreferrer" aria-label={'导航到'+place.name}><Navigation size={17}/>导航</a>
                   </article>)}
                 </>}
               </section>}
             </div>
-            {location&&compatible&&service?.embed&&<section className="map-access" aria-label="高德地图">
-              <h2>高德地图</h2>
-              {hasAmap&&<a className="secondary" href={service.externalSearch(location,keyword)} target="_blank" rel="noopener noreferrer"><ExternalLink size={17}/>在高德搜索「{keyword}」</a>}
-              <AmapDisclosure src={service.embed(location,keyword,radius)} onOpen={()=>{if(!hasAmap)searchFor(keywordInput);}}>
-                {!hasAmap&&<div className="map-embed-controls">
-                  <label className="radius-field">地图搜索范围<select aria-label="搜索半径" value={radius} onChange={e=>setRadius(Number(e.target.value))}>
-                    {[1000,2000,3000,5000,10000].map(n=><option key={n} value={n}>{n/1000} 公里内</option>)}
-                  </select></label>
-                  <button className="secondary" onClick={()=>searchFor(keywordInput)}>更新嵌入地图</button>
-                </div>}
-              </AmapDisclosure>
+            {location&&compatible&&service&&<section id="map-preview" tabIndex={-1} className="map-access" aria-label={`${mapLabel}地图预览`}>
+              <h2>{mapLabel}</h2>
+              {service.nearby&&<a className="secondary" href={externalUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={17}/>在{mapId==='amap'?'高德':mapLabel}搜索「{keywordInput.trim()||defaultKeyword}」</a>}
+              {service.embed&&<MapDisclosure key={mapId} src={service.embed(location,keyword,embedRadius,selectedPlace?.provider===mapId?selectedPlace:undefined)} label={mapLabel} open={embedOpen} setOpen={next=>{setKeyword(keywordInput.trim()||defaultKeyword);setEmbedRadius(radius);setEmbedOpen(next);}}>
+                {!service.nearby&&<div className="map-embed-controls"><label className="radius-field">地图搜索范围<select aria-label="搜索半径" value={radius} onChange={e=>setRadius(Number(e.target.value))}>{[1000,2000,3000,5000,10000].map(n=><option key={n} value={n}>{n/1000} 公里内</option>)}</select></label><button className="secondary" onClick={()=>setEmbedRadius(radius)}>更新嵌入地图</button></div>}
+              </MapDisclosure>}
+              {!service.embed&&<p className="fine-print">可通过外部地图查看位置。</p>}
             </section>}
           </div>
         </>}
@@ -864,17 +879,17 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       </div>
     </ShikeDialog>}
 
-    {locationOpen&&<ShikeDialog titleId="location-title" className="location-modal" onDismiss={()=>setLocationOpen(false)}>
-      <div className="modal-heading"><h2 id="location-title">设置采购位置</h2><button className="icon-button" onClick={()=>setLocationOpen(false)} aria-label="关闭位置设置"><X size={22}/></button></div>
+    {locationOpen&&<ShikeDialog titleId="location-title" className="location-modal" onDismiss={closeLocation}>
+      <div className="modal-heading"><h2 id="location-title">设置采购位置</h2><button className="icon-button" onClick={closeLocation} aria-label="关闭位置设置"><X size={22}/></button></div>
       <div className="settings-content location-fields">
         {error&&<p className="inline-error" role="alert">{error}</p>}
         <button className="primary full" onClick={locate} disabled={locating}>{locating?<LoaderCircle size={18} className="spin"/>:<LocateFixed size={18}/>}使用我的当前位置</button>
-        <p className="fine-print">点击后申请定位。采购位置不会写入计划备份。</p>
+        <p className="fine-print">点击后申请定位。查找地址或门店时，位置可能发送给所选地图服务商；采购位置不会写入计划备份。</p>
         <div className="field"><label htmlFor="city-preset">示例城区</label><select id="city-preset" value={location?.source==='Preset'?location.name:''} onChange={e=>{const l=PRESET_LOCATIONS.find(p=>p.name===e.target.value);if(l){setCountry('');setLocation({...l,source:'Preset',country:'CN',coordinateSystem:'GCJ02'});setLocationOpen(false);}}}><option value="" disabled>选择城市与城区</option>{PRESET_LOCATIONS.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}</select></div>
         {service?.geocode&&<div className="field"><label htmlFor="address">查找具体地址</label><div className="inline-field">
-          <input id="address" value={address} onChange={e=>setAddress(e.target.value)} placeholder="城市、街道与门牌号"/>
-          <button className="secondary" onClick={geocode} aria-label="查找地址" disabled={geocoding}>{geocoding?<LoaderCircle size={17} className="spin"/>:<Search size={17}/>}</button>
-        </div>{geoCandidates.map((c,i)=><button className="geo-candidate" key={i} onClick={()=>{setLocation(c);setLocationOpen(false);}}><MapPin size={17}/><span>{c.name}<small>地址精度：{c.level||'以高德返回为准'}</small></span></button>)}</div>}
+          <input id="address" value={address} onChange={e=>{clearGeo();setError('');setAddress(e.target.value);}} maxLength={200} placeholder="城市、街道与门牌号"/>
+          <button className="secondary" onClick={geocode} aria-label="查找地址" disabled={geocoding||!address.trim()}>{geocoding?<LoaderCircle size={17} className="spin"/>:<Search size={17}/>}</button>
+        </div>{geoCandidates.length>0&&<p className="map-credit">{mapLabel} · 请选择地址</p>}{geoCandidates.map((c,i)=><button className="geo-candidate" key={i} onClick={()=>{setLocation(c);closeLocation();}}><MapPin size={17}/><span>{c.name}{c.level&&<small>地址精度：{c.level}</small>}</span></button>)}</div>}
         <details className="coordinate-details"><summary>手动填写坐标</summary>
           <label>坐标系统<select aria-label="坐标系统" value={manualSystem} onChange={e=>setManualSystem(e.target.value==='GCJ02'?'GCJ02':'WGS84')}><option>WGS84</option><option>GCJ02</option></select></label>
           <div className="field"><label htmlFor="loc-name">位置名称</label><input id="loc-name" value={manualName} onChange={e=>setManualName(e.target.value)} placeholder="例如：公司楼下"/></div>

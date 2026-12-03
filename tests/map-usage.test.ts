@@ -12,9 +12,9 @@ const migration = (name: string) => readFileSync(new URL(`../drizzle/${name}.sql
 const origin = 'https://test.invalid';
 const address = 'private test address';
 const g = globalThis as typeof globalThis & {mapEnv:Record<string,unknown>};
-let api: typeof import('../lib/map-usage') & typeof import('../lib/map-usage-store') & typeof import('../lib/map-usage-identity');
+let api: typeof import('../app/api/google-places/route') & typeof import('../lib/map-usage') & typeof import('../lib/map-usage-store') & typeof import('../lib/map-usage-identity');
 before(async () => {
-  const b = await build({stdin:{contents:`export * from './lib/map-usage'; export * from './lib/map-usage-store'; export * from './lib/map-usage-identity';`,resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',plugins:[{name:'mock-env',setup(p){
+  const b = await build({stdin:{contents:`export { POST } from './app/api/google-places/route'; export * from './lib/map-usage'; export * from './lib/map-usage-store'; export * from './lib/map-usage-identity';`,resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',plugins:[{name:'mock-env',setup(p){
     p.onResolve({filter:/^cloudflare:workers$/},()=>({path:'env',namespace:'fixture'}));
     p.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const env = new Proxy({}, {get:(_,k)=>globalThis.mapEnv[k]});'}));
   }}]});
@@ -143,4 +143,78 @@ test('shared minute limit stops fetch across methods; fixed Places mask and retr
   await api.protectedGoogleCall(req({method:'text',latitude:1,longitude:2,query:'Asian grocery'}));
   await assert.rejects(api.protectedGoogleCall(req()),{code:'MAP_QUOTA_LIMIT'});
   assert.equal(f.mock.callCount(),2);
+});
+
+test('Google route: both search contracts filter by real radius, sort by straight-line distance and return only display fields',async t=>{
+  const db=setup();t.after(()=>db.close());
+  const center={latitude:3,longitude:101}, circle={center,radius:3000};
+  const p={id:'p1',displayName:{text:'Example'},location:center,types:['food_store'],formattedAddress:'Public address',phone:'private-fixture',attributions:[{provider:'Publisher',providerUri:'https://publisher.example/'},{provider:'Name only',providerUri:'javascript:alert(1)'}]};
+  const f=t.mock.method(globalThis,'fetch',async (r:Request)=>{
+    const near=r.url.endsWith('searchNearby');
+    assert.equal(r.url,'https://places.googleapis.com/v1/places:'+(near?'searchNearby':'searchText'));
+    assert.deepEqual(await r.json(),near?{includedTypes:['food_store'],maxResultCount:20,rankPreference:'DISTANCE',locationRestriction:{circle}}:{textQuery:"Lotus's",pageSize:20,locationBias:{circle}});
+    return Response.json({places:[{...p,id:'far',location:{...center,latitude:4}}, {...p,id:'p2',location:{...center,latitude:3.01}}, {},p],nextPageToken:'private-fixture'});
+  });
+  let cookie='';
+  for(const method of ['nearby','text']) {
+    // Exercise both the default 3 km radius and the UI's explicit 2 km option.
+    if(method==='text') circle.radius=2000;
+    const r=await api.POST(req({method,...center,...(method==='nearby'?{type:'food_store'}:{query:"Lotus's",radius:2000})},{cookie}));
+    assert.equal(r.status,200);assert.match(r.headers.get('cache-control')!,/no-store/);
+    if(!cookie) {cookie=r.headers.get('set-cookie')!.split(';')[0];assert.match(cookie,/^__Host-shike_map_guest=/);} else assert.equal(r.headers.get('set-cookie'),null);
+    const raw=await r.text();assert.doesNotMatch(raw,/private-fixture|javascript:|mock-key/);
+    const {places}=JSON.parse(raw);assert.deepEqual(places.map((p:{id:string})=>p.id),['p1','p2']);
+    assert.deepEqual(places[0],{...center,name:'Example',id:'p1',provider:'google',coordinateSystem:'WGS84',distanceKind:'straight-line',distanceMeters:0,category:'food store',address:'Public address',attributions:[{name:'Publisher',url:'https://publisher.example/'},{name:'Name only'}]});
+    assert.ok(Math.abs(places[1].distanceMeters-1112)<1);
+  }
+  assert.equal(f.mock.callCount(),2);
+});
+
+test('Google route: geocoding preserves all valid candidates and country metadata, ignores unrelated content',async t=>{
+  const db=setup();t.after(()=>db.close());
+  const candidate={formatted_address:'Example Mall',types:['premise'],geometry:{location:{lat:3,lng:101}},address_components:[{types:['country'],short_name:'MY'},{types:['locality'],long_name:'Kuala Lumpur'}]};
+  t.mock.method(globalThis,'fetch',(r:Request)=>{
+    assert.equal(new URL(r.url).searchParams.get('address'),address);
+    return Response.json({status:'OK',results:[candidate,{...candidate,formatted_address:'Second Mall'},{formatted_address:'missing coordinates'}]});
+  });
+  const r=await api.POST(req());assert.equal(r.status,200); const first={name:'Example Mall',source:'Google Geocoding',coordinateSystem:'WGS84',level:'premise',city:'Kuala Lumpur',country:'MY',lat:3,lng:101};
+  assert.deepEqual(await r.json(),{locations:[first,{...first,name:'Second Mall'}]});
+});
+
+test('Google route: malformed, denied, rate-limited, timed-out and empty upstream responses are distinct; no retries or leaks',async t=>{
+  const db=setup();t.after(()=>db.close());
+  const search={method:'text',latitude:1,longitude:2,query:'mock'};
+  g.mapEnv.GOOGLE_MAPS_RATE_LIMIT_PER_MINUTE=20;
+  const denied=(reason:string)=>()=>Response.json({error:{message:address,details:[{reason}]}},{status:403});
+  const fixtures=[
+    [search,()=>Response.json({}),200,{places:[]}],
+    [undefined,()=>Response.json({status:'ZERO_RESULTS',results:[]}),200,{locations:[]}],
+    [search,()=>Response.json({places:'wrong'}),502,'MAP_INVALID_RESPONSE'],
+    [search,()=>new Response('private test address'),502,'MAP_INVALID_RESPONSE'],
+    [search,()=>Response.json({error:{message:address}},{status:403}),403,'MAP_DENIED'],
+    [search,denied('BILLING_DISABLED'),503,'MAP_BILLING'],
+    [search,denied('SERVICE_DISABLED'),503,'MAP_DISABLED'],
+    [search,denied('API_KEY_INVALID'),503,'MAP_CREDENTIAL'],
+    [search,denied('API_KEY_HTTP_REFERRER_BLOCKED'),403,'MAP_DOMAIN_DENIED'],
+    [undefined,()=>Response.json({status:'OVER_QUERY_LIMIT',error_message:address}),429,'MAP_PROVIDER_LIMIT'],
+    [search,()=>new Response(address,{status:429}),429,'MAP_PROVIDER_LIMIT'],
+    [search,()=>{throw new DOMException(address,'TimeoutError');},504,'MAP_TIMEOUT'],
+  ] as const;
+  let calls=0;
+  t.mock.method(globalThis,'fetch',()=>fixtures[calls++][1]());
+  for(const [input,,status,expect] of fixtures){
+    const r=await api.POST(req(input));const raw=await r.text();assert.doesNotMatch(raw,/private test address|mock-key/);assert.equal(r.status,status);
+    if(typeof expect==='string'){assert.equal(JSON.parse(raw).code,expect);assert.ok(r.headers.has('set-cookie'));}else assert.deepEqual(JSON.parse(raw),expect);
+  }
+  assert.equal(calls,fixtures.length);
+});
+
+test('Google route: missing configuration, invalid type, foreign origin, quota and missing D1 never dispatch',async t=>{
+  const db=setup();t.after(()=>db.close());const f=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected');});
+  for(const [key,embed] of [['',''],['same','same']]) {g.mapEnv.GOOGLE_MAPS_SERVER_KEY=key;g.mapEnv.GOOGLE_MAPS_EMBED_KEY=embed;assert.equal((await api.POST(req())).status,503);}
+  g.mapEnv.GOOGLE_MAPS_SERVER_KEY='mock-key';
+  assert.equal((await api.POST(req(undefined,{origin:'https://other.invalid'}))).status,403);
+  assert.equal((await api.POST(req({method:'nearby',latitude:1,longitude:1,type:'seafood_market'}))).status,400);
+  g.mapEnv.GOOGLE_GEOCODING_DAILY_LIMIT=0;const limited=await api.POST(req());assert.equal(limited.status,429);assert.equal((await limited.json() as {code:string}).code,'MAP_QUOTA_LIMIT');
+  g.mapEnv.DB=null;assert.equal((await api.POST(req())).status,503);assert.equal(f.mock.callCount(),0);
 });

@@ -1,3 +1,5 @@
+import { googleFailure, normalizeLocations, normalizePlaces } from './google-places';
+import { nearbyTypes } from './google-search';
 import { ApiError, boundedText, runtimeSecret } from './server-helpers';
 import { mapIdentity } from './map-usage-identity';
 import { reserve, release, markDispatch, settle, unavailable, type MapMethod } from './map-usage-store';
@@ -24,24 +26,24 @@ async function input(request: Request) {
   }
   if (method === 'geocoding') return {method, address:text('address')} as const;
   const {latitude,longitude,radius=3000} = body;
-  if (typeof latitude !== 'number' || !Number.isFinite(latitude) || Math.abs(latitude)>90 || typeof longitude !== 'number' || !Number.isFinite(longitude) || Math.abs(longitude)>180 || typeof radius !== 'number' || ![1000,3000,5000,10000].includes(radius)) throw invalid();
+  if (typeof latitude !== 'number' || !Number.isFinite(latitude) || Math.abs(latitude)>90 || typeof longitude !== 'number' || !Number.isFinite(longitude) || Math.abs(longitude)>180 || typeof radius !== 'number' || ![1000,2000,3000,5000,10000].includes(radius)) throw invalid();
   const circle = {center:{latitude,longitude},radius};
   if (method === 'text') return {method, payload:{textQuery:text('query'),pageSize:20,locationBias:{circle}}} as const;
   const type = text('type');
-  if (!['supermarket','grocery_store','bakery','butcher_shop','seafood_market'].includes(type)) throw invalid();
+  if (!nearbyTypes.some(t => t === type)) throw invalid();
   return {method,payload:{includedTypes:[type],maxResultCount:20,rankPreference:'DISTANCE',locationRestriction:{circle}}} as const;
 }
 
-// Server-only building block, not an HTTP route. Consume payload inside a provider adapter;
-// never echo it wholesale or log the request. One invocation = at most one fetch, no retries.
-export async function protectedGoogleCall(request: Request) {
+// One admission = at most one fetch. Never log the request, echo raw data or retry.
+export async function protectedGoogleCall(request: Request, onCookie?:(cookie:string)=>void) {
   const q = await input(request);
   const [key,embed] = await Promise.all([runtimeSecret('GOOGLE_MAPS_SERVER_KEY'), runtimeSecret('GOOGLE_MAPS_EMBED_KEY')]);
-  if (!key || key === embed) throw unavailable();
+  if (!key || key === embed) throw new ApiError('站内 Google Maps 查询尚未配置，请使用外部地图。',503,'MAP_KEY_REQUIRED');
   const identity = await mapIdentity(request);
+  if(identity.setCookie) onCookie?.(identity.setCookie);
   const method: MapMethod = q.method;
   let outbound: Request;
-  const signal = AbortSignal.timeout(20000);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000)]);
   if (q.method === 'geocoding') {
     const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
     url.search = new URLSearchParams({address:q.address,key}).toString();
@@ -53,19 +55,31 @@ export async function protectedGoogleCall(request: Request) {
   const entry = await reserve(method,identity.principal,identity.network);
   if (request.signal.aborted || signal.aborted) { await release(entry); throw unavailable(); }
   await markDispatch(entry);
-  let result: Record<string,unknown> | undefined;
+  let result: ReturnType<typeof normalizePlaces | typeof normalizeLocations> | undefined;
+  let failure = googleFailure(502,null);
   let status: 'ok'|'failed'|'unknown' = 'unknown';
   try {
     const response = await fetch(outbound);
-    if (response.ok) {
-      const body = JSON.parse(await boundedText(response,1024*1024));
-      if (body && typeof body === 'object' && !Array.isArray(body) && !body.error &&
-        (method === 'geocoding' ? ['OK','ZERO_RESULTS'].includes(body.status) && Array.isArray(body.results) : body.places === undefined || Array.isArray(body.places))) {
-        result = body; status = 'ok';
-      } else status = 'failed';
-    } else { status = 'failed'; await response.body?.cancel(); }
-  } catch { /* No provider text, key, URL or address is forwarded. Never refund an ambiguous send. */ }
+    status = 'failed';
+    failure = googleFailure(response.status,null);
+    const raw = await boundedText(response,1024*1024);
+    let body:unknown;
+    try { body=JSON.parse(raw); } catch {
+      if(response.ok) throw new ApiError('Google Maps 返回的数据格式无效，请使用外部地图。',502,'MAP_INVALID_RESPONSE');
+    }
+    if(!response.ok || (body && typeof body==='object' && 'error' in body)) throw googleFailure(response.status,body);
+    if(q.method==='geocoding') result=normalizeLocations(body);
+    else {
+      const circle=q.method==='nearby'?q.payload.locationRestriction.circle:q.payload.locationBias.circle;
+      result=normalizePlaces(body,circle.center,circle.radius);
+    }
+    status='ok';
+  } catch(error) {
+    if(signal.aborted || (error instanceof Error && ['AbortError','TimeoutError'].includes(error.name))) {
+      status='unknown'; failure=googleFailure(504,null);
+    } else if(error instanceof ApiError && error.code.startsWith('MAP_')) failure=error;
+  }
   await settle(entry,status,status === 'ok' ? null : status === 'unknown' ? 'MAP_TRANSPORT' : 'MAP_RESPONSE');
-  if (!result) throw new ApiError('地图服务未返回可用结果，请使用外部地图链接。',502,'MAP_UPSTREAM');
+  if (!result) throw failure;
   return { result, setCookie:identity.setCookie };
 }

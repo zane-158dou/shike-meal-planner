@@ -142,14 +142,14 @@ test("config exposes availability booleans without secret values", async () => {
   assert.ok(!JSON.stringify(data).includes("secret"));
 });
 
-test("Google configuration is independent and never publishes credential values", async () => {
+test("Google configuration publishes only the distinct public Embed credential", async () => {
   for (const [server, embed] of [["server-fixture", ""], ["", "embed-fixture"], ["server-fixture", "embed-fixture"], ["shared-fixture", "shared-fixture"]]) {
     process.env.GOOGLE_MAPS_SERVER_KEY = server;
     process.env.GOOGLE_MAPS_EMBED_KEY = embed;
     const response = await routes.config.GET!();
     const body = await response.text();
-    assert.ok(!body.includes("fixture"));
-    assert.deepEqual(JSON.parse(body).googleMaps, { serverConfigured: Boolean(server && server !== embed), embedConfigured: Boolean(embed && server !== embed) });
+    if(server) assert.ok(!body.includes(server));
+    assert.deepEqual(JSON.parse(body).googleMaps, { serverConfigured: Boolean(server && server !== embed), embedConfigured: Boolean(embed && server !== embed), ...(embed && embed !== server ? {publicEmbedKey:embed}:{}) });
   }
 });
 

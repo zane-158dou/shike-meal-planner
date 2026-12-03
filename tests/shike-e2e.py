@@ -47,6 +47,12 @@ LEGACY_WORKSPACE = {
 }
 
 
+KL_STORE = dict(id='ChIJMockBukitBintang', name="Lotus's Bukit Bintang", address='1 Jalan Bukit Bintang, Kuala Lumpur',
+                provider='google', latitude=3.14, longitude=101.69, coordinateSystem='WGS84', category='Supermarket',
+                distanceKind='straight-line', distanceMeters=361, attributions=[dict(name='Example Contributor', url='https://example.test/credit')])
+KL_CENTER = dict(name='Bukit Bintang, Kuala Lumpur', city='Kuala Lumpur', country='MY', lng=101.6869, lat=3.139,
+                 coordinateSystem='WGS84', source='Google Geocoding', level='ROOFTOP')
+
 class ShikeBrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -65,7 +71,11 @@ class ShikeBrowserTests(unittest.TestCase):
         context = self.browser.new_context(**settings)
         self.addCleanup(context.close)
         page = context.new_page()
+        # Later scenario handlers take precedence; never forward unmocked map queries to a configured Worker.
+        page.route('**/api/places', lambda r: r.abort())
+        page.route('**/api/google-places', lambda r: r.abort())
         page.route("https://www.amap.com/ssr/embed/search?**", lambda route: route.fulfill(body="Amap test iframe"))
+        page.route('https://www.google.com/maps/embed/**', lambda route: route.fulfill(body='Google Maps test iframe'))
         if legacy:
             script = """({key, workspace}) => {
                 if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(workspace));
@@ -187,12 +197,173 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(page.locator('iframe[src*="amap.com"]')).to_have_count(0)
         self.assertEqual(calls, [])
         page.get_by_label('地图服务', exact=True).select_option('amap')
+        self.assertEqual(calls, [])
+        page.get_by_role('button', name='搜索', exact=True).click()
         expect(page.get_by_text('没有找到「超市」门店。', exact=False)).to_be_visible()
         self.assertEqual(len(calls), 1)
         page.reload()
         expect(page.get_by_label('地图服务', exact=True)).to_have_value('amap')
         expect(page.locator('.map-location')).to_contain_text('选择采购位置')
         self.assertEqual(len(calls), 1)
+
+    def setup_google(self, page, *, server=True, embed=False, gps=True):
+        config = {'serverConfigured': server, 'embedConfigured': embed}
+        if embed:
+            config['publicEmbedKey'] = 'mock-public-embed-key'
+        page.route('**/api/config', lambda r: r.fulfill(json={'amap': True, 'googleMaps': config}))
+        if gps:
+            page.add_init_script("Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(cb){cb({coords:{longitude:101.6869,latitude:3.139,accuracy:15}})}}});")
+
+    def test_google_nearby_brand_navigation_and_embed(self):
+        page = self.open_app(width=320)
+        self.setup_google(page, embed=True)
+        calls = []
+
+        def google(route):
+            body = route.request.post_data_json
+            calls.append(body)
+            route.fulfill(json={'places': [dict(KL_STORE, name=KL_STORE['name'] if body['method']=='text' else 'Pasar Raya Bukit Bintang')]})
+
+        page.route('**/api/google-places', google)
+        self.navigate(page, '#map')
+        page.get_by_label('用当前位置').click()
+        expect(page.get_by_label('门店关键词')).to_have_value('Supermarket')
+        expect(page.get_by_text('盒马鲜生', exact=True)).to_have_count(0)
+        expect(page.locator('.map-frame iframe')).to_have_count(0)
+        self.assertEqual(calls, [])
+        page.get_by_role('button', name='Supermarket', exact=True).click()
+        row = page.locator('.place-row')
+        expect(row).to_contain_text('Pasar Raya Bukit Bintang')
+        expect(row.get_by_role('img',name='Google Maps',exact=True)).to_be_visible()
+        expect(row).to_contain_text('直线距离约361 米')
+        expect(row.get_by_role('link', name='Example Contributor')).to_have_attribute('href','https://example.test/credit')
+        self.assertEqual(calls, [dict(method='nearby',latitude=3.139,longitude=101.6869,radius=3000,type='supermarket')])
+        page.get_by_label('门店关键词').fill("Lotus's")
+        page.get_by_label('搜索半径').select_option('5000')
+        self.assertEqual(len(calls), 1)
+        page.get_by_role('button', name='搜索', exact=True).click()
+        expect(row).to_contain_text(KL_STORE['name'])
+        self.assertEqual(calls[1:], [dict(method='text',latitude=3.139,longitude=101.6869,radius=5000,query="Lotus's")])
+        for label, travel in [('步行','walking'), ('驾车','driving'), ('公交','transit'), ('骑行','bicycling')]:
+            page.get_by_role('button',name=label,exact=True).click()
+            link = row.get_by_role('link',name='导航到'+KL_STORE['name'])
+            dest = urlparse(link.get_attribute('href'))
+            self.assertEqual((dest.scheme,dest.hostname,dest.path), ('https','www.google.com','/maps/dir/'))
+            self.assertEqual(parse_qs(dest.query)['destination_place_id'],[KL_STORE['id']])
+            self.assertEqual(parse_qs(dest.query)['travelmode'],[travel])
+            expect(link).to_have_attribute('rel', 'noopener noreferrer')
+        row.get_by_role('button',name='在地图查看').click()
+        frame = page.get_by_title('Google Maps附近门店')
+        expect(frame).to_have_attribute('loading','lazy')
+        expect(frame).to_have_attribute('referrerpolicy','strict-origin-when-cross-origin')
+        embed = urlparse(frame.get_attribute('src'))
+        self.assertEqual(parse_qs(embed.query)['q'], ['place_id:'+KL_STORE['id']])
+        self.assertEqual(parse_qs(embed.query)['key'], ['mock-public-embed-key'])
+        for width in (320,375,390,430,768,1280,1440):
+            page.set_viewport_size({'width':width,'height':844})
+            self.assert_no_horizontal_overflow(page)
+            box = frame.bounding_box()
+            self.assertGreaterEqual(min(box['width'],box['height']),200)
+        page.get_by_role('button',name='全屏查看地图').click()
+        expect(page.get_by_role('dialog').locator('iframe')).to_have_count(1)
+        page.get_by_role('button',name='退出全屏').click()
+        page.get_by_role('button',name='收起地图').click()
+        expect(frame).to_have_count(0)
+        self.assertEqual(len(calls), 2)
+
+    def test_google_denied_location_manual_candidates_and_switch(self):
+        page = self.open_app(legacy=True)
+        self.setup_google(page, gps=False)
+        page.add_init_script("Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition(ok,fail){fail({code:1})}}});")
+        calls = []
+        def google(route):
+            body = route.request.post_data_json
+            calls.append(body)
+            route.fulfill(json={'locations':[dict(KL_CENTER,name='Alternate district'),KL_CENTER]} if body['method']=='geocoding' else {'places':[KL_STORE]})
+        page.route('**/api/google-places', google)
+        self.navigate(page,'#map')
+        workspace = page.evaluate('k=>JSON.parse(localStorage.getItem(k))', STORAGE_KEY)
+        self.select_mainland_center(page)
+        page.get_by_label('地图服务',exact=True).select_option('google')
+        expect(page.locator('#map-location-note')).to_contain_text('兼容')
+        expect(page.get_by_role('button',name='搜索',exact=True)).to_have_count(0)
+        page.get_by_label('用当前位置').click()
+        dialog = page.get_by_role('dialog')
+        expect(dialog.get_by_role('alert')).to_contain_text('定位未授权')
+        dialog.get_by_label('查找具体地址').fill('Bukit Bintang, Kuala Lumpur')
+        self.assertEqual(calls, [])
+        dialog.get_by_label('查找地址',exact=True).click()
+        expect(dialog.locator('.geo-candidate')).to_have_count(2)
+        dialog.get_by_role('button',name=re.compile('Bukit Bintang')).click()
+        expect(page.locator('.map-location')).to_contain_text(KL_CENTER['name'])
+        page.get_by_role('button',name='搜索',exact=True).click()
+        expect(page.locator('.place-row')).to_contain_text(KL_STORE['name'])
+        self.assertEqual(calls[0], {'method':'geocoding','address':'Bukit Bintang, Kuala Lumpur'})
+        self.assertEqual([b['method'] for b in calls], ['geocoding','nearby'])
+        self.assertEqual(page.evaluate('k=>JSON.parse(localStorage.getItem(k))', STORAGE_KEY),workspace)
+
+    def test_google_keyless_region_and_errors_keep_external_search(self):
+        for status in (None,403,429):
+            with self.subTest(status=status):
+                page = self.open_app()
+                self.setup_google(page,server=status is not None,embed=status==403)
+                calls = []
+                message = '今日站内地图查询额度已用完。' if status==429 else '暂时无法查询门店，请使用外部地图。'
+                page.route('**/api/google-places',lambda r: (calls.append(r.request.post_data_json),r.fulfill(status=status or 500,json={'error':message})))
+                self.navigate(page,'#map')
+                page.get_by_label('采购地区').select_option('MY')
+                link = page.get_by_role('link',name='在Google Maps搜索',exact=True)
+                self.assertIn('马来西亚',parse_qs(urlparse(link.get_attribute('href')).query)['query'][0])
+                page.get_by_label('用当前位置').click()
+                if status:
+                    page.get_by_role('button',name='搜索',exact=True).click()
+                    expect(page.locator('.places-error')).to_contain_text(message)
+                    expect(page.locator('#map-preview a')).to_have_attribute('href', re.compile(r'^https://www.google.com/maps/search/'))
+                    if status==403:
+                        page.get_by_role('button',name='查看嵌入地图').click()
+                        expect(page.get_by_title('Google Maps附近门店')).to_have_count(1)
+                    self.assertEqual(len(calls),1)
+                else:
+                    expect(link).to_be_visible()
+                    expect(page.get_by_role('button',name='查看嵌入地图')).to_have_count(0)
+                    expect(page.locator('iframe')).to_have_count(0)
+                    self.assertEqual(calls,[])
+                page.context.close()
+
+    def test_google_race_coalesces_and_ignores_late_results(self):
+        page = self.open_app()
+        self.setup_google(page)
+        # Deliberately ignore abort in this mock: a transport can resolve after the UI cancels it.
+        page.add_init_script('''const realFetch = window.fetch.bind(window); window.requests=[];
+          window.fetch=(url,init)=>String(url).endsWith('/api/google-places') ? new Promise(resolve=>{
+            window.requests.push({body:JSON.parse(init.body),signal:init.signal,reply:places=>resolve(Response.json({places}))});
+          }) : realFetch(url,init);''')
+        amap = []
+        page.route('**/api/places', lambda r:(amap.append(1),r.fulfill(json={'places':[]})))
+        self.navigate(page,'#map')
+        page.get_by_label('用当前位置').click()
+        page.get_by_role('button',name='Supermarket',exact=True).dblclick()
+        page.wait_for_function('window.requests.length===1')
+        page.get_by_label('门店关键词').fill('Fresh Test')
+        page.get_by_label('搜索半径').select_option('2000')
+        page.get_by_role('button',name='搜索',exact=True).click()
+        page.wait_for_function('window.requests.length===2')
+        self.assertTrue(page.evaluate('window.requests[0].signal.aborted'))
+        page.evaluate('place=>window.requests[1].reply([place])',KL_STORE)
+        expect(page.locator('.place-row')).to_contain_text(KL_STORE['name'])
+        nav = page.get_by_role('navigation',name='手机导航')
+        nav.get_by_role('button',name='清单').click()
+        nav.get_by_role('button',name='采购').click()
+        expect(page.locator('.place-row')).to_contain_text(KL_STORE['name'])
+        page.get_by_role('button',name='搜索',exact=True).click()
+        page.wait_for_function('window.requests.length===3')
+        page.get_by_label('地图服务',exact=True).select_option('amap')
+        page.evaluate('p=>{window.requests[0].reply([p]); window.requests[2].reply([p])}',dict(KL_STORE,name='Stale Store'))
+        expect(page.get_by_text('Stale Store')).to_have_count(0)
+        expect(page.locator('.place-row')).to_have_count(0)
+        self.assertTrue(page.evaluate('window.requests[2].signal.aborted'))
+        self.assertEqual(page.evaluate('window.requests.map(r=>r.body.method)'),['nearby','text','text'])
+        self.assertEqual(amap,[])
 
     def test_map_preference_account_opt_in_switch_and_logout(self):
         page = self.open_app()
@@ -301,6 +472,7 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(tokens.get_by_text("190", exact=True)).to_be_visible()
         page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购").click()
         self.select_mainland_center(page)
+        page.get_by_role('button', name='搜索', exact=True).click()
         expect(page.get_by_role("heading", name="测试社区超市")).to_be_visible()
         page.get_by_role("button", name="驾车").click()
         navigation_url = page.get_by_role("link", name="导航到测试社区超市").get_attribute("href")
@@ -308,7 +480,7 @@ class ShikeBrowserTests(unittest.TestCase):
         self.assert_no_horizontal_overflow(page)
 
     def test_all_requested_widths_fit_and_phone_primary_actions_are_reachable(self):
-        for width in (320, 375, 390, 430, 768, 1024, 1440):
+        for width in (320, 375, 390, 430, 768, 1024, 1280, 1440):
             with self.subTest(width=width):
                 page = self.open_app(width=width)
                 for view, heading in [("plan", "今天想吃什么？"), ("shopping", "采购清单"), ("map", "附近采购"), ("recipes", "我的食谱")]:
@@ -378,6 +550,7 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(page.locator(".menu-recipe .recipe-title").first).to_have_text(original)
         page.get_by_role("navigation", name="手机导航").get_by_role("button", name="采购").click()
         self.select_mainland_center(page)
+        page.get_by_role('button', name='搜索', exact=True).click()
         expect(page.get_by_role("alert")).to_have_text("测试门店查询失败。")
         expect(page.get_by_role("link", name="在高德搜索「超市」")).to_be_visible()
         page.get_by_role("button", name="用当前位置").click()
@@ -428,6 +601,8 @@ class ShikeBrowserTests(unittest.TestCase):
         expect(key_field).to_have_value("")
         key_field.fill("test-key")
         page.get_by_role("button", name="应用并返回采购").click()
+        self.assertEqual(sent, [])
+        page.get_by_role('button', name='搜索', exact=True).click()
         expect(page.get_by_text("没有找到「超市」门店。", exact=False)).to_be_visible()
         self.assertEqual(sent, ["test-key"])
 
@@ -435,8 +610,11 @@ class ShikeBrowserTests(unittest.TestCase):
         page = self.open_app()
         config = page.request.get(f"{BASE_URL}/api/config").json()
         self.assertEqual(set(config), {"deepseek", "qwen", "amap", "googleMaps"})
-        self.assertEqual(set(config["googleMaps"]), {"serverConfigured", "embedConfigured"})
-        self.assertTrue(all(isinstance(v, bool) for v in config["googleMaps"].values()))
+        google = config['googleMaps']
+        self.assertEqual(set(google), {'serverConfigured', 'embedConfigured'} | ({'publicEmbedKey'} if google['embedConfigured'] else set()))
+        self.assertTrue(all(isinstance(google[k], bool) for k in ('serverConfigured', 'embedConfigured')))
+        if google['embedConfigured']:
+            self.assertTrue(isinstance(google['publicEmbedKey'], str) and google['publicEmbedKey'].strip())
         self.assertEqual(page.request.post(f"{BASE_URL}/api/mealie", data={}).status, 404)
 
     def test_fitness_plan_preserves_session_privacy_and_shows_targets(self):

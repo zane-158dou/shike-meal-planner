@@ -1,11 +1,11 @@
 # Google 付费地图：配额与账务审计
 
-本阶段只提供服务端调用边界 `protectedGoogleCall(request)`，没有搜索路由、自动调用或管理接口。外部 Google Maps 搜索与导航链接不经过此边界，不消耗这三类配额。数据库或认证故障时，应显示外部链接，而不是直接请求 Google。
+同源 `POST /api/google-places` 通过 `protectedGoogleCall(request)` 检查身份、输入与预算，再向固定 Google 接口发出至多一次请求。没有公开成本管理接口。外部 Google Maps 搜索、导航和独立 Embed 不消耗这三类配额；数据库或认证故障时使用免费链接，不直接绕过代理。
 
 ## 上线与故障处理
 
 1. 所有 Worker 必须共用同一个生产 D1 `DB` 并应用 `drizzle/0007_map_api_usage.sql`。不要按实例分库或回退到内存。先在隔离 D1 验证迁移，常规测试不使用真实 Key。
-2. Worker secret 使用已有 `AUTH_RATE_SECRET`（至少 32 字符）及受限的 `GOOGLE_MAPS_SERVER_KEY`。禁止客户端导入本模块。请求必须是原始本站、同源 POST JSON；客户端不能指定 URL、Key、用户标识、Field Mask 或重试次数。后续适配器需从结果提取所需字段、保留 attribution，将非空 `setCookie` 添加到响应，不得公开原始响应或写入日志。
+2. Worker secret 使用已有 `AUTH_RATE_SECRET`（至少 32 字符）及受限的 `GOOGLE_MAPS_SERVER_KEY`。请求必须是原始本站、同源 POST JSON；客户端不能指定 URL、Key、用户标识、Field Mask 或重试次数。路由只返回规范化的候选、门店及所需 attribution，按需下发签名游客 Cookie。切勿记录原始第三方响应、请求体或 Google 请求 URL。
 3. 三个方法的日上限依次由 `GOOGLE_NEARBY_DAILY_LIMIT`、`GOOGLE_TEXT_SEARCH_DAILY_LIMIT`、`GOOGLE_GEOCODING_DAILY_LIMIT` 控制。默认 50、50、100；所有方法共用 `GOOGLE_MAPS_RATE_LIMIT_PER_MINUTE`，默认 10。非负整数，0 禁用，误配置不放行。不同部署必须同步配置；紧急停用可同时撤销服务端 Key。应用层只保护经过本边界的流量，不替代 Google Cloud 配额、Key 限制和预算告警。
 4. 所有额度以 **D1 时钟** 为准：日/月为 UTC+8 自然日/月，分钟为固定自然分钟（Unix epoch / 60，不是滚动窗口）。相邻分钟可发生短时突发。已验证账号 20 次/日，签名游客会话 10 次/日，每个主体最多 2 个在途请求。游客额外共享可信 Cloudflare 入口地址维度的 30 次/日和 4 个在途名额；非 Workers 或没有可信值时共用保守桶，不接受转发头。清 cookie 不会重置网络维度。共享网络可能误限，请使用免费链接。
 5. `INSERT … SELECT … WHERE` 是一条写语句，在 D1 主库同时检查所有占用维度并预留；只有成功且确认恰一行变更才继续。预留 10 秒后不可发送；跨分钟也必须重新申请。发送前再原子写入 `exposed`，之后至多一次 fetch，20 秒超时、禁跳转、无自动重试。重试是全新调用与预留，不能复用旧许可。失联的在途锁 60 秒后到期，**不会**从日/分钟账本退款。
