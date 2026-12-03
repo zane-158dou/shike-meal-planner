@@ -123,3 +123,9 @@ export const mapApiUsage = sqliteTable('map_api_usage', {
   index('map_usage_principal').on(t.principal, t.day), index('map_usage_network').on(t.guestNetwork, t.day),
   check('map_usage_state', sql`(${t.billingStatus} = 'reserved' AND ${t.status} = 'pending' AND ${t.requestCount} = 0) OR (${t.billingStatus} = 'released' AND ${t.status} = 'unsent' AND ${t.requestCount} = 0) OR (${t.billingStatus} = 'exposed' AND ${t.status} IN ('unknown','ok','failed') AND ${t.requestCount} = 1)`),
 ]);
+
+export const dietaryLogs=sqliteTable('dietary_logs',{
+  accountId:owner(),logDate:text('log_date').notNull(),meal:text('meal').notNull(),
+  version:integer('version').notNull(),payload:text('payload').notNull(),
+  result:text('result').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[primaryKey({columns:[t.accountId,t.logDate,t.meal]})]);

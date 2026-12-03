@@ -29,7 +29,8 @@ const tables=[
   ['account_imports','digest,status,archive,created_at'],['account_memory_settings','enabled'],['food_memory','ingredient,positive,negative,swaps,confirmed,updated_at'],
   ['ai_usage','id,day,started_at,model,status,input_tokens,cache_hit_tokens,cache_miss_tokens,output_tokens,reasoning_tokens,total_tokens,off_peak_cny_e8,peak_cny_e8,plan_id,operation,provider_model,latency_ms,estimated_cost_cny_e8,pricing_version,provider,quota_period,subscription_tier,billing_status'],
   ['subscriptions','tier,status,starts_at,ends_at,updated_at'],
-  ['payment_orders','id,product_id,amount_minor,currency,status,provider,created_at,updated_at,expires_at']
+  ['payment_orders','id,product_id,amount_minor,currency,status,provider,created_at,updated_at,expires_at'],
+  ['dietary_logs','log_date,meal,version,payload,result,updated_at']
 ] as const;
 export async function exportPage(db:D1Database,account:string,cursor:string|null){
   const parts=/^(\d{1,2}):(\d{1,16})$/.exec(cursor??'0:0');if(!parts)throw new ApiError('分页位置无效。');

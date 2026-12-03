@@ -15,6 +15,7 @@ import { FoodArt } from "./food-art";
 import { ShikeDialog } from "./shike-dialog";
 import { AccountEntry, type AccountRetry } from "./account-entry";
 import { FitnessPanel } from "./fitness-panel";
+import { DietLogPanel } from './diet-log-panel';
 import { buildFitnessPlan, type FitnessProfile, type FitnessPlan } from "@/lib/fitness";
 import { FitnessResults, ReportDetails, PortionEditor, type Reports } from './fitness-results';
 import type { TokenUsage } from "@/lib/ai-usage";
@@ -634,6 +635,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                 })}</div>
               </section>)}
             </div>}
+            {member&&<DietLogPanel account={member} startDate={startDate} slots={orderedSlots}/>}
             {(explanation||isAiPlan)&&<div className="plan-notes">
               {explanation&&<div><h3>搭配思路</h3><p>{explanation}</p></div>}
               {isAiPlan&&<details className="token-usage">
