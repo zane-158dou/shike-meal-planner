@@ -52,6 +52,15 @@ test('0009 to 0010 preserves two accounts, revisions, historical results, rowids
   assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 
+test('legacy main-meal clients can edit and delete before a record identity is retired',async()=>{
+  migrate(0,10);accounts();const legacy={...save(),id:undefined};
+  await status(post(legacy),200);await status(post({...legacy,expectedVersion:1}),200);
+  await status(post({...legacy,expectedVersion:1}),409);
+  await status(post({action:'delete',date,meal:'午餐',expectedVersion:2}),200);
+  await status(post(save()),200);await status(post({...legacy,expectedVersion:1}),400);
+  assert.equal((await list())[0].version,1);
+});
+
 test('fresh migrations: independent snacks, CAS, duplicate clicks, deletion/recreation and stale replay',async()=>{
   migrate(0,10);accounts();const main=save(),s1=save('加餐'),s2=save('加餐');
   await status(post({...main,id:undefined}),200);const old=(await list())[0].id!;

@@ -19,11 +19,21 @@ export async function listDietLogs(db:D1Database,account:string,date:string) {
 export async function mutateDietLog(db:D1Database,account:string,input:LogMutation) {
   const {date,meal,expectedVersion}=input;
   const create=input.action==='save'&&expectedVersion===0;
-  if(!input.id&&(!create||meal==='加餐'))throw new ApiError('需要记录标识，请刷新后重试。',400,'DIET_LOG_ID_REQUIRED');
-  const id=input.id?.toLowerCase()??crypto.randomUUID();
-  const predicate='account_id=? AND id=? AND log_date=? AND meal=? AND version=?';
-  const keys=[account,id,date,meal,expectedVersion];
+  const needsId=()=>new ApiError('需要记录标识，请刷新后重试。',400,'DIET_LOG_ID_REQUIRED');
+  if(!input.id&&meal==='加餐')throw needsId();
   return storage(async()=>{
+    let id=input.id?.toLowerCase();
+    if(!id&&!create){
+      // Legacy regular-meal mutations: pin the original identity before the CAS.
+      // With any retired IDs we cannot prove that an old tab meant today's incarnation.
+      const old=await db.prepare(`SELECT id FROM dietary_logs WHERE account_id=? AND log_date=? AND meal=?
+        AND NOT EXISTS(SELECT 1 FROM dietary_log_tombstones WHERE account_id=?)`).bind(account,date,meal,account).first<{id:string}>();
+      if(!old)throw needsId();
+      id=old.id;
+    }
+    id??=crypto.randomUUID();
+    const predicate='account_id=? AND id=? AND log_date=? AND meal=? AND version=?';
+    const keys=[account,id,date,meal,expectedVersion];
     if(input.action==='delete'){
       // Atomic: retire this identity only if the exact revision is deleted.
       const rows=await db.batch([
