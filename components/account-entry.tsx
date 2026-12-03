@@ -34,6 +34,7 @@ export function AccountEntry({retry,clearRetry,notify,onMemberChange,profile,onP
   const resumeButton=useRef<HTMLButtonElement>(null);
   const consumed=useRef(false);
   const previous=useRef<Member|null>(null);
+  const sessionChanges=useRef<BroadcastChannel|null>(null);
   const reported=useRef<string|null|undefined>(undefined);
   const commitUser=useCallback((u:Member|null)=>{previous.current=u;setUser(u);const id=u?.id??null;if(id!==reported.current){reported.current=id;onMemberChange(id);}},[onMemberChange]);
   const cancelRequests=useCallback(()=>{generation.current++;active.current?.abort();},[]);
@@ -52,9 +53,12 @@ export function AccountEntry({retry,clearRetry,notify,onMemberChange,profile,onP
   useEffect(()=>{
     const check=()=>{if(!document.hidden)void restore();};
     const initial=setTimeout(check,0);
+    // A sibling tab changed its cookie. The message is only an invalidation; identity comes from the server.
+    const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('shike:session-changed'):null;
+    sessionChanges.current=channel;if(channel)channel.onmessage=()=>void restore();
     window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);
     const timer=setInterval(check,60000);
-    return ()=>{clearTimeout(initial);clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);cancelRequests();};
+    return ()=>{sessionChanges.current=null;channel?.close();clearTimeout(initial);clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);cancelRequests();};
   },[restore,cancelRequests]);
   useEffect(()=>{
     if(open){if(user && retry)resumeButton.current?.focus();else input.current?.focus();}
@@ -79,6 +83,7 @@ export function AccountEntry({retry,clearRetry,notify,onMemberChange,profile,onP
       if(action==='otp'){setEmail(email.trim());setCode('');setStep('code');setNotice(step==='code'?'新验证码已发送，请使用最新邮件中的验证码。':'验证码已发送，请查看邮箱。');requestAnimationFrame(()=>input.current?.focus());}
       if(action==='verify'){if(!isMember(d?.user))throw Error(unavailable);commitUser(d.user);setCode('');setEmail('');setStep('email');setNotice('登录成功。');if(!retry){dismiss();notify('已登录食刻。');}}
       if(action==='logout'){commitUser(null);dismiss();notify('已退出登录，设备上的计划已保留。');}
+      if(action==='verify'||action==='logout')sessionChanges.current?.postMessage('refresh');
     }catch(e){if(!request.signal.aborted)setError(e instanceof Error && !(e instanceof TypeError) && e.name!=='TimeoutError'?e.message:unavailable);}
     finally{if(active.current===request){active.current=null;setBusy(null);}}
   }

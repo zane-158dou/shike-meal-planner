@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { cloudDb } from './cloud-boundary';
 import { weeklyDigest } from './weekly-proof';
 import { ApiError } from './server-helpers';
+import { EFFECTIVE_PLUS_SQL } from './entitlements';
+import { requireWeeklyPlus } from './weekly-usage';
 import { aggregateIngredients, type Recipe } from './meal-engine';
 import { constraintSchema, mealName, preferencesSchema } from './fitness-planning-schema';
 import { fitWithSaved } from './profile-planning';
@@ -89,16 +91,17 @@ async function version(db:D1Database,a:string,id:string,n?:number){
   return row?{version:row.version,entry:JSON.parse(row.snapshot) as Envelope}:null;
 }
 async function replay(db:D1Database,a:string,id:string,n:number,r:string){const old=await version(db,a,id,n);if(old&&old.entry.receipt!==r) conflict();return old?{id,version:n}:null;}
-async function commit(db:D1Database,a:string,id:string,expected:number,e:Envelope,policy?:Policy){
+async function commit(db:D1Database,a:string,id:string,expected:number,e:Envelope,policy?:Policy,weeklyAdmission=false){
   const now=new Date().toISOString(),n=expected+1;
-  const guard=policy?` AND ${dietQuery} IS ? AND ${seqQuery} IS ?`:'';
-  const params=policy?[a,policy.diet,a,policy.seq]:[];
+  const guard=(policy?` AND ${dietQuery} IS ? AND ${seqQuery} IS ?`:'')+(weeklyAdmission?` AND EXISTS(SELECT 1 FROM auth_accounts a WHERE a.id=? AND ${EFFECTIVE_PLUS_SQL})`:'');
+  const params=[...(policy?[a,policy.diet,a,policy.seq]:[]),...(weeklyAdmission?[a]:[])];
   const write=expected===0?db.prepare(`INSERT INTO meal_history (account_id,id,title,method,mode,version,starred,created_at,updated_at) SELECT ?,?,?,?,?,1,?,?,? WHERE NOT EXISTS(SELECT 1 FROM meal_tombstones WHERE account_id=? AND id=?)${guard} ON CONFLICT(account_id,id) DO NOTHING`).bind(a,id,e.title,e.data.method,e.data.mode,+e.starred,now,now,a,id,...params):
     db.prepare(`UPDATE meal_history SET title=?,method=?,mode=?,version=?,starred=?,updated_at=? WHERE account_id=? AND id=? AND version=?${guard}`).bind(e.title,e.data.method,e.data.mode,n,+e.starred,now,a,id,expected,...params);
   // changes() refers to the immediately preceding statement in this atomic D1 batch.
   const res=await db.batch([write,db.prepare('INSERT INTO meal_versions (account_id,plan_id,version,snapshot,created_at) SELECT ?,?,?,?,? WHERE changes()=1').bind(a,id,n,JSON.stringify(e),now)]);
   if(!res.every(x=>x.success)) throw new Error('history transaction failed');
   if(res[0].meta.changes===1) return {id,version:n};
+  if(weeklyAdmission)await requireWeeklyPlus(db,a);
   return (await replay(db,a,id,n,e.receipt))??conflict();
 }
 async function save(accountId:string,id:string,title:string,expected:number,input:unknown,source:'saved'|'imported'|'copied',copyId?:string){
@@ -109,7 +112,10 @@ async function save(accountId:string,id:string,title:string,expected:number,inpu
   if(!expected && await db.prepare('SELECT 1 FROM meal_tombstones WHERE account_id=? AND id=?').bind(accountId,id).first()) conflict();
   const old=expected?await version(db,accountId,id,expected):null;if(expected&&!old) conflict();
   const {data,policy}=await prepare(db,accountId,id,raw,source);
-  return commit(db,accountId,id,expected,{data,title,starred:old?.entry.starred??false,receipt:r},policy);
+  // Existing owners may still check groceries on an already applied, unchanged report.
+  // New plans, copies, or a changed weekly report need live authority at the write itself.
+  const weeklyAdmission=raw.weeklyReport!==undefined&&(!old?.entry.data.weeklyReport||canonical(old.entry.data.weeklyReport)!==canonical(raw.weeklyReport)||canonical(old.entry.data.slots)!==canonical(raw.slots)||canonical(old.entry.data.preferences)!==canonical(raw.preferences)||canonical(old.entry.data.fitnessPlan)!==canonical(raw.fitnessPlan));
+  return commit(db,accountId,id,expected,{data,title,starred:old?.entry.starred??false,receipt:r},policy,weeklyAdmission);
 }
 /** Trusted importer: imported plans never inherit AI billing associations. */
 export function saveHistory(accountId:string,id:string,title:string,expectedVersion:number,snapshot:unknown){return save(accountId,id,title,expectedVersion,snapshot,'imported');}

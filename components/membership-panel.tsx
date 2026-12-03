@@ -8,10 +8,13 @@ import s from './membership-panel.module.css';
 const tier = z.enum(['free','plus']);
 const count = z.number().int().safe().nonnegative();
 const timestamp = z.string().refine(v => Number.isFinite(Date.parse(v)));
+const period=z.object({used:count,reserved:count,limit:count.nullable(),remaining:count.nullable(),resetAt:timestamp});
 const snapshot = z.object({
   tier, status:z.enum(['free','active','trialing','expired','cancelled']),
   validUntil:timestamp.nullable(), source:z.enum(['subscription','grant','default']),
   quota:z.object({used:count, reserved:count, remaining:count, monthly:count, daily:count, resetAt:timestamp}),
+  role:z.enum(['user','admin']),isDeveloper:z.boolean(),capabilities:z.array(z.string()),plusFeaturesEnabled:z.boolean(),plusFeatureSource:z.enum(['commercial','developer_grant','test_grant','none']),refreshAt:timestamp,
+  ai:z.object({mode:z.enum(['developer','consumer']),unlimited:z.boolean(),poolState:z.enum(['enabled','disabled','exhausted']),daily:period,monthly:period,concurrent:z.object({used:count,limit:count})}),
   plans:z.array(z.object({tier, name:z.string().trim().min(1), daily:count, monthly:count, priceMinor:z.null()}))
     .length(2).refine(plans=>new Set(plans.map(plan=>plan.tier)).size===2), purchaseAvailable:z.literal(false)
 });
@@ -24,11 +27,25 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'short'
 function Time({value}:{value:string}) {return <time dateTime={value}>{dateFormat.format(new Date(value))}（北京时间）</time>;}
 const number = (v:number)=>v.toLocaleString('zh-CN');
 
-export function MembershipPanel({accountId,isCurrent,onExpired}:{accountId:string;isCurrent:()=>boolean;onExpired:()=>void}) {
+export function refreshMembership(account:string){window.dispatchEvent(new CustomEvent('shike:quota',{detail:account}));}
+function Quota({data}:{data:Membership}){
+  const {ai}=data;
+  return <div aria-label="托管 AI 额度">{data.isDeveloper&&<strong>Developer · 开发者模式</strong>}
+    {ai.unlimited?<p>个人 AI 次数不限，仍受平台安全预算和并发限制。</p>:<><p>今日剩余 AI 次数：{ai.daily.remaining} / {ai.daily.limit}</p><p>本月剩余 AI 次数：<strong>{ai.monthly.remaining}</strong> / {ai.monthly.limit}</p></>}
+    <p>当前并发：{ai.concurrent.used} / {ai.concurrent.limit} · {ai.mode==='developer'?'开发者独立池':'消费者共享池'}：{{enabled:'已启用',disabled:'未启用',exhausted:'今日已用完'}[ai.poolState]}</p>
+  </div>;
+}
+export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{accountId:string;isCurrent:()=>boolean;onExpired:()=>void;compact?:boolean}) {
   const [state,setState] = useState<State>({kind:'loading'});
   const [attempt,retry] = useState(0);
   const current = useEffectEvent(isCurrent);
   const expired = useEffectEvent(onExpired);
+  useEffect(()=>{
+    const renew=()=>{if(current()){setState({kind:'loading'});retry(n=>n+1);}};
+    const settled=(event:Event)=>{if((event as CustomEvent).detail===accountId)renew();};
+    window.addEventListener('shike:quota',settled);window.addEventListener('focus',renew);
+    return ()=>{window.removeEventListener('shike:quota',settled);window.removeEventListener('focus',renew);};
+  },[accountId]);
   useEffect(()=>{
     const controller = new AbortController();
     let timer:ReturnType<typeof setTimeout> | undefined;
@@ -48,19 +65,16 @@ export function MembershipPanel({accountId,isCurrent,onExpired}:{accountId:strin
         const parsed = snapshot.safeParse(raw);
         if(!parsed.success){notice('会员资料不完整，请重新读取。');return;}
         const data = parsed.data;
-        const deadline = Math.min(Date.parse(data.quota.resetAt),data.tier==='plus'&&data.validUntil?Date.parse(data.validUntil):Infinity);
-        // Never present an old period or a lapsed entitlement as current. No polling.
-        function armExpiry(){
-          const left=deadline-Date.now();
-          if(left<=0){notice('方案有效期或额度周期已更新，请重新读取。');return false;}
-          timer=setTimeout(armExpiry,Math.min(left,2147483647));return true;
-        }
-        if(armExpiry())setState({kind:'ready',data});
+        const left=Date.parse(data.refreshAt)-Date.now();
+        if(left<=0){notice('额度资料已过期，请重新读取。');return;}
+        timer=setTimeout(()=>{if(live()){setState({kind:'loading'});retry(n=>n+1);}},left);
+        setState({kind:'ready',data});
       } catch(e){notice(e instanceof SyntaxError?'会员资料不完整，请重新读取。':'无法连接会员服务，请检查网络后重试。');}
     }
     void load();
     return ()=>{controller.abort();clearTimeout(timer);};
   },[accountId,attempt]);
+  if(compact)return state.kind==='ready'?<Quota data={state.data}/>:<p role="status">{state.kind==='loading'?'正在读取 AI 额度…':<>AI 额度暂不可用。<button type="button" className="text-link" onClick={()=>retry(n=>n+1)}>重新读取额度</button></>}</p>;
   if(state.kind!=='ready')return <section className={s.card}><h3>会员与额度</h3><p role="status">{state.kind==='loading'?'正在读取会员与额度…':state.message}</p>{state.kind==='notice'&&<button type="button" className="secondary" onClick={()=>{setState({kind:'loading'});retry(n=>n+1);}}>重新读取会员信息</button>}</section>;
   const {tier:level,status,source,validUntil,quota,plans}=state.data;
   const name=plans.find(plan=>plan.tier===level)!.name;
@@ -68,9 +82,10 @@ export function MembershipPanel({accountId,isCurrent,onExpired}:{accountId:strin
     <section className={s.card} aria-label="会员与额度概览">
       <header className={s.top}><div><span className={s.eyebrow}>当前方案</span><h3>{name}</h3></div><span className={s.pill}>{statusLabel[status]}</span></header>
       <dl className={s.details}><div><dt>方案来源</dt><dd>{sourceLabel[source]}</dd></div><div><dt>有效期至</dt><dd>{validUntil?<Time value={validUntil}/>:level==='free'?'不适用':'未设置到期日'}</dd></div></dl>
-      <div className={s.balance}><span>本月剩余额度</span><div><strong>{number(quota.remaining)}</strong> 次</div><p>每月 {number(quota.monthly)} 次 · 每日上限 {number(quota.daily)} 次</p></div>
-      <dl className={s.metrics}><div><dt>本月已用</dt><dd>{number(quota.used)} 次</dd></div><div><dt>已预留</dt><dd>{number(quota.reserved)} 次</dd></div></dl>
-      <p className={s.iconLine}><CalendarClock size={16} aria-hidden="true"/><span>下次重置：<Time value={quota.resetAt}/></span></p>
+      <p>商业套餐：{name} · Plus 功能：{state.data.plusFeaturesEnabled?'已启用':'未启用'}{state.data.plusFeatureSource==='test_grant'||state.data.plusFeatureSource==='developer_grant'?'（测试权限）':''}</p>
+      <Quota data={state.data}/>
+      <dl className={s.metrics}><div><dt>今日已用 / 预留</dt><dd>{state.data.ai.daily.used} / {state.data.ai.daily.reserved}</dd></div><div><dt>本月已用 / 预留</dt><dd>{state.data.ai.monthly.used} / {state.data.ai.monthly.reserved}</dd></div></dl>
+      <p className={s.iconLine}><CalendarClock size={16} aria-hidden="true"/><span>日额度重置：<Time value={state.data.ai.daily.resetAt}/><br/>月额度重置：<Time value={quota.resetAt}/></span></p>
     </section>
     <section className={s.card}><h3 className={s.title}><Layers size={18} aria-hidden="true"/>方案对比</h3>
       <p className={s.hint}>基础 Fit 1–7 天规划对所有人免费。Plus 可生成七天联合优化餐单；Free 可查看参数和预设。高级计算不消耗托管 AI 次数。</p>
