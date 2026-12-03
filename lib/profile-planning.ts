@@ -1,17 +1,9 @@
 import { getAccount } from './auth-session';
 import { getDietaryForAccount, getSavedFitnessConstraints } from './profile-store';
-import { recognizedConstraint, recipeAllowedByProfile } from './profile-policy-server';
+import { recognizedConstraint, intersect } from './profile-policy-server';
+export { fitWithSaved, checkProfileRecipes } from './profile-policy-server';
 import { ApiError } from './server-helpers';
-import type { DietaryProfile } from './profile-types';
-import type { Preferences, Recipe } from './meal-engine';
-import type { Constraints } from './fitness-planning-schema';
-
-function intersect(a:Constraints,b:Constraints):Constraints {
-  const patterns=[a.dietaryPattern,b.dietaryPattern];
-  const halal=patterns.includes('halal'), vegan=patterns.includes('vegan');
-  return {allergies:[...new Set([...a.allergies,...b.allergies])],exclusions:[...new Set([...a.exclusions,...b.exclusions,...(vegan&&halal?['酒']:[])])],
-    dietaryPattern:vegan?'vegan':halal?'halal':patterns.includes('vegetarian')?'vegetarian':'omnivore',lactoseFree:a.lactoseFree||b.lactoseFree};
-}
+import type { Preferences } from './meal-engine';
 export async function planningOwner(request:Request,preferences:Preferences) {
   const account=await getAccount(request);
   const expected=request.headers.get('x-shike-expected-account');
@@ -25,10 +17,4 @@ export async function planningOwner(request:Request,preferences:Preferences) {
   }
   if (dietary && ![...dietary.defaults.avoid,...dietary.hard.exclusions,...dietary.hard.allergies].every(recognizedConstraint)) throw new ApiError('已保存的硬限制含无法识别的名称；请在我的食刻中填写具体食品名称。',422,'UNKNOWN_FOOD_CONSTRAINT');
   return {account,dietary};
-}
-export function fitWithSaved(c:Constraints,profile:DietaryProfile|null):Constraints {
-  return !profile?c:intersect(c,{...profile.hard,exclusions:[...profile.hard.exclusions,...profile.defaults.avoid]});
-}
-export function checkProfileRecipes(recipes:Recipe[],p:Preferences,profile:DietaryProfile|null) {
-  if (!recipes.every(r=>recipeAllowedByProfile(r,p,profile))) throw new ApiError('无法确认餐单符合已保存的饮食限制，未采用这份方案。',422,'PROFILE_CONSTRAINT_MISMATCH');
 }
