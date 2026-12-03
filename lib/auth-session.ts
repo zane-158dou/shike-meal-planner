@@ -1,4 +1,5 @@
 import { ApiError, runtimeSecret } from "./server-helpers";
+import { EFFECTIVE_TIER_SQL } from './entitlements';
 
 export type Account = { id: string; email: string; role: "user" | "admin"; membership: "free" | "plus" };
 type Identity = { issuer: string; subject: string; email: string };
@@ -33,8 +34,8 @@ export function sessionCookie(token: string | null) {
 export async function getAccount(request: Request): Promise<Account | null> {
   const token = cookieToken(request);
   if (!token) return null;
-  return stored(async db => db.prepare(`SELECT id,email,role,membership FROM auth_sessions
-    JOIN auth_accounts ON id=account_id WHERE token_hash=? AND expires_at>?`).bind(await digest(token), Date.now()).first<Account>());
+  return stored(async db => db.prepare(`SELECT a.id,a.email,a.role,${EFFECTIVE_TIER_SQL} AS membership FROM auth_sessions sess
+    JOIN auth_accounts a ON a.id=sess.account_id WHERE sess.token_hash=? AND sess.expires_at>?`).bind(await digest(token),Date.now()).first<Account>());
 }
 
 export async function requireAccount(request: Request): Promise<Account> {
@@ -57,7 +58,7 @@ export async function createSession(request: Request, identity: Identity) {
       db.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(old ? await digest(old) : null),
       db.prepare(`INSERT INTO auth_sessions(token_hash,account_id,expires_at)
         SELECT ?,id,? FROM auth_accounts WHERE issuer=? AND subject=?`).bind(await digest(token), Date.now() + lifetime * 1000, issuer, subject),
-      db.prepare("SELECT id,email,role,membership FROM auth_accounts WHERE issuer=? AND subject=?").bind(issuer, subject),
+      db.prepare(`SELECT a.id,a.email,a.role,${EFFECTIVE_TIER_SQL} AS membership FROM auth_accounts a WHERE a.issuer=? AND a.subject=?`).bind(issuer,subject),
     ]);
     const user = result[3].results[0];
     if (result.some(r => !r.success) || result[2].meta.changes !== 1 || !user) throw unavailable();

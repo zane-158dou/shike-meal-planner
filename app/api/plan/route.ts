@@ -5,7 +5,7 @@ import { recipeAllowedByProfile } from '@/lib/profile-policy-server';
 import { preferencesSchema, recipeSchema, mealName } from '@/lib/fitness-planning-schema';
 import { optimizeRecipe } from '@/lib/nutrition-optimizer';
 import { DEFAULT_DEEPSEEK_MODEL, planTokenBudget, readTokenUsage, type TokenUsage } from "@/lib/ai-usage";
-import { reserveDeepSeekCall, recordDeepSeekCall } from "@/lib/ai-usage-store";
+import { reserveSharedCall, settleSharedCall } from "@/lib/ai-usage-store";
 import {confirmedMemory} from '@/lib/food-memory';
 import { ApiError, errorResponse, fetchJson, jsonResponse, readJson, runtimeSecret, stringField } from "@/lib/server-helpers";
 import { containsAvoided, catalogCandidates, type Recipe } from "@/lib/meal-engine";
@@ -21,11 +21,11 @@ const outputSchema = z.object({
 const meatWords = ["鸡肉", "鸡胸", "鸡腿", "鸡翅", "鸡汤", "鸡汁", "鸭肉", "鸭胸", "鸭腿", "鸭翅", "鸭血", "鹅肉", "鹅肝", "猪肉", "猪瘦肉", "猪排", "猪肝", "五花肉", "里脊", "排骨", "牛肉", "牛腩", "牛排", "牛腱", "羊肉", "鱼", "虾", "蟹", "贝", "蚝", "蛤", "鱿鱼", "章鱼", "海参", "鱼露", "蚝油", "火腿", "培根", "猪油", "肉末", "肉馅", "肉丸", "香肠"];
 
 export async function POST(request: Request) {
-  let usageEntry: Awaited<ReturnType<typeof reserveDeepSeekCall>> | undefined;
+  let usageEntry: Awaited<ReturnType<typeof reserveSharedCall>> | undefined;
   let providerResult: Record<string, unknown> | undefined;
   let usage: TokenUsage | null = null;
   let outcome = "UPSTREAM_UNAVAILABLE";
-  try {
+  async function planResponse() {
     const body = await readJson(request);
     const preferenceResult = preferencesSchema.safeParse(body.preferences);
     if (!preferenceResult.success) throw new ApiError("请检查用餐人数、天数、餐次和偏好设置。", 400, "INVALID_PREFERENCES");
@@ -50,10 +50,9 @@ export async function POST(request: Request) {
     if (sharedCredential) {
       if (!account) throw new ApiError('请先登录。',401,'AUTH_REQUIRED');
     }
-    const managedDeepSeek = provider === "deepseek" && sharedCredential;
     if (!apiKey) throw new ApiError("请先在连接设置中填写模型 API Key，再使用 AI 规划。也可以直接使用本地菜谱规划。", 400, "AI_KEY_REQUIRED");
-    const model = managedDeepSeek ? DEFAULT_DEEPSEEK_MODEL
-      : stringField(body.model, 100) || (provider === "deepseek" ? DEFAULT_DEEPSEEK_MODEL : "qwen-plus");
+    const defaultModel = provider === "deepseek" ? DEFAULT_DEEPSEEK_MODEL : "qwen-plus";
+    const model = sharedCredential ? defaultModel : stringField(body.model, 100) || defaultModel;
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,99}$/.test(model)) throw new ApiError("模型名称格式不正确。");
     const candidates = fitnessPlan ? [] : catalogCandidates(preferences, prompt).filter(c=>recipeAllowedByProfile(c.recipe,preferences,dietary));
     const candidateMap = new Map(candidates.map(c => [c.recipe.id, c]));
@@ -72,7 +71,8 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     ];
     const budget = planTokenBudget(messages);
     if (!budget) throw new ApiError('规划输入过长，请精简备注或减少餐次。', 413, 'AI_INPUT_BUDGET');
-    if (managedDeepSeek) usageEntry = await reserveDeepSeekCall({ accountId:account!.id,model, requestId: typeof body.requestId === 'string' ? body.requestId : undefined, planId: typeof body.planId === 'string' ? body.planId : undefined });
+    if (sharedCredential) usageEntry = await reserveSharedCall({ accountId: account!.id, model, provider, tokens: budget.inputAllowance + budget.maxOutputTokens,
+      requestId: body.requestId === undefined ? undefined : stringField(body.requestId,36), planId: body.planId === undefined ? undefined : stringField(body.planId,36) });
     providerResult = await fetchJson(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -84,7 +84,10 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
         max_tokens: budget.maxOutputTokens,
         ...(provider === "deepseek" ? { thinking: { type: "disabled" } } : { enable_thinking: false }),
       }),
-    }, provider === "deepseek" ? "DeepSeek" : "通义千问", 60_000, 2 * 1024 * 1024);
+    }, provider === "deepseek" ? "DeepSeek" : "通义千问", 60_000, 2 * 1024 * 1024, failure => {
+      providerResult = failure;
+      usage = readTokenUsage(failure.usage);
+    });
     usage = readTokenUsage(providerResult.usage);
     const choices = Array.isArray(providerResult.choices) ? providerResult.choices : [];
     const choice = choices[0] as { message?: { content?: unknown }; finish_reason?: string } | undefined;
@@ -139,24 +142,21 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
         nutritionReports[slot.recipe.id]=result.report;
       }
       checkProfileRecipes(slots.map(s=>s.recipe),preferences,dietary);
-      outcome='ok';
       return jsonResponse({recipes:slots.map(s=>s.recipe),slots,fitnessPlan,nutritionReports,explanation:`模型提出候选菜谱，程序依据食品数据库核算。请查看每餐覆盖度及偏差。${notice}`,source:'ai',model,usage,...(usageEntry?{usageId:usageEntry.id}:{})});
     }
     checkProfileRecipes(recipes,preferences,dietary);
-    outcome = "ok";
     return jsonResponse({ recipes, slots, explanation: plan.explanation, source: 'ai', model, usage, ...(usageEntry?{usageId:usageEntry.id}:{}), ...(fitnessPlan ? { fitnessPlan } : {}) });
-  } catch (error) {
+  }
+  let response: Response;
+  try { response = await planResponse(); outcome = 'ok'; }
+  catch (error) {
     if (error instanceof ApiError) outcome = error.code;
     else if (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)) outcome = "UPSTREAM_TIMEOUT";
-    return errorResponse(error);
-  } finally {
-    if (usageEntry) {
-      try {
-        await recordDeepSeekCall(usageEntry, providerResult, usage, outcome);
-      } catch {
-        // The reserved row remains pending so it can be spotted during reconciliation.
-        console.error("Could not complete AI usage ledger row", usageEntry.id);
-      }
-    }
+    response = errorResponse(error);
   }
+  if (usageEntry) {
+    try { await settleSharedCall(usageEntry, providerResult, usage, outcome); }
+    catch { return errorResponse(new ApiError('AI 规划暂不可用，可先使用本地菜谱。',503,'AI_USAGE_UNAVAILABLE')); }
+  }
+  return response;
 }

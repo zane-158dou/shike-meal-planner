@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { build } from 'esbuild';
 import { readTokenUsage, estimateDeepSeekCost, planTokenBudget } from '../lib/ai-usage.ts';
 
 const sql = (file: string) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 function migrated() {
   const db = new DatabaseSync(':memory:');
-  db.exec(sql('drizzle/0000_ai_usage.sql'));
-  db.exec(sql('drizzle/0001_ai_usage_audit.sql'));
-  for (const file of ['0002_auth_sessions','0003_account_profiles','0004_history_sync_memory']) db.exec(sql(`drizzle/${file}.sql`));
+  for (const file of readdirSync(new URL('../drizzle/', import.meta.url)).filter(f=>f.endsWith('.sql')).sort()) db.exec(sql(`drizzle/${file}`));
   return db;
 }
 
@@ -32,7 +30,7 @@ test('actual fields only: partial, missing, cache, zero and inconsistent usage',
   assert.deepEqual(estimateDeepSeekCost(), {estimatedCostCnyE8: null, pricingVersion: null});
 });
 
-test('reservation deduplicates, limits each plan and keeps failure usage exactly once', async () => {
+async function fixture() {
   const db = migrated();
   const d1 = { prepare: (stmt: string) => ({ bind: (...args: SQLInputValue[]) => ({
     run: () => ({meta: db.prepare(stmt).run(...args)}),
@@ -40,27 +38,34 @@ test('reservation deduplicates, limits each plan and keeps failure usage exactly
   }) }) };
   const g = globalThis as typeof globalThis & { auditTestDb?: typeof d1 };
   g.auditTestDb = d1;
-  try {
+  db.exec("INSERT INTO auth_accounts(id,issuer,subject,email) VALUES('user','fixture','one','one@fixture.invalid'),('other','fixture','two','two@fixture.invalid')");
     const bundle = await build({entryPoints:['lib/ai-usage-store.ts'], bundle:true, write:false, platform:'node', format:'esm', plugins:[{
       name:'local-d1', setup(b) {
         b.onResolve({filter:/^cloudflare:workers$/}, () => ({path:'worker',namespace:'local'}));
-        b.onLoad({filter:/.*/, namespace:'local'}, () => ({contents:'export const env = { DB: globalThis.auditTestDb, AI_DAILY_REQUEST_LIMIT: "100" };'}));
+        b.onLoad({filter:/.*/, namespace:'local'}, () => ({contents:'export const env = { get DB() { return globalThis.auditTestDb; } };'}));
       },
     }]});
     const store: typeof import('../lib/ai-usage-store') = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+    const reserve = (ctx: Partial<Parameters<typeof store.reserveSharedCall>[0]> = {}) => store.reserveSharedCall({accountId:'user', provider:'deepseek', model:'deepseek-flash', tokens:100, ...ctx});
+    return {db, reserve, settle:store.settleSharedCall, close:()=>{delete g.auditTestDb;db.close();}};
+}
+
+test('reservation deduplicates, limits each plan and keeps failure usage exactly once', async t => {
+    const {reserve, settle, db, close} = await fixture(); t.after(close);
     const planId = crypto.randomUUID(), requestId = crypto.randomUUID();
-    const entry = await store.reserveDeepSeekCall({planId, requestId, operation:'replace'});
-    await assert.rejects(store.reserveDeepSeekCall({planId, requestId}), {code:'AI_DUPLICATE_REQUEST'});
-    await store.recordDeepSeekCall(entry, {id:'completion-id', model:'returned-model'}, readTokenUsage({total_tokens:100}), 'AI_INVALID_JSON');
-    await assert.rejects(store.recordDeepSeekCall(entry, undefined, null, 'ok'));
+    const entry = await reserve({planId, requestId, operation:'replace'});
+    await assert.rejects(reserve({planId, requestId}), {code:'AI_DUPLICATE_REQUEST'});
+    await settle(entry, {id:'completion-id', model:'returned-model'}, readTokenUsage({total_tokens:100}), 'AI_INVALID_JSON');
+    await assert.rejects(settle(entry, undefined, null, 'ok'));
+    await assert.rejects(reserve({requestId:requestId.toUpperCase()}), {code:'AI_DUPLICATE_REQUEST'});
     const row = db.prepare('SELECT * FROM ai_usage').get()!;
     assert.equal(row.id, requestId); assert.equal(row.plan_id, planId); assert.equal(row.operation,'replace');
     assert.equal(row.provider_model,'returned-model'); assert.equal(row.status,'AI_INVALID_JSON');
     assert.ok(typeof row.latency_ms === 'number' && row.latency_ms >= 0);
     assert.equal(row.total_tokens,100); assert.equal(row.input_tokens,null); assert.equal(row.estimated_cost_cny_e8,null);
-    for(let i=1; i<store.MAX_CALLS_PER_PLAN; i++) await store.reserveDeepSeekCall({planId});
-    await assert.rejects(store.reserveDeepSeekCall({planId}), {code:'AI_PLAN_LIMIT'});
-  } finally { delete g.auditTestDb; db.close(); }
+    assert.equal(row.billing_status,'released');
+    for(let i=1; i<4; i++) await settle(await reserve({planId}), undefined, null, 'AI_INVALID_JSON');
+    await assert.rejects(reserve({planId}), {code:'AI_PLAN_LIMIT'});
 });
 
 test('reports distinguish partial subtotals, failed charges and successful plan totals', () => {
@@ -77,4 +82,96 @@ test('reports distinguish partial subtotals, failed charges and successful plan 
     assert.equal(metric('pending_request').known_subtotal_cny_e8,null);
     assert.equal(rows.filter(r=>r.metric === 'replace_request').length,2);
   } finally { db.close(); }
+});
+
+test('shared providers compete for the last daily and monthly unit; China month rollover resets the allowance', async t => {
+  const {reserve, settle, db, close} = await fixture(); t.after(close);
+  let clock = Date.parse('2026-02-24T16:00:00Z');
+  db.function('date',(instant, offset) => {
+    assert.equal(instant,'now'); assert.equal(offset,'+8 hours');
+    return new Date(clock+8*3600_000).toISOString().slice(0,10);
+  });
+  const charge = async (provider:'qwen'|'deepseek'='deepseek') => settle(await reserve({provider}),undefined,null,'ok');
+  for(let d=0; d<3; d++) {
+    await charge(); await charge('qwen');
+    const pair = await Promise.allSettled([charge(),charge('qwen')]);
+    assert.equal(pair.filter(p=>p.status==='fulfilled').length,1);
+    await assert.rejects(charge(),{code:'AI_QUOTA_LIMIT'});
+    clock += 86400_000;
+  }
+  const monthlyPair=await Promise.allSettled([charge(),charge('qwen')]);
+  assert.equal(monthlyPair.filter(p=>p.status==='fulfilled').length,1);
+  await assert.rejects(charge('qwen'),{code:'AI_QUOTA_LIMIT'});
+  clock = Date.parse('2026-02-28T15:59:59.999Z');
+  await assert.rejects(charge(),{code:'AI_QUOTA_LIMIT'});
+  clock++; await charge();
+  const latest=db.prepare('SELECT * FROM ai_usage ORDER BY rowid DESC LIMIT 1').get()!;
+  assert.equal(latest.day,'2026-03-01'); assert.equal(latest.quota_period,'2026-03');
+});
+
+test('subscription precedence at admission: invalid, expired, future, cancelled, active, manual grant and unknown account',async t=>{
+  const {reserve,settle,db,close}=await fixture(); t.after(close);
+  await assert.rejects(reserve({accountId:'missing'}),{code:'AUTH_REQUIRED'});
+  db.exec("UPDATE auth_accounts SET membership='plus' WHERE id='user'");
+  const now=Date.now();
+  const subscription=db.prepare(`INSERT OR REPLACE INTO subscriptions(account_id,tier,status,starts_at,ends_at,updated_at) VALUES('user',?,?,?,?,?)`);
+  for(const [tier,state,start,end,expected] of [
+    ['bogus','active',now-10000,now+60000,'free'],['plus','active',0,1,'free'],
+    ['plus','active',now+60000,now+120000,'free'],['plus','cancelled',0,now+60000,'free'],
+    ['plus','trialing',0,now+60000,'plus'],['plus','active',0,now+60000,'plus'],
+  ] as const){
+    subscription.run(tier,state,start,end,now);
+    const e=await reserve(); assert.equal(db.prepare('SELECT subscription_tier AS tier FROM ai_usage WHERE id=?').get(e.id)?.tier,expected);
+    await settle(e,undefined,null,'failure');
+  }
+  db.exec('DELETE FROM subscriptions');
+  const many=await Promise.allSettled(Array.from({length:4},()=>reserve()));
+  assert.equal(many.filter(r=>r.status==='fulfilled').length,3);
+  assert.equal(db.prepare("SELECT count(*) n FROM ai_usage WHERE billing_status='reserved' AND subscription_tier='plus'").get()?.n,3);
+});
+
+test('global money guard is atomic across accounts; unknown exposure survives failures and expiry; zero is distinct',async t=>{
+  const {reserve,settle,db,close}=await fixture(); t.after(close);
+  process.env.AI_DAILY_BUDGET_CNY_E8='200'; delete process.env.AI_MAX_CNY_E8_PER_TOKEN;
+  t.after(()=>{delete process.env.AI_DAILY_BUDGET_CNY_E8;delete process.env.AI_MAX_CNY_E8_PER_TOKEN;});
+  await assert.rejects(reserve(),{code:'AI_USAGE_UNAVAILABLE'});
+  process.env.AI_MAX_CNY_E8_PER_TOKEN='2';
+  const pair=await Promise.allSettled([reserve(),reserve({accountId:'other',provider:'qwen'})]);
+  const winners=pair.filter(r=>r.status==='fulfilled'); assert.equal(winners.length,1);
+  const e=winners[0].value;
+  db.exec('UPDATE ai_usage SET lease_until=0');
+  await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
+  await assert.rejects(settle(e,undefined,readTokenUsage({total_tokens:0}),'ok'),{code:'AI_USAGE_UNAVAILABLE'});
+  assert.equal(db.prepare('SELECT billing_status FROM ai_usage').get()?.billing_status,'released');
+  await settle(await reserve(),undefined,readTokenUsage({total_tokens:5}),'invalid');
+  await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
+  const next=await reserve({tokens:95});
+  await settle(next,undefined,null,'timeout');
+  const rows=db.prepare('SELECT reserved_cost_e8, estimated_cost_cny_e8 FROM ai_usage ORDER BY rowid').all();
+  assert.deepEqual(rows.map(r=>r.reserved_cost_e8),[0,10,190]); assert.ok(rows.every(r=>r.estimated_cost_cny_e8===null));
+  await assert.rejects(reserve({tokens:1}),{code:'AI_QUOTA_LIMIT'});
+});
+
+test('stale lease frees consumer concurrency without allowing a late charge', async t=>{
+  const {reserve,settle,db,close}=await fixture();t.after(close);
+  const stale=await reserve(); await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
+  db.exec('UPDATE ai_usage SET lease_until=0'); const fresh=await reserve();
+  await assert.rejects(settle(stale,undefined,readTokenUsage({total_tokens:19}),'ok'));
+  await settle(fresh,undefined,null,'ok');
+  assert.deepEqual(db.prepare('SELECT billing_status FROM ai_usage ORDER BY rowid').all().map(r=>r.billing_status),['released','charged']);
+  assert.equal(db.prepare('SELECT total_tokens FROM ai_usage WHERE id=?').get(stale.id)?.total_tokens,19);
+});
+
+test('Plus enforces 20 per day and 100 per month, including simultaneous reservations before settlement',async t=>{
+  const {reserve,settle,db,close}=await fixture(); t.after(close);
+  db.exec("UPDATE auth_accounts SET membership='plus' WHERE id='user'");
+  for(let day=1; day<=5; day++) {
+    for(let i=0; i<19; i++) await settle(await reserve(),undefined,null,'ok');
+    const pair=await Promise.allSettled([reserve(),reserve({provider:'qwen'})]);
+    const admitted=pair.filter(r=>r.status==='fulfilled'); assert.equal(admitted.length,1);
+    await settle(admitted[0].value,undefined,null,'ok');
+    // Advance existing rows to previous days; the month remains unchanged.
+    db.exec(`UPDATE ai_usage SET day='previous-day-${day}' WHERE day=date('now','+8 hours')`);
+  }
+  await assert.rejects(reserve(),{code:'AI_QUOTA_LIMIT'});
 });

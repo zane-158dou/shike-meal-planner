@@ -4,6 +4,8 @@ import { check, index, integer, sqliteTable, text, uniqueIndex, primaryKey, fore
 export const aiUsage = sqliteTable("ai_usage", {
   id: text("id").primaryKey(),
   accountId: text('account_id').references(()=>accounts.id,{onDelete:'set null'}),
+  subscriptionTier:text('subscription_tier'),quotaPeriod:text('quota_period'),provider:text('provider'),
+  billingStatus:text('billing_status').notNull().default('legacy'),reservedTokens:integer('reserved_tokens'),reservedCostE8:integer('reserved_cost_e8'),leaseUntil:integer('lease_until'),
   day: text("day").notNull(),
   startedAt: text("started_at").notNull(),
   model: text("model").notNull(),
@@ -26,6 +28,8 @@ export const aiUsage = sqliteTable("ai_usage", {
 }, table => [
   index("ai_usage_day_idx").on(table.day),
   index("ai_usage_plan_idx").on(table.planId),
+  index('ai_usage_account_period').on(table.accountId,table.quotaPeriod,table.billingStatus),
+  index('ai_usage_leases').on(table.billingStatus,table.leaseUntil),
 ]);
 
 // Provider identity, never a client-supplied email address, owns an account.
@@ -91,3 +95,13 @@ export const foodMemory=sqliteTable('food_memory',{
 export const mealTombstones=sqliteTable('meal_tombstones',{accountId:owner(),id:text('id').notNull(),deletedAt:text('deleted_at').notNull()},t=>[primaryKey({columns:[t.accountId,t.id]})]);
 // Deliberately independent of auth_accounts: a failed provider cleanup must survive local erasure.
 export const erasureQueue=sqliteTable('provider_erasure_queue',{issuer:text('issuer').notNull(),subject:text('subject').notNull(),requestedAt:text('requested_at').notNull()},t=>[primaryKey({columns:[t.issuer,t.subject]})]);
+
+export const paymentOrders=sqliteTable('payment_orders',{
+  id:text('id').primaryKey(),accountId:owner(),provider:text('provider').notNull(),productId:text('product_id').notNull(),amountMinor:integer('amount_minor').notNull(),currency:text('currency').notNull(),status:text('status').notNull(),createdAt:integer('created_at').notNull(),expiresAt:integer('expires_at').notNull(),transactionId:text('transaction_id'),updatedAt:integer('updated_at').notNull(),
+},t=>[uniqueIndex('payment_provider_transaction').on(t.provider,t.transactionId),index('payment_account_orders').on(t.accountId,t.createdAt),check('payment_amount',sql`${t.amountMinor} > 0`),check('payment_state',sql`${t.status} in ('created','pending','paid','failed','cancelled','expired','refunded')`)]);
+export const subscriptions=sqliteTable('subscriptions',{
+  accountId:owner().primaryKey(),tier:text('tier').notNull(),status:text('status').notNull(),startsAt:integer('starts_at').notNull(),endsAt:integer('ends_at').notNull(),sourceOrderId:text('source_order_id'),updatedAt:integer('updated_at').notNull(),
+},t=>[check('subscription_window',sql`${t.endsAt} > ${t.startsAt}`),check('subscription_state',sql`${t.status} in ('free','trialing','active','expired','cancelled')`)]);
+export const paymentEvents=sqliteTable('payment_events',{
+  provider:text('provider').notNull(),eventId:text('event_id').notNull(),orderId:text('order_id').notNull().references(()=>paymentOrders.id,{onDelete:'cascade'}),kind:text('kind').notNull(),createdAt:integer('created_at').notNull(),
+},t=>[primaryKey({columns:[t.provider,t.eventId]}),index('payment_order_events').on(t.orderId)]);
