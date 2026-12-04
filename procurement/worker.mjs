@@ -65,7 +65,9 @@ export function parseQuery(url, route) {
   const queryArea = route === 'premises' && localities.has(normalizedQ) ? normalizedQ : null;
   const rawArea = p.get('area') ?? queryArea;
   const locality = rawArea && localities.get(normalize(rawArea));
-  if (rawArea && (!locality || (state && locality[0] !== state))) throw new BadQuery();
+  const cyberjaya = locality?.[1] === 'Cyberjaya';
+  if (rawArea && (!locality || (state && locality[0] !== state &&
+      !(cyberjaya && state === 'W.P. Putrajaya')))) throw new BadQuery();
   const rawDistrict = p.get('district');
   let district = rawDistrict?.trim().toLowerCase();
   if (district === '雪邦') district = 'sepang';
@@ -90,7 +92,7 @@ export function parseQuery(url, route) {
       !Object.hasOwn(sorts, sort) || (available && available !== '1') ||
       (version && !/^[0-9a-f]{64}$/.test(version))) throw new BadQuery();
   return {
-    q, state: state || locality?.[0] || null, district, area: locality?.[1],
+    q, state: state || (cyberjaya ? null : locality?.[0]) || null, district, area: locality?.[1],
     brand: brand ?? detectedBrand, category: category ?? detectedCategory, available, sort, version,
     itemCode: ['prices', 'compare'].includes(route) ? integer(p.get('item_code') ?? '', 1, 999999999) : null,
     maxAge: integer(p.get('max_age_days') ?? '14', 1, 62),
@@ -125,6 +127,7 @@ export function queryFor(route, f) {
     }
     if (f.state) filter('p.state = ?', f.state);
     if (f.district) filter('lower(p.district) = ?', f.district);
+    if (f.area === 'Cyberjaya' && !f.state) where.push("p.state IN ('Selangor','W.P. Putrajaya')");
     if (f.area === 'Sepang') filter('lower(p.district) = lower(?)', f.area);
     else if (f.area) filter("instr(' ' || p.search_text || ' ', ?) > 0", ' ' + normalize(f.area) + ' ');
     if (route !== 'premises') filter("l.collected_on >= date('now', '+8 hours', '-' || ? || ' days')", f.maxAge - 1);

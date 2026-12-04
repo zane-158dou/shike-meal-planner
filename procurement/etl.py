@@ -66,6 +66,7 @@ def obtain(target, name, offline):
         if not path.is_file():
             raise ValueError(f"Required official file is missing: {name}")
         modified = None
+        etag = None
     else:
         with urllib.request.urlopen(SOURCE + name, timeout=45) as response:
             if response.status != 200 or response.url != SOURCE + name:
@@ -77,6 +78,10 @@ def obtain(target, name, offline):
             if len(payload) != size:
                 raise ValueError(f"Incomplete download: {name}")
             modified = response.headers.get("Last-Modified")
+            etag = (response.headers.get("ETag") or "").strip('"').lower() or None
+            if etag and re.fullmatch(r"[0-9a-f]{32}", etag):
+                if hashlib.md5(payload, usedforsecurity=False).hexdigest() != etag:
+                    raise ValueError(f"Official object checksum mismatch: {name}")
         path.write_bytes(payload)
     payload = path.read_bytes()
     if not 0 < len(payload) <= 64 * 1024 * 1024:
@@ -84,7 +89,7 @@ def obtain(target, name, offline):
     if name.endswith(".parquet") and (payload[:4] != b"PAR1" or payload[-4:] != b"PAR1"):
         raise ValueError(f"Invalid Parquet footer or header: {name}")
     return path, {"url": SOURCE + name, "bytes": len(payload),
-                  "sha256": hashlib.sha256(payload).hexdigest(), "lastModified": modified}
+                  "sha256": hashlib.sha256(payload).hexdigest(), "lastModified": modified, "etag": etag}
 
 
 def lookup(data, path, kind, expected, minima):
@@ -184,7 +189,7 @@ def coverage(data, latest):
     data.execute("""
       CREATE VIEW focus_areas AS
       SELECT 'Sepang' AS locality, * FROM premise_lookup WHERE state='Selangor' AND lower(district)='sepang'
-      UNION ALL SELECT 'Cyberjaya', * FROM premise_lookup WHERE state='Selangor'
+      UNION ALL SELECT 'Cyberjaya', * FROM premise_lookup WHERE state IN ('Selangor','W.P. Putrajaya')
         AND regexp_matches(lower(name || ' ' || address), '(^|[^a-z])cyberjaya([^a-z]|$)')
       UNION ALL SELECT 'Kota Warisan', * FROM premise_lookup WHERE state='Selangor'
         AND regexp_matches(lower(name || ' ' || address), 'kota[ -]+warisan')
@@ -281,7 +286,7 @@ def prepare(target, today, offline=False):
               "license": "CC BY 4.0", "licenseUrl": LICENSE, "files": inputs, "quality": quality,
               "coverage": regions, "firstCollectedOn": first, "latestCollectedOn": latest,
               "counts": {table: len(rows) for table, rows in dataset.items()}}
-    content = json.dumps([2, {k: v["sha256"] for k, v in inputs.items()}, dataset],
+    content = json.dumps([2, {k: v["sha256"] for k, v in inputs.items()}, dataset, quality, regions],
                          ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     data.close()
     return dataset, hashlib.sha256(content.encode("utf-8")).hexdigest(), report

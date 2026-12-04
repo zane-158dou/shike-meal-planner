@@ -26,3 +26,11 @@ test('store search preserves Chinese location aliases', () => {
   assert.equal(lookup('赛城').area, 'Cyberjaya');
   assert.equal(lookup('柔佛新山').q, 'johor bahru');
 });
+
+test('Cyberjaya searches both official state assignments unless a state is selected', () => {
+  const lookup = (q) => parseQuery(new URL('https://example.com/api/v1/premises?' + q), 'premises');
+  const all = lookup('area=Cyberjaya');
+  assert.equal(all.state, null);
+  assert.match(queryFor('premises', all).sql, /p\.state IN \('Selangor','W\.P\. Putrajaya'\)/);
+  assert.equal(lookup('area=Cyberjaya&state=Putrajaya').state, 'W.P. Putrajaya');
+});

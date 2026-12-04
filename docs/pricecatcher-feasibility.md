@@ -4,7 +4,7 @@
 
 ## 官方输入与质量
 
-马来西亚国内贸易部门 KPDN 和马来西亚统计局 DOSM 发布，依据 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 整理。校验了下载长度、CSV 与 Parquet 字段、完整读取及 SHA-256。报价日期为实际采集日期。
+马来西亚国内贸易部门 KPDN 和马来西亚统计局 DOSM 发布，依据 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 整理。校验了下载长度、CSV 与 Parquet 字段、完整读取、上游单段对象 ETag 和 SHA-256。报价日期为实际采集日期。
 
 | 官方文件 | 字节 | 记录数 | SHA-256 |
 | --- | ---: | ---: | --- |
@@ -32,7 +32,7 @@
 | Cyberjaya | 8 | 6（75%） | 261 | 815 | 670 |
 | Nilai | 9 | 3（33.3%） | 233 | 446 | 372 |
 
-Sepang 按官方行政区识别，其余地点按官方门店名称或地址中的地名词界识别。地点有重叠。Kota Warisan 近 7 日只有 ECONSAVE KIPMALL 可供查价，区内无法跨店比价，可由用户切换至 Sepang。Nilai 近 7 日有 3 家门店报价，缺少指定规格时保留空结果和地图导航。已从源记录确认 `item_code=1`（AYAM BERSIH - STANDARD，1kg）在 Sepang 有跨店报价，例如 12 月 4 日 ECONSAVE KIPMALL RM 8.49，PASARAYA MEGAH DENGKIL RM 8.69。
+Sepang 按官方行政区识别，其余地点按官方门店名称或地址中的地名词界识别。地点有重叠。Cyberjaya 有 7 家门店的州属字段标为 W.P. Putrajaya，另有 1 家标为 Selangor。按地名查询支持两个官方归属，保留这些原始字段。Kota Warisan 近 7 日只有 ECONSAVE KIPMALL 可供查价，区内无法跨店比价，可由用户切换至 Sepang。Nilai 近 7 日有 3 家门店报价，缺少指定规格时保留空结果和地图导航。已从源记录确认 `item_code=1`（AYAM BERSIH - STANDARD，1kg）在 Sepang 有跨店报价，例如 12 月 4 日 ECONSAVE KIPMALL RM 8.49，PASARAYA MEGAH DENGKIL RM 8.69。
 
 ## D1 容量与方案
 
@@ -42,4 +42,6 @@ Sepang 按官方行政区识别，其余地点按官方门店名称或地址中�
 
 ## 远程导入实测
 
-首次导入 Cloudflare 计量返回 239,402 行读取和 74,801 行写入。当前数据库大小 3,432,448 B。远程增量复测只修正两条官方门店地址的换行，计量为 119,202 行读取和 9 行写入，报价变更数为 0；随后同源重跑无写入。最后成功同步于 2026-12-05 00:28:27（UTC+8），最新采价日为 2026-12-04。
+首次导入 Cloudflare 计量返回 239,402 行读取和 74,801 行写入。首次导入后数据库大小为 3,432,448 B。远程增量复测只修正两条官方门店地址的换行，计量为 119,202 行读取和 9 行写入，报价变更数为 0；随后同源重跑无写入。地址修复同步于 2026-12-05 00:28:27（UTC+8），最新采价日为 2026-12-04。
+
+补录 Cyberjaya 的两个官方州属标签后，仅写入新的审计版本。Cloudflare 返回 119,200 行读取和 3 行写入，报价本身无差异。同步于 2026-12-05 00:36:22（UTC+8）。
