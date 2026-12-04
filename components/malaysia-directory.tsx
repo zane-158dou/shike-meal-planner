@@ -3,10 +3,11 @@ import {useEffect,useState,type ReactNode} from 'react';
 import {MapPin,Search,ExternalLink,Store} from 'lucide-react';
 import {malaysiaAdapter as my} from '@/lib/procurement-adapters';
 import {directoryBrands,directoryPath,exactDirectoryChoice,malaysiaMap,type DirectoryFilters} from '@/lib/malaysia-directory';
+import MalaysiaPrices from './malaysia-prices';
 import './malaysia-directory.css';
 
 type StoreRow={id:string;name:string;address:string|null;state:string|null;district:string|null;category:string|null;brandId:string|null;sourcePremiseCode:number;source:'pricecatcher'};
-type Page={stores:StoreRow[];nextCursor:string|null;updatedAt:string|null;sourceUpdatedAt?:string|null;dataSource?:'d1'|'static';status:'ok'|'not-imported'};
+type Page={stores:StoreRow[];nextCursor:string|null;updatedAt:string|null;sourceUpdatedAt?:string|null;dataSource?:'d1'|'static'|'worker';status:'ok'|'not-imported'};
 const away={target:'_blank',rel:'noopener noreferrer'};
 const brands=directoryBrands('');
 const quick=['supermarket','wet-market','mini-market','seafood','wholesale','premium','organic','halal'];
@@ -55,13 +56,20 @@ function Results({path,title,filterLabel,mapUrl}:{path:string;title:string;filte
 export default function MalaysiaDirectory({initialIntent,children}:{initialIntent:string;children:ReactNode}) {
   const [state,setState]=useState(''),[district,setDistrict]=useState(''),[brand,setBrand]=useState(''),[intent,setIntent]=useState(initialIntent),[input,setInput]=useState(''),[term,setTerm]=useState(''),[more,setMore]=useState(false);
   const [allChannels,setAllChannels]=useState(false);
+  const [mode,setMode]=useState<'stores'|'prices'|'compare'>('stores');
   const selected=channels.find(i=>i.id===intent),ordered=directoryBrands(state),brandName=brands.find(b=>b.id===brand)?.displayName;
   const filters:DirectoryFilters={state,district,category:selected?.category??'',brand,q:term||(intent==='halal'?'halal':'')};
   const path=directoryPath(filters),region=[district,state,'Malaysia'].filter(Boolean).join(' · ');
   const choose=(kind:'brand'|'intent',id:string)=>{if(kind==='brand')setBrand(brand===id?'':id);else setIntent(intent===id?'':id);setInput('');setTerm('');};
   const suggestions=input.trim()&&input.trim()!==term?my.searchLocal(input,state).slice(0,5):[];
   return <section className="my-directory" aria-label="马来西亚采购"><details className="my-settings"><summary aria-label="地图与采购设置"><MapPin size={17}/>{region}<span>地图与采购设置</span></summary><div className="my-settings-body">{children}</div></details>
-    <div className="my-columns"><section className="my-finder" aria-label="本地采购筛选"><h2>查找采购门店</h2>
+    <nav className="my-chips my-procurement-nav" aria-label="采购功能">
+      <button type="button" aria-pressed={mode==='stores'} onClick={()=>setMode('stores')}>找商超</button>
+      <button type="button" aria-pressed={mode==='prices'} onClick={()=>setMode('prices')}>查食材</button>
+      <button type="button" aria-pressed={mode==='compare'} onClick={()=>setMode('compare')}>跨店比价</button>
+    </nav>
+    {mode!=='stores'&&<MalaysiaPrices key={mode} mode={mode}/>}
+    <div className="my-columns" hidden={mode!=='stores'}><section className="my-finder" aria-label="本地采购筛选"><h2>查找采购门店</h2>
     <div className="my-section-heading"><h3>热门商超</h3>{ordered.length>9&&<button className="subtle" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'收起品牌':'更多品牌'}</button>}</div>
     <div className="my-brands" role="group" aria-label="品牌筛选">{ordered.filter((b,i)=>more||i<9||b.id===brand).map(b=><button key={b.id} aria-pressed={b.id===brand} onClick={()=>choose('brand',b.id)}>{b.displayName}</button>)}</div>
     <p className="fine-print">品牌为搜索入口{state?'，优先列出有该州记录的品牌':''}，不代表已找到门店。</p>

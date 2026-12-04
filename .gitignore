@@ -44,3 +44,7 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+# Dedicated procurement local state and Python bytecode
+/procurement/.wrangler/
+/procurement/__pycache__/

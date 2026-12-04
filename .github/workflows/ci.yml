@@ -26,6 +26,12 @@ jobs:
         run: npm run install:ci
       - name: Run tests
         run: npm test
+      - name: Verify dedicated procurement API and release transactions
+        run: |
+          node --test procurement/api.test.mjs
+          python3 -m venv "$RUNNER_TEMP/procurement-tests"
+          "$RUNNER_TEMP/procurement-tests/bin/pip" install -r procurement/requirements.txt
+          "$RUNNER_TEMP/procurement-tests/bin/python" -m unittest discover -s procurement -p test_etl.py
       - name: Validate bundled PriceCatcher snapshot
         run: npm run procurement:my:validate-static
       - name: Check TypeScript
