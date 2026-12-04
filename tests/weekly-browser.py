@@ -59,7 +59,10 @@ with sync_playwright() as pl:
         p.route(url,intercept,times=1);target.click();expect(f.get_by_role('alert')).to_be_visible();assert menu.inner_text()==old
     def preview():
         with p.expect_response(lambda r:r.url==url and r.request.method=='POST') as received:target.click()
-        r=received.value;assert r.ok,(r.status,r.text());body=r.request.post_data_json;assert str(uuid.UUID(body['requestId']))==body['requestId'] and body['preferences']['people']==1 and body['options']['weights']['diversity']==99
+        r=received.value
+        body=r.request.post_data_json
+        assert r.ok,(r.status,r.text(),{key:body[key] for key in ('preferences','fitness','options')})
+        assert str(uuid.UUID(body['requestId']))==body['requestId'] and body['preferences']['people']==1 and body['options']['weights']['diversity']==99
         expect(region(p,'优化结果预览')).to_be_visible();return r.json(),body
     result,body=preview();assert menu.inner_text()==old and read(p,0,'history')['items']==before
     btn(f,'取消优化').click();expect(region(p,'优化结果预览')).to_have_count(0);assert menu.inner_text()==old
