@@ -28,7 +28,7 @@ D1 文件导入以一个事务提交删除、变更和审计行。写入前按�
 
 ## 启用每日更新
 
-1. 在 Cloudflare 控制台创建自定义 API Token。权限选择 **Account → D1 → Edit**，账户资源限制为数据库所属的 Cloudflare 账户。Cloudflare D1 权限以账户为粒度，更新工具额外核对数据库 UUID。仅执行数据同步的凭证无需 Workers Scripts 或 R2 访问。
+1. 在 Cloudflare 控制台创建自定义 API Token。权限选择 **Account → D1 → Edit** 和 **Account → Account Analytics → Read**，账户资源限制为数据库所属的 Cloudflare 账户。Wrangler 用 Analytics 读取近 24 小时的用量。Cloudflare D1 权限以账户为粒度，更新工具额外核对数据库 UUID。仅执行数据同步的凭证无需 Workers Scripts 或 R2 访问。
 2. 打开 GitHub 仓库 Settings → Secrets and variables → Actions → New repository secret。名称设为 `SHIKE_PROCUREMENT_D1_TOKEN`，值粘贴令牌。部署 Worker 若日后单独自动化，使用另一枚仅含 **Account → Workers Scripts → Edit** 的令牌，并按 Wrangler 所需的账户发现权限配置；本工作流无需部署令牌。
 3. 审核并合并 PR 后，可先在 Actions 手动运行 **PriceCatcher procurement update**。之后按马来西亚时间每日 13:23（05:23 UTC）尝试同步。检查 Actions 运行结果和 `/api/v1/dataset/status` 的最后同步及实际采价时间。
 
