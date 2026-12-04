@@ -190,7 +190,7 @@ def coverage(data, latest):
       CREATE VIEW focus_areas AS
       SELECT 'Sepang' AS locality, * FROM premise_lookup WHERE state='Selangor' AND lower(district)='sepang'
       UNION ALL SELECT 'Cyberjaya', * FROM premise_lookup WHERE state IN ('Selangor','W.P. Putrajaya')
-        AND regexp_matches(lower(name || ' ' || address), '(^|[^a-z])cyberjaya([^a-z]|$)')
+        AND (lower(district)='cyberjaya' OR regexp_matches(lower(name || ' ' || address), '(^|[^a-z])cyberjaya([^a-z]|$)'))
       UNION ALL SELECT 'Kota Warisan', * FROM premise_lookup WHERE state='Selangor'
         AND regexp_matches(lower(name || ' ' || address), 'kota[ -]+warisan')
       UNION ALL SELECT 'Nilai', * FROM premise_lookup WHERE state='Negeri Sembilan'
