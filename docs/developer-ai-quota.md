@@ -28,3 +28,13 @@
 - 诊断区分个人日/月/并发/计划、池关闭或耗尽、全站硬上限、成本预算。失败后只允许重新诊断，不能绕开原子写入放行。供应商限频/余额/认证/超时独立于平台额度；不把未知错误归因为余额不足，也不回传供应商原始正文。
 
 离线验证：`node --experimental-strip-types --test tests/ai-usage.test.ts tests/api-routes.test.ts`。使用临时 SQLite 和模拟供应商，不需要付费密钥。
+
+## Production approval and rollout
+
+The initial operating proposal is 50 shared daily Developer attempts and three concurrent requests per Developer. Keep the consumer pool’s existing allotment. The owner records the final caps, the enabled providers and the approved daily cost for the Developer pool and entire site before enabling either new production configuration or a Developer grant.
+
+The pinned hosted DeepSeek model is the Flash endpoint and the reservation bounds each call to 40,000 tokens. For pricing expressed in CNY per million tokens, multiply the highest applicable input or output price by 100 and round up to obtain `AI_MAX_CNY_E8_PER_TOKEN`. Use the peak rate, and include the highest applicable rate of any other enabled hosted provider. A daily ¥1 budget corresponds to `100000000` units. Official rates are a reference for the operator, and the account invoice and approved budget govern production. [DeepSeek pricing](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) · [Alibaba Model Studio pricing](https://help.aliyun.com/zh/model-studio/model-pricing)
+
+Check same-day ledger rows for missing cost exposure before turning on a daily monetary ceiling. Existing rows with unknown exposure make the guard fail closed for the applicable pool. Schedule the approved cutover after the Beijing date resets or wait for the applicable exposure to be resolved through the existing ledger process. Preserve all existing rows.
+
+Enable the pool only after the schema and new Worker are verified, within the same approved change window as the initial grant. To end an individual’s trial, use the reviewed capability revocation and confirm that paid entitlement, if any, is still active. For an incident with the whole pool, disable new Developer calls and allow existing reservations to settle. Neither procedure deletes ledger or subscription records.

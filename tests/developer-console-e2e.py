@@ -89,6 +89,20 @@ with sync_playwright() as pw:
     def badge(pg):return pg.get_by_text('Developer · 开发者模式',exact=True).first
     expect(badge(p)).to_be_visible();expect(p.locator('[aria-label="托管 AI 额度"]:visible').first).to_contain_text('个人 AI 次数不限')
     badge(p).scroll_into_view_if_needed();assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');p.screenshot(path=str(art/'developer-generation-390.png'))
+    btn(p,'账户').click()
+    btn(p,'会员与额度').click()
+    panel=p.get_by_role('region',name='会员与额度概览',exact=True)
+    expect(panel.get_by_role('heading',name='Plus 内测会员')).to_be_visible()
+    expect(panel).to_contain_text('开发者独立额度池')
+    expect(panel).to_contain_text('免费测试授权')
+    expect(panel).to_contain_text('授权有效期')
+    expect(panel).to_contain_text('今日 AI 调用尝试')
+    expect(p.get_by_text('Plus 购买暂未开放',exact=True)).to_have_count(0)
+    for width in (375,390,430,1440):
+        p.set_viewport_size({'width':width,'height':844})
+        assert panel.evaluate('el=>el.scrollWidth <= el.clientWidth')
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    p.goto(base)
     assert ok(api(p,'dev','/api/history'))['items']==[]
     f=weekly_wizard(p)
     with p.expect_response(lambda r:r.url==base+weekly) as result:btn(f,'生成七天优化预览').click()

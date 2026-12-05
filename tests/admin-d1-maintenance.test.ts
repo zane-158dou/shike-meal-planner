@@ -16,9 +16,9 @@ test('disposable local D1: import exact reviewed files, detect drift/replay, and
  wr(['migrations','apply','DB']); read("INSERT INTO auth_accounts(id,issuer,subject,email) VALUES('owner','fixture','owner','private@example.invalid'),('dev','fixture','provider-id','private2@example.invalid')");
  const info={uuid:'00000000-0000-4000-8000-000000000001'};
  const opts=(action:string)=>({action,db:info.uuid,env:'preview',reason:'security-review',account:action==='bootstrap'?'owner':'dev'});
- const plan=(action:string)=>{
-   const o=opts(action), lookup=workflow(o,info); assert(typeof lookup==='string');
-   const snapshot=read(lookup), r=workflow(o,info,snapshot); assert(typeof r!=='string');
+ const plan=(action:string, expiry?:string)=>{
+   const o={...opts(action),...(expiry?{'expires-at':expiry}:{})}, lookup=workflow(o,info); assert(typeof lookup==='string');
+   const snapshot=read(lookup), r=workflow(o,info,snapshot); assert(typeof r!=='string' && 'proof' in r);
    assert.throws(()=>workflow({...o,confirm:r.key,proof:'wrong'},info,snapshot));
    const sql=workflow({...o,confirm:r.key,proof:r.proof},info,snapshot); assert(typeof sql==='string');assert(!sql.includes('@'));return sql;
  };
@@ -29,10 +29,54 @@ test('disposable local D1: import exact reviewed files, detect drift/replay, and
  read("CREATE TRIGGER fail_grant BEFORE INSERT ON account_capability_grants BEGIN SELECT RAISE(ABORT,'test failure'); END");assert.throws(()=>file(grant));
  const val=(sql:string)=>Object.values(read(sql)[0].results[0])[0];assert.equal(val('SELECT count(*) FROM admin_audit_logs'),1);assert.equal(val('SELECT count(*) FROM account_capability_grants'),0);read('DROP TRIGGER fail_grant');
  const unused=plan('grant-developer');
- file(grant); const revoke=plan('revoke-developer');read('UPDATE account_capability_grants SET expires_at=expires_at+1');assert.throws(()=>file(revoke));read('UPDATE account_capability_grants SET expires_at=expires_at-1');file(revoke);assert.throws(()=>file(grant));assert.throws(()=>file(revoke));
- const audits=read('SELECT * FROM admin_audit_logs ORDER BY rowid')[0].results;assert.deepEqual(audits.map((a:{action:string})=>a.action),['bootstrap','grant-developer','revoke-developer']);assert.equal(new Set(audits.map((a:{id:string})=>a.id)).size,3);assert(!JSON.stringify(audits).includes('@'));
- const a=audits[2];assert.equal(a.actor_ref,'local-operator');assert.equal(a.target_ref,createHash('sha256').update(JSON.stringify(['account','dev'])).digest('hex'));assert.equal(a.reason,'security-review');assert.deepEqual(JSON.parse(a.after_state),read('SELECT starts_at,expires_at,revoked_at FROM account_capability_grants')[0].results[0]);assert.equal(val("SELECT count(*) FROM auth_accounts WHERE role='admin'"),1);
+ file(grant);
+ const start=val('SELECT starts_at FROM account_capability_grants'), longExpiry=Date.now()+90*86400000;
+ const renew=plan('renew-developer',new Date(longExpiry).toISOString());
+ file(renew);assert.throws(()=>file(renew));
+ assert.equal(val('SELECT starts_at FROM account_capability_grants'),start);
+ assert.equal(val('SELECT expires_at FROM account_capability_grants'),longExpiry);
+ assert.equal(val('SELECT count(*) FROM subscriptions'),0);assert.equal(val('SELECT count(*) FROM payment_orders'),0);
+ const revoke=plan('revoke-developer');read('UPDATE account_capability_grants SET expires_at=expires_at+1');assert.throws(()=>file(revoke));read('UPDATE account_capability_grants SET expires_at=expires_at-1');file(revoke);assert.throws(()=>file(grant));assert.throws(()=>file(revoke));
+ const audits=read('SELECT * FROM admin_audit_logs ORDER BY rowid')[0].results;assert.deepEqual(audits.map((a:{action:string})=>a.action),['bootstrap','grant-developer','renew-developer','revoke-developer']);assert.equal(new Set(audits.map((a:{id:string})=>a.id)).size,4);assert(!JSON.stringify(audits).includes('@'));
+ const a=audits[3];assert.equal(a.actor_ref,'local-operator');assert.equal(a.target_ref,createHash('sha256').update(JSON.stringify(['account','dev'])).digest('hex'));assert.equal(a.reason,'security-review');assert.deepEqual(JSON.parse(a.after_state),read('SELECT starts_at,expires_at,revoked_at FROM account_capability_grants')[0].results[0]);assert.equal(val("SELECT count(*) FROM auth_accounts WHERE role='admin'"),1);
  // Recreate the exact pre-grant row state. This other, never-imported file has
  // an unused audit UUID: only its observed revision is now stale.
- read('DELETE FROM account_capability_grants');assert.throws(()=>file(unused));assert.equal(val('SELECT count(*) FROM account_capability_grants'),0);assert.equal(val('SELECT count(*) FROM admin_audit_logs'),3);
+ read('DELETE FROM account_capability_grants');assert.throws(()=>file(unused));assert.equal(val('SELECT count(*) FROM account_capability_grants'),0);assert.equal(val('SELECT count(*) FROM admin_audit_logs'),4);
+});
+
+test('fixed expiry, inspect and renewal are bound to the reviewed grant and its production destination',()=>{
+ const observed=Date.parse('2026-12-01T00:00:00Z'), expiry='2027-03-01T00:00:00Z';
+ const info={uuid:'00000000-0000-4000-8000-000000000001'};
+ const target={id:'fixture-dev',issuer:'https://example.invalid/auth/v1',subject:'provider-id',role:'user',admins:1,initialized:1,revision:null};
+ const opts={db:info.uuid,env:'production',account:target.id,reason:'approved-testing'};
+ const snapshot=(o:Record<string,string>,grant:object|null)=>{
+   const lookup=workflow(o,info);assert.equal(typeof lookup,'string');
+   const scope=/SELECT '([a-f0-9]{64})' AS scope/.exec(lookup as string)![1];
+   return [{success:true,results:[{scope,observed,state:JSON.stringify({...target,grant})}]}];
+ };
+ const grant={...opts,action:'grant-developer','expires-at':expiry};
+ const g=workflow(grant,info,snapshot(grant,null));
+ assert.ok(typeof g!=='string' && 'after' in g);
+ assert.equal(g.after.expires_at,Date.parse(expiry));
+ assert.throws(()=>workflow({...grant,'expires-at':'2027-04-01T00:00:00Z'},info,snapshot(grant,null)));
+ const inspect={...opts,action:'inspect-developer'};
+ const i=workflow(inspect,info,snapshot(inspect,g.after));
+ assert.ok(typeof i!=='string' && 'status' in i);
+ assert.equal(i.status,'active');
+ assert.equal(i.observed_at,new Date(observed).toISOString());
+ assert.ok(!('key' in i));
+ assert.throws(()=>workflow({...inspect,confirm:'test',proof:'test'},info,snapshot(inspect,g.after)));
+ for(const value of ['2027-02-30T00:00:00Z','2027-03-01T00:00:00','2025-03-01T00:00:00Z']){
+   const invalid={...grant,'expires-at':value};
+   assert.throws(()=>workflow(invalid,info,snapshot(invalid,null)));
+ }
+ const renew={...opts,action:'renew-developer','expires-at':'2027-06-01T12:30:00Z'};
+ const r=workflow(renew,info,snapshot(renew,g.after));
+ assert.ok(typeof r!=='string' && 'proof' in r);
+ assert.equal(r.after.starts_at,g.after.starts_at);
+ assert.equal(r.after.expires_at,Date.parse(renew['expires-at']));
+ const publication=workflow({...renew,confirm:r.key,proof:r.proof},info,snapshot(renew,g.after));
+ assert.match(publication as string,/UPDATE account_capability_grants SET expires_at=/);
+ assert.throws(()=>workflow(renew,info,snapshot(renew,{...g.after,revoked_at:observed})));
+ assert.throws(()=>workflow({...grant,action:'renew-developer'},info,snapshot({...grant,action:'renew-developer'},g.after)));
 });

@@ -2,7 +2,17 @@
 
 This is an operator procedure, not an app route. The Node generator only reads files and writes one new SQL file. Wrangler is a separate, authorized operator action. `scripts/admin-bootstrap.mjs` remains **local SQLite only**. Do not upload SQLite files, install an operator Worker, add SQL endpoints, or expose D1 credentials to developers.
 
-Scope: `bootstrap` creates the first admin only; `grant-developer` gives one account `developer_access` for **24 hours from lookup**; `revoke-developer` revokes that capability only. No demotion, additional admin, Plus, subscription, quota, or billing changes. Admin authority is separate from developer access. The runbook refuses repeat bootstrap, active/scheduled grant replacement, and absent/already revoked grants. Reasons: `owner-initialization`, `operator-handoff`, `approved-testing`, `testing-complete`, `security-review`. Do not use names or ticket text as reasons.
+Admin authority and Developer access are separate. Authorization changes affect one capability and leave commercial subscriptions, payments and usage history intact.
+
+| Action | Eligible state | Result |
+| --- | --- | --- |
+| `inspect-developer` | Existing account | Read-only grant status, start, expiry and revocation |
+| `grant-developer` | Missing, expired or revoked grant | New window with an explicit UTC expiry, or 24 hours from lookup |
+| `renew-developer` | Active grant with a finite expiry | Extends expiry and keeps the original start and audit history |
+| `revoke-developer` | Existing grant without a revocation | Ends Developer access immediately |
+| `bootstrap` | Separate owner-approved initialization of a database with no admin | Creates the first admin |
+
+Use one of the existing reason codes `owner-initialization`, `operator-handoff`, `approved-testing`, `testing-complete`, `security-review`. Reason is optional for read-only inspection. Keep personal identifiers and ticket text out of reason codes. Repeat mutations are rejected by the state and revision checks.
 
 ## 1. Verify destination and read the target
 
@@ -17,12 +27,14 @@ CFG=/absolute/path/to/approved/wrangler.jsonc
 NAME='actual-physical-database-name'
 DB='expected-lowercase-d1-uuid-from-inventory'
 ACCOUNT='existing-internal-account-id'
-ACTION=grant-developer             # bootstrap | grant-developer | revoke-developer
+ACTION=grant-developer             # inspect-developer | grant-developer | renew-developer | revoke-developer | bootstrap
 REASON=approved-testing
+EXPIRY=''                         # optional UTC ISO timestamp for a grant, required for renewal
 wr=(node node_modules/wrangler/bin/wrangler.js)
 gen=(node scripts/admin-d1-maintenance.mjs)
 dest=(--config "$CFG" --env "$ENV")
 args=(--env "$ENV" --db "$DB" --account "$ACCOUNT" --action "$ACTION" --reason "$REASON" --info "$W/info.json")
+if [[ -n "$EXPIRY" ]]; then args+=(--expires-at "$EXPIRY"); fi
 verify_db() {
   "${wr[@]}" d1 info "$NAME" "${dest[@]}" --json > "$W/info.json" || return 1
   node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(i.uuid!==process.argv[2]||i.name!==process.argv[3]) process.exit(1); console.log(i.name,i.uuid)' "$W/info.json" "$DB" "$NAME"
@@ -34,6 +46,8 @@ LOOKUP=$("${gen[@]}" lookup "${args[@]}")
 ```
 
 Obtain the stable account ID from an independently authenticated account/owner record. Inspect the read result privately and match **internal ID and canonical issuer + subject** to that record; do not derive a grant from email. Email is mutable and is not part of authentication identity. Review action, reason, admin count, prior revision, before/after state and expiry. A missing/mismatched account or unexpected state means **stop**. Treat the snapshot and SQL as private: they contain internal and provider identifiers; never commit them. No email column is read or written, and email-like provider identifiers are refused.
+
+For a first authorization, the empty expiry retains the short 24-hour window. To authorize an approved 90-day or other fixed term, set the exact deadline in UTC. Renewal requires an expiry later than the existing one. An expired or revoked grant requires a new grant and new approvals. The expiry is part of the snapshot scope and cannot change after review. For `inspect-developer`, use a fresh lookup and read the state at its reported observation time. The review output contains only account and provider reference hashes. The command does not generate a SQL publication artifact.
 
 ## 2. Confirm generation, review the artifact, reconfirm immediately before import
 
@@ -60,4 +74,4 @@ verify_db
 node -e 'const s=JSON.parse(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))[0].results[0].state); console.log({id:s.id,role:s.role,admins:s.admins,grant:s.grant,revision:s.revision})' "$W/after.json"
 ```
 
-Compare the role/grant against the reviewed **after** state and the revision against the generated audit UUID. If another operator has since acted, inspect the audit by that UUID on the same verified database. Record the UUID and outcome in the restricted change ticket; do not attach private artifacts. If status is unknown, verify first; do not retry the file blindly. For stale/expired reads, start again with a fresh lookup and both confirmations. To end testing early use a separately reviewed `revoke-developer` publication. For the disposable offline acceptance test: `node --import tsx --test tests/admin-d1-maintenance.test.ts` (no Cloudflare credentials or remote writes).
+Compare the role/grant against the reviewed **after** state and the revision against the generated audit UUID. If another operator has since acted, inspect the audit by that UUID on the same verified database. Record the UUID and outcome in the restricted change ticket; do not attach private artifacts. If status is unknown, verify first; do not retry the file blindly. For stale/expired reads, start again with a fresh lookup and both confirmations. To renew or end testing, use a fresh lookup with `renew-developer` or `revoke-developer` and both confirmations. To add another tester, have the owner of that account sign in by OTP, verify the authenticated identity against the operator’s restricted identity record, then approve a grant for that single stable ID. For the disposable offline acceptance test: `node --import tsx --test tests/admin-d1-maintenance.test.ts` (no Cloudflare credentials or remote writes).
