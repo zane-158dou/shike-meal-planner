@@ -59,8 +59,12 @@ with disposable_state() as work:
                 except OSError: pass
                 time.sleep(.25)
             else: raise RuntimeError('Local Worker did not become ready')
+            if '--prices-only' in sys.argv:
+                env.update(SHIKE_RELEASE_ARTIFACTS=str(artifacts),SHIKE_RELEASE_FIXTURE=json.dumps([base,users[:2]]))
+                subprocess.run([sys.executable,str(root/'tests/procurement-snapshot-browser.py')],env=env,cwd=root,check=True,timeout=240)
+                sys.exit(0)  # finally/disposable_state still stop the Worker and remove the fixture
             env['SHIKE_RELEASE_ARTIFACTS']=str(artifacts)
-            scripts=(['procurement-snapshot-browser.py'] if '--prices-only' in sys.argv else ['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
+            scripts=(['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
                      ['account-release-browser.py','diet-log-browser.py','weekly-browser.py'])
             for script in scripts:
                 env['SHIKE_RELEASE_FIXTURE']=json.dumps([base,users[2:] if script.startswith('weekly-') else users[:2]])
