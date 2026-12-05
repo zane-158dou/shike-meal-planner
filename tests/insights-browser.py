@@ -29,6 +29,9 @@ with sync_playwright() as pl:
     region.get_by_role('button',name='本人体重记录').click();region.get_by_label('体重',exact=True).fill('71');region.get_by_label('备注（可选）').fill('PRIVATE-WEIGHT');region.get_by_role('button',name='保存本人测量').click();expect(region).to_contain_text('71 kg')
     oldest=(date.fromisoformat(today)-timedelta(days=89)).isoformat();resp=ctx.request.post(base+'/api/diet-logs',headers=h,data=dict(action='save',id=str(uuid.uuid4()),date=oldest,meal='早餐',expectedVersion=0,payload={'title':'oldest fixture','status':'consumed','source':'manual','ingredients':[]}));assert resp.ok,resp.text()
     before=time.perf_counter();region.get_by_role('button',name='90 天',exact=True).click();expect(region).to_contain_text('打卡 3/90 天');print('90-day loopback button-to-visible ms:',round((time.perf_counter()-before)*1000));region.locator('summary').filter(has_text='分享与本机导出预览').click();expect(region.get_by_role('button',name='HTML',exact=True)).to_be_disabled();region.get_by_label('我同意导出或分享以上预览').check()
+    expect(region.get_by_role('button',name='基于本周期记录生成下周规划')).to_have_count(0)
+    assert ctx.request.get(base+'/api/next-cycle?days=90',headers=h).status==400
+    region.get_by_text('分享与本机导出预览',exact=True).locator('..').screenshot(path=str(out/'advanced-90-day-redacted-preview.png'))
     with p.expect_download() as dl: region.get_by_role('button',name='HTML',exact=True).click()
     exported=pathlib.Path(dl.value.path()).read_text(encoding='utf8');assert 'PRIVATE-WEIGHT' not in exported and users[0][0] not in exported and today not in exported and '已知热量' not in exported
     region.get_by_role('button',name='7 天',exact=True).click();expect(region).to_contain_text('打卡 2/7 天');region.get_by_role('button',name='本人体重记录').click()
