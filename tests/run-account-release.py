@@ -60,7 +60,7 @@ with disposable_state() as work:
                 time.sleep(.25)
             else: raise RuntimeError('Local Worker did not become ready')
             env['SHIKE_RELEASE_ARTIFACTS']=str(artifacts)
-            scripts=(['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
+            scripts=(['procurement-snapshot-browser.py'] if '--prices-only' in sys.argv else ['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
                      ['account-release-browser.py','diet-log-browser.py','weekly-browser.py'])
             for script in scripts:
                 env['SHIKE_RELEASE_FIXTURE']=json.dumps([base,users[2:] if script.startswith('weekly-') else users[:2]])
