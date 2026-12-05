@@ -34,3 +34,12 @@ test('Cyberjaya searches both official state assignments unless a state is selec
   assert.match(queryFor('premises', all).sql, /p\.state IN \('Selangor','W\.P\. Putrajaya'\)/);
   assert.equal(lookup('area=Cyberjaya&state=Putrajaya').state, 'W.P. Putrajaya');
 });
+
+test('a selected premise is validated and bound before sorting or limiting prices', () => {
+  for (const route of ['prices','compare']) {
+    const parse = (id) => parseQuery(new URL(`https://example.com/?item_code=114&premise_code=${id}`), route);
+    for (const invalid of ['-1','0','8.4','abc','1&premise_code=2']) assert.throws(() => parse(invalid));
+    const {sql,args}=queryFor(route,parse('8614'));
+    assert.match(sql,/l\.item_code = \? AND p\.premise_code = \?/);assert.deepEqual(args.slice(0,2),[114,8614]);
+  }
+});

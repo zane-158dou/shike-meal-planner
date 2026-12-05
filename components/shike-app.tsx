@@ -9,6 +9,7 @@ import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, reconcileShopp
 import { PRESET_LOCATIONS, validCoordinate } from "@/lib/amap";
 import { procurementAdapter } from '@/lib/procurement-adapters';
 import MalaysiaDirectory from './malaysia-directory';
+import {PriceSnapshotPanel} from './price-snapshot';
 import {listIntent} from '@/lib/malaysia-directory';
 import { amapProvider, configuredGoogleProvider, type MapCandidate, type MapPlace } from '@/lib/map-provider';
 import { mapMode, mapPreferenceKey, resolveMap, type CoordinateSystem, type MapMode, type PurchaseLocation } from '@/lib/map-location';
@@ -745,6 +746,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               <button className="secondary" onClick={()=>download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet))}><Download size={17}/>下载</button>
             </div>
           </section>
+          <PriceSnapshotPanel key={JSON.stringify([member,ingredients.map(i=>[i.id,i.quantity]),checked])} account={member} lines={ingredients.filter(i=>!checkedSet.has(i.id)).map(({name,unit,quantity})=>({name,unit,quantity}))}/>
           <div className="shopping-layout">
             <section className="shopping-progress" aria-label="采购进度">
               <div className="progress-info"><strong>{remaining} 项待买</strong><span>已买 {completed} / {ingredients.length} 项</span></div>

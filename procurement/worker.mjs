@@ -15,7 +15,7 @@ const routes = new Map([
   ['/api/v1/compare', 'compare'], ['/api/v1/dataset/status', 'status'],
 ]);
 const directoryFilters = ['q', 'state', 'district', 'area', 'brand', 'category'];
-const priceFilters = ['item_code', 'state', 'district', 'area', 'brand', 'max_age_days', 'sort'];
+const priceFilters = ['item_code', 'premise_code', 'state', 'district', 'area', 'brand', 'max_age_days', 'sort'];
 const filtersFor = {
   health: [], status: [], premises: directoryFilters, items: ['q', 'available'],
   prices: priceFilters, compare: priceFilters,
@@ -95,6 +95,7 @@ export function parseQuery(url, route) {
     q, state: state || (cyberjaya ? null : locality?.[0]) || null, district, area: locality?.[1],
     brand: brand ?? detectedBrand, category: category ?? detectedCategory, available, sort, version,
     itemCode: ['prices', 'compare'].includes(route) ? integer(p.get('item_code') ?? '', 1, 999999999) : null,
+    premiseCode: p.has('premise_code') ? integer(p.get('premise_code'), 1, 999999999) : null,
     maxAge: integer(p.get('max_age_days') ?? '14', 1, 62),
     page: integer(p.get('page') ?? '1', 1, 200),
     limit: integer(p.get('limit') ?? '20', 1, 50),
@@ -123,6 +124,7 @@ export function queryFor(route, f) {
     } else {
       select = 'SELECT l.item_code, i.name AS item_name, i.unit, l.price_sen, l.collected_on, p.premise_code, p.name AS premise_name, p.address, p.state, p.district, p.brand_id, count(*) OVER () AS matching_count FROM latest_prices l JOIN items i USING(item_code) JOIN premises p USING(premise_code)';
       filter('l.item_code = ?', f.itemCode);
+      if (f.premiseCode) filter('p.premise_code = ?', f.premiseCode);
       order = sorts[f.sort] + ', l.premise_code ASC';
     }
     if (f.state) filter('p.state = ?', f.state);
