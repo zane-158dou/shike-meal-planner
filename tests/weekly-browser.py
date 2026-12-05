@@ -51,7 +51,11 @@ with sync_playwright() as pl:
     btn(f,'上一步').click();gear=f.get_by_label('烹饪设备',exact=True);original_gear=gear.input_value();gear.fill('不存在的设备');btn(f,'查看营养目标').click()
     with p.expect_response(lambda r:r.url==url) as infeasible:target.click()
     assert infeasible.value.status==422,infeasible.value.text();expect(f.get_by_role('alert')).to_be_visible();assert menu.inner_text()==old
-    btn(f,'上一步').click();gear.fill(original_gear);btn(f,'查看营养目标').click()
+    btn(f,'上一步').click();expect(gear).to_have_value('不存在的设备')
+    # Exercise the actual controlled input's delete event before submitting the feasible case.
+    gear.focus();gear.press('ControlOrMeta+a');gear.press('Backspace')
+    if original_gear: gear.fill(original_gear)
+    expect(gear).to_have_value(original_gear);gear.press('Tab');btn(f,'查看营养目标').click()
     btn(f,'均衡多样').click();slider=f.get_by_role('slider',name='菜谱多样性');slider.focus();slider.press('ArrowLeft');expect(slider).to_have_value('99')
     target=btn(f,'生成七天优化预览');expect(target).to_be_enabled()
     # Controlled transport failures exercise error handling only; the successful preview below is from the Worker.
