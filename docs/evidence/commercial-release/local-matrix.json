@@ -1,0 +1,68 @@
+{
+  "environment": "production build / loopback Wrangler local D1, synthetic accounts, no provider keys",
+  "migrations": [
+    "0000_ai_usage",
+    "0001_ai_usage_audit",
+    "0002_auth_sessions",
+    "0003_account_profiles",
+    "0004_history_sync_memory",
+    "0005_deletion_guards",
+    "0006_billing",
+    "0007_map_api_usage",
+    "0008_profile_map_mode",
+    "0009_dietary_logs",
+    "0010_dietary_log_identity",
+    "0011_weekly_compute_usage",
+    "0012_procurement_premises",
+    "0013_developer_capabilities_and_ai_pools",
+    "0014_diet_insights",
+    "0015_weight_records"
+  ],
+  "oldDataPreserved": true,
+  "foreignKeyViolations": 0,
+  "workerCpuMs": null,
+  "cloudBill": null,
+  "viewports": [
+    "320x568",
+    "375x812",
+    "390x844",
+    "430x932",
+    "768x1024",
+    "1280x800",
+    "1440x900",
+    "1920x1080"
+  ],
+  "insights": {
+    "7": {
+      "samples": 10,
+      "medianHttpMs": 21.77,
+      "maxHttpMs": 25.33,
+      "maxResponseBytes": 4157
+    },
+    "30": {
+      "samples": 10,
+      "medianHttpMs": 11.5,
+      "maxHttpMs": 12.93,
+      "maxResponseBytes": 12140
+    }
+  },
+  "weeklyCost": {
+    "slots": 7,
+    "searchStates": 174,
+    "candidates": 34,
+    "iterations": 8,
+    "searchMs": 14,
+    "visibleWallMs": 133.45,
+    "responseBytes": 33295,
+    "prefetchReads": 0,
+    "region": "CN",
+    "currency": "CNY",
+    "knownSubtotalMinor": 1000,
+    "completeTotalMinor": null,
+    "coverage": 0.1
+  },
+  "aiCalls": 0,
+  "paidMapRecords": 0,
+  "paymentOrders": 0,
+  "loggedMeals": 3
+}
