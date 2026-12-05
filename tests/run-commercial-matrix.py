@@ -9,8 +9,28 @@ from playwright.sync_api import expect, sync_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 SIZES=[(320,568),(375,812),(390,844),(430,932),(768,1024),(1280,800),(1440,900),(1920,1080)]
 
+def weekly_cost_probe(page,base,end,out):
+    page.locator('#fit-entry').click();f=page.locator('#fitness');btn=lambda s:f.get_by_role('button',name=s,exact=True)
+    btn('高级营养优化 · PLUS').click();expect(f.get_by_text('Plus 权益已验证',exact=True)).to_be_visible()
+    for field,value in [('age','25'),('height','175'),('weight','70')]:page.locator('#fit-'+field).fill(value)
+    page.locator('#fit-sex').select_option('male');btn('继续').click();f.get_by_label('非训练日常活动').select_option('sedentary');btn('继续').click();btn('继续').click()
+    f.get_by_label('每餐备餐时间').select_option('60');meals=f.get_by_role('group',name=__import__('re').compile('安排餐次'))
+    for meal in ('晚餐','早餐','午餐'):
+        button=meals.get_by_role('button',name=meal,exact=True)
+        if (button.get_attribute('aria-pressed')=='true')!=(meal=='晚餐'):button.click()
+    f.get_by_label('我确认适用本功能',exact=False).check();btn('查看营养目标').click();f.get_by_label('确认采价地区').select_option('CN');f.get_by_label('周预算（CNY）').fill('90');f.get_by_label('可食率与用户参考价',exact=False).fill(f'大米,100,5.00,500g,pack,{end}')
+    start=time.perf_counter()
+    with page.expect_response(lambda r:r.url==base+'/api/weekly-optimization' and r.request.method=='POST') as event:btn('生成七天优化预览').click()
+    r=event.value;assert r.ok,(r.status,r.text());raw=r.body();data=json.loads(raw);rep=data['weeklyReport'];basket=rep['optimized']['basket'];pricing=rep['pricing'];assert len(data['slots'])==7 and basket['totalMinor'] is None and pricing['upstreamReads']==0
+    region=page.get_by_role('region',name='优化结果预览');expect(region).to_contain_text('整周采购篮子');expect(region).to_contain_text('非完整费用');elapsed=round((time.perf_counter()-start)*1000,2)
+    cost=region.locator('section').filter(has=page.get_by_role('heading',name='整周采购篮子',exact=True)).last
+    for w,h in SIZES:
+        page.set_viewport_size({'width':w,'height':h});cost.scroll_into_view_if_needed();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),('weekly cost',w,h)
+        if w in (390,1440):cost.screenshot(path=str(out/f'weekly-cost-{w}.png'),animations='disabled')
+    return {'slots':len(data['slots']),'searchStates':rep['states'],'candidates':rep['candidates'],'iterations':rep['iterations'],'searchMs':rep['elapsedMs'],'visibleWallMs':elapsed,'responseBytes':len(raw),'prefetchReads':pricing['upstreamReads'],'region':pricing['region']['country'],'currency':pricing['currency'],'knownSubtotalMinor':basket['subtotalMinor'],'completeTotalMinor':basket['totalMinor'],'coverage':basket['coverage']}
+
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--output',type=pathlib.Path,required=True);args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--output',type=pathlib.Path,required=True);parser.add_argument('--with-weekly-cost',action='store_true',help='Require PR C controls in this build and exercise them');args=parser.parse_args()
     out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
     if any(out.iterdir()): raise SystemExit('Use a new, empty evidence directory')
     config=ROOT/'dist/server/wrangler.json'; cfg=json.loads(config.read_text(encoding='utf8'))
@@ -76,6 +96,7 @@ def main():
                             start=time.perf_counter();r=ctx.request.get(url,headers=headers);assert r.ok,r.text();b=r.body();elapsed=(time.perf_counter()-start)*1000;assert len(json.loads(b)['days'])==days
                             if i:times.append(elapsed);sizes.append(len(b))
                         report['insights'][str(days)]={'samples':len(times),'medianHttpMs':round(statistics.median(times),2),'maxHttpMs':round(max(times),2),'maxResponseBytes':max(sizes)}
+                    if args.with_weekly_cost:report['weeklyCost']=weekly_cost_probe(page,base,end,out)
                     login(1);assert ctx.request.get(url,headers={'X-Shike-Expected-Account':accounts[1][0]}).status==403
                     assert ctx.request.get(base+'/api/diet-logs?date='+str(end),headers={'X-Shike-Expected-Account':accounts[1][0]}).json()=={'records':[]}
                     assert not blocked and not errors,(blocked,errors);browser.close()
