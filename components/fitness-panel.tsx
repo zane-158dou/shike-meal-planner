@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Activity, ArrowRight, ChevronDown, LoaderCircle, Sparkles } from "lucide-react";
 import { buildFitnessPlan, sports, type FitnessProfile, type TrainingSession, type NutritionTarget } from "@/lib/fitness";
 import type { Preferences } from "@/lib/meal-engine";
@@ -13,10 +13,13 @@ const goals={maintain:["维持体重","以日常消耗为目标"],gain:["增肌"
 const split=(text:string)=>[...new Set(text.split(/[,，、;；\n]/).map(s=>s.trim()).filter(Boolean))];
 export const macroText=(t:NutritionTarget)=>`${Math.round(t.kcal)} kcal · 蛋白质 ${Math.round(t.protein)} g · 碳水 ${Math.round(t.carbs)} g · 脂肪 ${Math.round(t.fat)} g`;
 type Props={dietary:DietaryProfile|null;initialFitness:FitnessProfile|null;saving:boolean;onSaveDefaults?:(p:Preferences,soft:Partial<DietaryProfile['soft']>)=>Promise<void>;startDate:string;busy:boolean;generating:boolean;ready:boolean;available:boolean;error:string;onSettings:()=>void;onGenerate:(p:Preferences,f:FitnessProfile,note:string,localOnly?:boolean)=>Promise<void>; onCancel:()=>void};
-export function FitnessPanel({weekly,dietary,initialFitness:f,saving,onSaveDefaults,startDate,busy,generating,ready,available,error,onGenerate,onCancel}:Props & {weekly:WeeklyBridge}){
+export function FitnessPanel({nextCycleRef,weekly,dietary,initialFitness:f,saving,onSaveDefaults,startDate:menuStart,busy,generating,ready,available,error,onGenerate,onCancel}:Props & {weekly:WeeklyBridge;nextCycleRef?:Ref<(days:number,end:string)=>void>}){
  const [advanced,setAdvanced]=useState(false);
  const d=dietary?.defaults,h=dietary?.hard,s=dietary?.soft;
  const [open,setOpen]=useState(false),[step,setStep]=useState(0),[issue,setIssue]=useState("");
+ const [cycleStart,setCycleStart]=useState(''),startDate=advanced&&cycleStart?cycleStart:menuStart;
+ const [sourcePeriod,setSourcePeriod]=useState<{days:number;end:string}>();
+ useImperativeHandle(nextCycleRef,()=>(days:number,end:string)=>{setSourcePeriod({days,end});const day=new Date();day.setDate(day.getDate()+1);setCycleStart(day.toLocaleDateString('sv-SE'));setOpen(true);setAdvanced(true);requestAnimationFrame(()=>{const b=document.getElementById('fit-entry');b?.focus();b?.scrollIntoView({block:'start'});});},[]);
  const [age,setAge]=useState(String(f?.age??'')),[weight,setWeight]=useState(String(f?.weightKg??'')),[height,setHeight]=useState(String(f?.heightCm??'')),[sex,setSex]=useState<string>(f?.sex??'');
  const [activity,setActivity]=useState<FitnessProfile['activity']>(f?.activity??'sedentary'),[goal,setGoal]=useState<FitnessProfile['goal']>(f?.goal??'maintain');
  const [sessions,setSessions]=useState<TrainingSession[]>(f?.sessions??f?.trainingDays.map(weekday=>({weekday,sport:'mixed',minutes:30,activeKcal:f.trainingCalories}))??[]),[pattern,setPattern]=useState<NonNullable<FitnessProfile['dietaryPattern']>>(h&&h.dietaryPattern!=='omnivore'?h.dietaryPattern:f?.dietaryPattern??'omnivore');
@@ -41,6 +44,7 @@ export function FitnessPanel({weekly,dietary,initialFitness:f,saving,onSaveDefau
  </button>
  <div id="fit-body" className="fit-body" hidden={!open}>{open&&<>
  <div className="fit-actions" role="group" aria-label="规划模式"><button className="secondary" aria-pressed={!advanced} onClick={()=>setAdvanced(false)}>基础营养规划</button><button className="secondary" aria-pressed={advanced} onClick={()=>setAdvanced(true)}>高级营养优化 · PLUS</button></div>
+ {advanced&&<label className="field">本次七天预览开始日期<input type="date" value={startDate} onChange={e=>setCycleStart(e.target.value)}/><small>仅在确认应用餐单后替换当前计划。</small></label>}
  <div className="fit-stephead">{step<4&&<small>SHIKE FIT　/　档案 {String(step+1).padStart(2,'0')} / 04</small>}<h2 ref={heading} tabIndex={-1}>{stages[step]??'确认你的营养目标'}</h2>{step<4&&<div className="fit-track" aria-hidden="true">{stages.map((s,i)=><i key={s} data-active={i<=step}/>)}</div>}</div>
  {step===0&&<><p>以下数据仅用于代谢估算，不写入档案或备份。</p><div className="fit-fields">{([{id:'age',label:'年龄（岁）',value:age,set:setAge,min:19,max:78},{id:'weight',label:'体重（kg）',value:weight,set:setWeight,min:30,max:250},{id:'height',label:'身高（cm）',value:height,set:setHeight,min:120,max:220}]).map(f=><label className="field" key={f.id} htmlFor={'fit-'+f.id}>{f.label}<input id={'fit-'+f.id} type="number" inputMode={f.id==='age'?'numeric':'decimal'} step={f.id==='age'?1:.1} min={f.min} max={f.max} placeholder={`${f.min}–${f.max}`} value={f.value} onChange={e=>f.set(e.target.value)}/></label>)}<label className="field">生理性别（公式）<select id="fit-sex" value={sex} onChange={e=>setSex(e.target.value)}><option value="">请选择</option><option value="male">男性公式</option><option value="female">女性公式</option></select></label></div></>}
  {step===1&&<><div className="fit-choices">{(Object.keys(goals) as (keyof typeof goals)[]).map(g=><button key={g} aria-pressed={goal===g} onClick={()=>setGoal(g)}><b>{goals[g][0]}</b><small>{goals[g][1]}</small></button>)}</div><label className="field">非训练日常活动<select value={activity} onChange={e=>setActivity(e.target.value as typeof activity)}><option value="sedentary">久坐为主</option><option value="light">轻度走动</option><option value="active">较多走动</option></select></label><p className="fine-print">请勿计入专门训练，以免重复计算消耗。</p></>}
@@ -51,6 +55,6 @@ export function FitnessPanel({weekly,dietary,initialFitness:f,saving,onSaveDefau
  <div className="fit-actions">{step>0&&<button className="secondary" disabled={busy} onClick={()=>go(step-1)}>上一步</button>}{step<4?<button className="primary" onClick={next}>{step===3?'查看营养目标':'继续'}<ArrowRight size={16}/></button>:!advanced&&<button className="primary" disabled={!ready||busy||!plan} onClick={()=>void onGenerate(prefs,profile,[...extra,...soft,gear&&`设备：${gear}`,pantry&&`已有食材：${pantry}`,note].filter(Boolean).join('；').slice(0,2000))}>{generating?<LoaderCircle className="spin"/>:<Sparkles size={16}/>} {generating?'已发送，等待服务器…':!available?'本地生成并替换当前计划':'生成并替换当前计划'}</button>}{generating&&<button className="secondary" onClick={onCancel}>取消请求</button>}</div>
  {step===4&&!advanced&&available&&<button className="secondary" disabled={!ready||busy||!plan} onClick={()=>void onGenerate(prefs,profile,'',true)}>本地生成并替换当前计划</button>}
  {onSaveDefaults&&step>=3&&<><button className="secondary" disabled={busy||saving} onClick={()=>void onSaveDefaults({...prefs,people:d?.people??1},{flavors:soft,equipment:split(gear),pantry:split(pantry)})}>保存为默认偏好</button><p className="fine-print">仅保存用餐安排与口味、设备和已有食材。身体数据、训练和硬性限制的临时调整不写入账户。</p></>}
- {advanced&&<WeeklyPanel {...weekly} prefs={prefs} fitness={profile} ready={step===4&&!!plan&&ready&&!busy} equipment={gear} pantry={pantry} likes={s?.liked??[]} dislikes={s?.disliked??[]}/>}
+ {advanced&&<WeeklyPanel {...weekly} sourcePeriod={sourcePeriod} prefs={prefs} fitness={profile} ready={step===4&&!!plan&&ready&&!busy} equipment={gear} pantry={pantry} likes={s?.liked??[]} dislikes={s?.disliked??[]}/>}
  </>}</div></section>
 }

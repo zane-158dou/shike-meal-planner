@@ -1,0 +1,93 @@
+{
+  "calls": [
+    "https://shike-procurement-api.shike-zane.workers.dev/api/v1/dataset/status?",
+    "https://shike-procurement-api.shike-zane.workers.dev/api/v1/items?q=tomato&limit=12&version=932f55568a99a6af995e416dc64729e202d9af9fbea4bc7dcf9658e1ad9f3445",
+    "https://shike-procurement-api.shike-zane.workers.dev/api/v1/prices?item_code=114&version=932f55568a99a6af995e416dc64729e202d9af9fbea4bc7dcf9658e1ad9f3445&max_age_days=7&limit=1&sort=recent&state=Selangor&district=Sepang"
+  ],
+  "snapshot": {
+    "schemaVersion": 1,
+    "mappingVersion": "my-reviewed-1",
+    "generatedAt": "2026-12-05T09:30:06.408Z",
+    "region": {
+      "country": "MY",
+      "state": "Selangor",
+      "district": "Sepang",
+      "maxAgeDays": 7
+    },
+    "currency": "MYR",
+    "dataVersion": "932f55568a99a6af995e416dc64729e202d9af9fbea4bc7dcf9658e1ad9f3445",
+    "rows": [
+      {
+        "ingredientId": "fdc-170457",
+        "preparationState": "raw",
+        "line": {
+          "name": "番茄",
+          "unit": "g",
+          "quantity": 250
+        },
+        "status": "priced",
+        "quote": {
+          "source": "PriceCatcher",
+          "url": "https://data.gov.my/data-catalogue/pricecatcher",
+          "currency": "MYR",
+          "minor": 900,
+          "spec": "1kg",
+          "date": "2026-12-04",
+          "mode": "bulk",
+          "store": {
+            "item_code": 114,
+            "item_name": "TOMATO",
+            "unit": "1kg",
+            "price_sen": 900,
+            "collected_on": "2026-12-04",
+            "premise_code": 8614,
+            "premise_name": "PASAR AWAM DENGKIL",
+            "state": "Selangor",
+            "district": "Sepang",
+            "brand_id": null
+          },
+          "item": {
+            "item_code": 114,
+            "name": "TOMATO",
+            "unit": "1kg",
+            "item_group": "BARANGAN SEGAR"
+          }
+        },
+        "match": {
+          "method": "reviewed",
+          "candidates": [
+            {
+              "item_code": 114,
+              "name": "TOMATO",
+              "unit": "1kg",
+              "item_group": "BARANGAN SEGAR"
+            }
+          ],
+          "selected": {
+            "item_code": 114,
+            "name": "TOMATO",
+            "unit": "1kg",
+            "item_group": "BARANGAN SEGAR"
+          }
+        },
+        "calculation": {
+          "unit": "g",
+          "consumedQuantity": 250,
+          "edibleQuantity": null,
+          "gross": 250,
+          "pricedQuantity": 1000,
+          "packs": null,
+          "purchased": 250,
+          "costMinor": 225
+        }
+      }
+    ],
+    "coverage": {
+      "priced": 1,
+      "total": 1,
+      "official": 1
+    },
+    "knownSubtotalMinor": 225,
+    "snapshotId": "3249af81517b13a8b1a69e10612678d8b46b0e92b15bee6520f67d86cd602f62"
+  }
+}
