@@ -1,0 +1,1 @@
+CREATE INDEX nutrition_dated_start ON nutrition_snapshots(account_id, json_extract(input, '$.startDate'));

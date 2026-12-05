@@ -37,6 +37,6 @@ export async function PUT(request: Request) {
     if (patch && typeof patch==='object' && 'mapMode' in patch && !request.headers.has('X-Shike-Expected-Account')) {
       throw new ApiError('请重新确认登录账户。',401,'AUTH_REQUIRED');
     }
-    return jsonResponse(await putProfile(account.id, patch, request.headers.get('X-Shike-Profile-Version')));
+    return jsonResponse(await putProfile(account.id, patch, request.headers.get('X-Shike-Profile-Version'),request.headers.get('X-Shike-Time-Zone')));
   } catch (e) { return errorResponse(e); }
 }

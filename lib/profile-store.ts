@@ -105,7 +105,7 @@ async function finish(db:D1Database, id:string, writes:D1PreparedStatement[], gu
 }
 
 export const getProfile = (id:string) => stored(db => finish(db,id,[]));
-export async function putProfile(id:string, raw:unknown, expected:string|null=null) {
+export async function putProfile(id:string, raw:unknown, expected:string|null=null,zone:string|null=null) {
   const patch = preparePatch(raw);
   return stored(async db => {
     const now = new Date().toISOString();
@@ -134,10 +134,13 @@ export async function putProfile(id:string, raw:unknown, expected:string|null=nu
       .bind(id, patch.nickname ?? null, patch.dietary ? JSON.stringify(patch.dietary) : null, now, expected,expected,id,patch.nickname ?? null)];
     if (patch.input) {
       const input = JSON.stringify(patch.input);
+      // Freeze the confirmation civil day at write time. Never reinterpret it in a later viewer's zone.
+      let confirmedCivilDate:string|undefined;
+      if(zone!==null){try{if(!zone||zone.length>80)throw Error();confirmedCivilDate=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));}catch{throw new ApiError('时区无效。');}}
       // Compare and append inside the same D1 batch: identical concurrent saves cannot duplicate history.
       writes.push(db.prepare(`INSERT INTO nutrition_snapshots(id,account_id,created_at,formula_version,input,result)
         SELECT ?,?,?,?,?,? WHERE changes()=1 AND ? IS NOT (SELECT input FROM nutrition_snapshots WHERE account_id=? ORDER BY seq DESC LIMIT 1)`)
-        .bind(crypto.randomUUID(),id,now,'mifflin-shike-v1',input,JSON.stringify(patch.result),input,id));
+        .bind(crypto.randomUUID(),id,now,'mifflin-shike-v1',input,JSON.stringify({...patch.result,confirmedCivilDate,confirmationZone:zone??undefined}),input,id));
     }
     return finish(db,id,writes,expected!==null);
   });
