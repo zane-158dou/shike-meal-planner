@@ -1,11 +1,11 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
 import type {FitnessProfile} from '@/lib/fitness';
+import {NextCyclePanel} from './next-cycle-panel';
 import type {Preferences} from '@/lib/meal-engine';
 import {defaultWeeklyOptions as defaults,weeklyOptionsSchema,weeklyPresets,type WeeklyOptions} from '@/lib/weekly-options';
 import {membershipSchema} from './membership-panel';
 import {WeeklyResults,type WeeklyResult} from './weekly-results';
-import {NextCyclePanel} from './next-cycle-panel';
 import s from './weekly.module.css';
 export type WeeklyBridge={account:string|null|undefined;current:()=>boolean;revision:number;apply:(r:WeeklyResult,p:Preferences,f:FitnessProfile,id:string,signal:AbortSignal)=>Promise<void>;validate:(r:WeeklyResult,p:Preferences)=>boolean};
 type Props=WeeklyBridge & {sourcePeriod?:{days:number;end:string};prefs:Preferences;fitness:FitnessProfile;ready:boolean;equipment:string;pantry:string;likes:string[];dislikes:string[]};
@@ -33,10 +33,10 @@ export function WeeklyPanel(props:Props){
  return <section className={s.panel} aria-label="高级优化参数"><div className={s.controls}><h3>七天联合优化 · 单人</h3><p role="status">{account?access.text:'登录后核实权益。Plus 购买暂未开放'}</p>{account&&!access.plus&&<button className="secondary" onClick={()=>retry(x=>x+1)}>重新读取权益</button>}
  <div className={s.buttons}>{Object.entries(weeklyPresets).map(([n,v])=><button key={n} className="secondary" aria-pressed={preset===n} onClick={()=>{setPreset(n);setW(v)}}>{n}</button>)}<button className="secondary" onClick={()=>{setW(defaults.weights);setPreset('默认');setRepeat(String(defaults.maxRepeats));setPantry('');setPrices('');setLikes(null);setDislikes(null)}}>恢复默认设置</button></div>
  <p>权重表示相对重要性，不是完成率，不改变过敏、忌口及营养安全限制。</p><div className={s.grid}>{(Object.keys(weights) as (keyof typeof weights)[]).map(k=><label key={k}>{weights[k]} <output>{w[k]}</output><input type="range" aria-label={weights[k]} min="0" max="100" value={w[k]} onChange={e=>{setPreset('自定义');setW({...w,[k]:+e.target.value})}}/></label>)}<label>同一菜谱最多出现次数<input type="number" inputMode="numeric" min="1" max="21" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label></div>
- <details><summary>食材数量、单价与口味</summary><p>沿用档案中的设备、已有食材和已确认偏好。仅有名称时只影响优先级，不代表实际库存扣减或精确损耗。</p><div className={s.grid}><label>补充库存（每行：名称,数量,单位）<textarea maxLength={1800} value={pantry} placeholder="鸡蛋,2,个" onChange={e=>setPantry(e.target.value)}/></label><label>用户单价（每行：名称,元/100g）<textarea value={prices} maxLength={1800} placeholder="鸡蛋,1.5" onChange={e=>setPrices(e.target.value)}/></label><label>喜欢的食材<input value={liked} maxLength={600} onChange={e=>setLikes(e.target.value)}/></label><label>不喜欢的食材<input value={disliked} maxLength={600} onChange={e=>setDislikes(e.target.value)}/></label></div>{memoryNotice&&<p role="status">{memoryNotice}</p>}</details>
- {!options&&<p role="alert">请检查库存、单价及出现次数；至少一个权重须大于零。</p>}{!ready&&<p>请先在 Fit 档案中完成四步确认，再生成预览。</p>}
  {accepted===JSON.stringify([account,revision,options])&&<p role="status">已采用所选参数。请生成七天预览；当前餐单与采购清单尚未改变。</p>}
  {account&&access.plus&&options&&<NextCyclePanel key={JSON.stringify([account,revision,fitness,prefs,options,props.sourcePeriod])} sourcePeriod={props.sourcePeriod} account={account} current={current} options={options} avoid={[...prefs.avoid,...(fitness.allergies??[]),...(fitness.exclusions??[])]} accept={next=>{if(!current())return;setAccepted(JSON.stringify([account,revision,next]));if(next.likes.length!==options.likes.length)setLikes(next.likes.join('、'));if(next.weights.efficiency!==w.efficiency){setW(next.weights);setPreset(next.preset);}}}/>}
+ <details><summary>食材数量、单价与口味</summary><p>沿用档案中的设备、已有食材和已确认偏好。仅有名称时只影响优先级，不代表实际库存扣减或精确损耗。</p><div className={s.grid}><label>补充库存（每行：名称,数量,单位）<textarea maxLength={1800} value={pantry} placeholder="鸡蛋,2,个" onChange={e=>setPantry(e.target.value)}/></label><label>用户单价（每行：名称,元/100g）<textarea value={prices} maxLength={1800} placeholder="鸡蛋,1.5" onChange={e=>setPrices(e.target.value)}/></label><label>喜欢的食材<input value={liked} maxLength={600} onChange={e=>setLikes(e.target.value)}/></label><label>不喜欢的食材<input value={disliked} maxLength={600} onChange={e=>setDislikes(e.target.value)}/></label></div>{memoryNotice&&<p role="status">{memoryNotice}</p>}</details>
+ {!options&&<p role="alert">请检查库存、单价及出现次数；至少一个权重须大于零。</p>}{!ready&&<p>请先在 Fit 档案中完成四步确认，再生成预览。</p>}
  </div><WeeklyRequest key={JSON.stringify([account,revision,fitness,prefs,options,ready,access.plus])} {...props} options={options} allowed={!!account&&access.plus&&ready}/></section>;
 }
 function WeeklyRequest({account,current,fitness,prefs,options,allowed,apply,validate}:Props & {options:WeeklyOptions|null;allowed:boolean}){
