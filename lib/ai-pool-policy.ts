@@ -18,7 +18,7 @@ export function getDeveloperPoolPolicy(bindings: object) {
   const flag = setting(bindings,'AI_DEVELOPER_POOL_ENABLED');
   if (flag !== undefined && flag !== true && flag !== false && flag !== 'true' && flag !== 'false') throw invalid();
   const enabled = flag === true || flag === 'true';
-  const concurrent = integer(bindings,'AI_DEVELOPER_CONCURRENT_LIMIT') ?? 5;
+  const concurrent = integer(bindings,'AI_DEVELOPER_CONCURRENT_LIMIT') ?? 3;
   const daily = integer(bindings,'AI_DEVELOPER_DAILY_REQUEST_LIMIT') ?? 50;
   const consumer = integer(bindings,'AI_DAILY_REQUEST_LIMIT') ?? 100;
   const plusReserve=integer(bindings,'AI_PLUS_RESERVED_DAILY_REQUESTS') ?? 0;
@@ -28,7 +28,7 @@ export function getDeveloperPoolPolicy(bindings: object) {
   const providerDaily={deepseek:integer(bindings,'AI_DEEPSEEK_DAILY_REQUEST_LIMIT'),qwen:integer(bindings,'AI_QWEN_DAILY_REQUEST_LIMIT')};
   const combined = consumer + (enabled ? daily : 0);
   if (!Number.isSafeInteger(combined)) throw invalid();
-  const global = integer(bindings,'AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT') ?? combined;
+  const global = integer(bindings,'AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT') ?? 150;
   const budget = integer(bindings,'AI_DAILY_BUDGET_CNY_E8');
   const developerBudget = integer(bindings,'AI_DEVELOPER_DAILY_BUDGET_CNY_E8');
   const rate = integer(bindings,'AI_MAX_CNY_E8_PER_TOKEN',1);

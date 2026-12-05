@@ -52,7 +52,15 @@ def weekly_wizard(p):
     p.locator('#fit-entry').click();btn(p,'高级营养优化 · PLUS').click()
     for k,v in [('age','28'),('height','172'),('weight','65')]:p.locator('#fit-'+k).fill(v)
     p.locator('#fit-sex').select_option('male');f=p.locator('#fitness');btn(f,'继续').click()
-    f.get_by_label('非训练日常活动').select_option('sedentary');btn(f,'继续').click();btn(f,'继续').click()
+    f.get_by_label('非训练日常活动').select_option('sedentary');btn(f,'继续').click()
+    btn(f,'周一').click();btn(f,'周三').click()
+    monday=f.get_by_role('group',name='周一',exact=True);wed=f.get_by_role('group',name='周三',exact=True)
+    expect(monday).to_contain_text('85 kcal')  # 65 kg, 30 minutes, 3.5 MET
+    expect(monday.get_by_label('活动消耗（kcal）')).to_have_count(0)
+    wed.get_by_label('计入计划的热量').select_option('manual');manual=wed.get_by_label('活动消耗（kcal）');manual.fill('350')
+    wed.get_by_label('时长（分钟）').fill('45');expect(manual).to_have_value('350')
+    wed.get_by_label('计入计划的热量').select_option('auto');expect(manual).to_have_count(0)
+    expect(wed).to_contain_text('128 kcal');btn(f,'继续').click()
     expect(p.locator('#fit-days')).to_have_value('7');f.get_by_label('每餐备餐时间').select_option('60');f.get_by_label('预算（元，0 不限）').fill('0')
     meals=f.get_by_role('group',name=re.compile('安排餐次'))
     for meal in ['早餐','午餐','晚餐']:
@@ -108,6 +116,18 @@ with sync_playwright() as pw:
     with p.expect_response(lambda r:r.url==base+weekly) as result:btn(f,'生成七天优化预览').click()
     preview=ok([result.value.status,result.value.json()]);body=result.value.request.post_data_json
     assert len(preview['slots'])==len(preview['fitnessPlan']['days'])==7
+    # Same mixed-mode input hits both real HTTP routes. Explicit localOnly prevents
+    # any fallback to a model; the fixture also blocks all Worker outbound traffic.
+    mixed = {**body['fitness'], 'weightKg':70, 'startDate':'2026-12-07', 'trainingDays':[1,3], 'sessions':[
+        {'weekday':1,'sport':'strength','minutes':30,'mode':'auto','intensity':'medium','estimatedKcal':1800,'activeKcal':1800},
+        {'weekday':3,'sport':'strength','minutes':30,'mode':'manual','manualKcal':350}]}
+    mixed.pop('trainingCalories', None)
+    base_plan=ok(api(g,'ordinary','/api/plan',{'fitness':mixed,'preferences':body['preferences'],'localOnly':True}))['fitnessPlan']
+    mixed_week=ok(api(p,'dev',weekly,{**body,'fitness':mixed,'requestId':str(uuid.uuid4())}))['fitnessPlan']
+    assert base_plan['days']==mixed_week['days']
+    targets=[d['target']['kcal'] for d in mixed_week['days']]
+    assert targets[0]-targets[1]==92 and targets[2]-targets[1]==350, targets
+    print('PASS Free local and Developer weekly routes independently agree on 92/350 active kcal; no AI',flush=True)
     expect(p.get_by_role('region',name='优化结果预览')).to_be_visible();assert ok(api(p,'dev','/api/history'))['items']==[]
     with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as saved:btn(f,'确认并应用餐单').click()
     assert saved.value.ok,saved.value.text();record=saved.value.json()['id']

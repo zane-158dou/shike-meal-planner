@@ -197,19 +197,20 @@ test('developer privilege is an immutable admission snapshot, not a commercial c
   for(let i=0;i<3;i++) await finish(await reserve({planId}));
   await assert.rejects(reserve(),{code:'AI_DAILY_LIMIT'});
   await assert.rejects(reserve({accountId:'other'}),{code:'AI_CONSUMER_POOL_LIMIT'});
+  process.env.AI_DEVELOPER_POOL_ENABLED='false';
   grant(db); await assert.rejects(reserve(),{code:'AI_DEVELOPER_POOL_DISABLED'});
   process.env.AI_DEVELOPER_POOL_ENABLED='true';
-  const five=await Promise.all(Array.from({length:5},()=>reserve({planId})));
+  const three=await Promise.all(Array.from({length:3},()=>reserve({planId})));
   await assert.rejects(reserve(),{code:'AI_CONCURRENT_LIMIT'});
-  await Promise.all(five.slice(1).map(finish));
+  await Promise.all(three.slice(1).map(finish));
   // Revoke after request arrival but immediately before the conditional INSERT executes.
   hooks.beforeWrite=()=>{db.exec("UPDATE account_capability_grants SET revoked_at=1");delete hooks.beforeWrite;};
   await assert.rejects(reserve(),{code:'AI_CONCURRENT_LIMIT'});
-  await finish(five[0]); await assert.rejects(finish(five[0]));
-  await assert.rejects(reserve({requestId:five[0].id}),{code:'AI_DUPLICATE_REQUEST'});
+  await finish(three[0]); await assert.rejects(finish(three[0]));
+  await assert.rejects(reserve({requestId:three[0].id}),{code:'AI_DUPLICATE_REQUEST'});
   await assert.rejects(reserve(),{code:'AI_DAILY_LIMIT'});
   const rows=db.prepare('SELECT usage_pool,entitlement_source,quota_exempt, count(*) n,sum(total_tokens) tokens FROM ai_usage GROUP BY usage_pool ORDER BY usage_pool').all();
-  assert.deepEqual(rows.map(Object.values),[['consumer','subscription',0,3,24],['developer','developer_access',1,5,40]]);
+  assert.deepEqual(rows.map(Object.values),[['consumer','subscription',0,3,24],['developer','developer_access',1,3,24]]);
   // Continue as Free: only the earlier consumer rows count against the same plan/month.
   db.exec("UPDATE ai_usage SET day='yesterday' WHERE usage_pool='consumer'");
   await finish(await reserve({planId})); await assert.rejects(reserve({planId}),{code:'AI_PLAN_LIMIT'});
@@ -256,7 +257,11 @@ test('configuration fails closed on non-decimal, empty, unsafe arithmetic and mi
   for(const bindings of [{AI_DEVELOPER_POOL_ENABLED:'yes'}, {AI_DEVELOPER_POOL_ENABLED:true,AI_DAILY_REQUEST_LIMIT:Number.MAX_SAFE_INTEGER},
     {AI_DEVELOPER_DAILY_BUDGET_CNY_E8:'1'},{AI_MAX_CNY_E8_PER_TOKEN:Number.MAX_SAFE_INTEGER}])
     assert.throws(()=>getDeveloperPoolPolicy(bindings),{code:'AI_USAGE_UNAVAILABLE'});
-  assert.equal(getDeveloperPoolPolicy({AI_DEVELOPER_POOL_ENABLED:true}).global,150);
+  const defaults=getDeveloperPoolPolicy({});
+  assert.deepEqual([defaults.enabled,defaults.daily,defaults.concurrent,defaults.consumer,defaults.global],[false,50,3,100,150]);
+  for(const flag of [true,'true',false,'false'])assert.equal(getDeveloperPoolPolicy({AI_DEVELOPER_POOL_ENABLED:flag}).enabled,flag===true||flag==='true');
+  for(const flag of ['',1,'1','TRUE',' true ',null])assert.throws(()=>getDeveloperPoolPolicy({AI_DEVELOPER_POOL_ENABLED:flag}),{code:'AI_USAGE_UNAVAILABLE'});
+  assert.equal(getDeveloperPoolPolicy({AI_DEVELOPER_DAILY_REQUEST_LIMIT:'100'}).global,150);
 });
 
 test('impossible totals and unsafe measured spend never release money as zero',async t=>{
@@ -300,4 +305,18 @@ test('platform concurrency spans pools and providers, expires with lease; per-pr
  await settle(await reserve({accountId:'other',provider:'qwen'}),undefined,null,'ok');
  process.env.AI_GLOBAL_CONCURRENT_LIMIT='0';await assert.rejects(reserve({provider:'qwen'}),{code:'AI_GLOBAL_CONCURRENT_LIMIT'});
  assert.equal(db.prepare('SELECT COUNT(*) n FROM ai_usage').get()?.n,2);
+});
+
+test('Developer attempts require opt-in and stop at 50 even with consumer capacity left',async t=>{
+  const {db,reserve,settle,close}=await fixture();t.after(close);
+  grant(db);
+  delete process.env.AI_DEVELOPER_POOL_ENABLED;
+  await assert.rejects(reserve(),{code:'AI_DEVELOPER_POOL_DISABLED'});
+  assert.equal(db.prepare('SELECT count(*) n FROM ai_usage').get()?.n,0);
+  process.env.AI_DEVELOPER_POOL_ENABLED='true';t.after(()=>{delete process.env.AI_DEVELOPER_POOL_ENABLED;});
+  for(let i=0;i<50;i++)await settle(await reserve({provider:i%2?'qwen':'deepseek'}),undefined,null,'AI_PROVIDER_TIMEOUT');
+  await assert.rejects(reserve(),{code:'AI_DEVELOPER_POOL_LIMIT'});
+  assert.equal(db.prepare("SELECT count(*) n FROM ai_usage WHERE usage_pool='consumer'").get()?.n,0);
+  await settle(await reserve({accountId:'other'}),undefined,null,'ok');
+  assert.equal(db.prepare("SELECT count(*) n FROM ai_usage WHERE usage_pool='consumer'").get()?.n,1);
 });

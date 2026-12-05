@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     if (sharedCredential) {
       if (!account) throw new ApiError('请先登录。',401,'AUTH_REQUIRED');
     }
-    if (!apiKey) throw new ApiError("请先在连接设置中填写模型 API Key，再使用 AI 规划。也可以直接使用本地菜谱规划。", 400, "AI_KEY_REQUIRED");
+    if (!apiKey) throw new ApiError(`${provider==='deepseek'?'DeepSeek':'通义千问'} 的托管 API Key 未配置。可使用本地菜谱，或主动配置自己的 API Key（费用由持有人承担）。`,400,'AI_KEY_REQUIRED');
     const defaultModel = provider === "deepseek" ? DEFAULT_DEEPSEEK_MODEL : "qwen-plus";
     const model = sharedCredential ? defaultModel : stringField(body.model, 100) || defaultModel;
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,99}$/.test(model)) throw new ApiError("模型名称格式不正确。");

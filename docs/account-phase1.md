@@ -12,6 +12,8 @@
 | AI 账本 | `lib/ai-usage-store.ts` 直接对 D1 原子预留 pending 行，然后写结果；UTC+8 全站每日默认 100 次，单计划最多 4 次，requestId 去重。记录范围是服务端托管 DeepSeek 调用，不覆盖本地规划和用户自带密钥。未知成本不等于零。 | 阶段 7 在现有保护之上实施用户额度；planId/requestId 均不是身份。单独维护会员权益与用户可消费额度，不以模型账本总行数代替。 |
 | 营养和餐单 | `lib/meal-engine.ts` 的普通规划返回 MealSlot；`lib/fitness.ts` 的 `buildFitnessPlan` 生成 BMR/TDEE 与宏量目标；`/api/plan` 返回 slots，Fit 还返回 fitnessPlan 和按 recipe.id 的 nutritionReports。`/api/fitness` 执行单餐替换/重算。 | 阶段 3 复用计算函数，不复制公式。阶段 4 保存生成当时的输入、最终食材份量和报告快照；恢复历史不重新调用模型或按新档案重算。 |
 
+上表是阶段 1 的历史基线。当前消费者池默认 100 次/日；Developer 池默认关闭，显式启用后默认 50 次/日、每人并发 3，全站硬上限默认 150 次/日。两家托管供应商适用同一账本，见[现行 AI 额度策略](developer-ai-quota.md)。
+
 ### 本地数据盘点（阶段 5 的导入边界）
 
 - `shike.workspace.v1`：版本、preferences、slots、checked、extras、customRecipes、startDate、planSource、explanation。仅为当前工作区，不是一系列历史餐单；不要把自定义菜谱和追加采购项漏掉。

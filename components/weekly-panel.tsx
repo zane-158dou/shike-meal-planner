@@ -12,13 +12,16 @@ const weights={nutrition:'营养目标匹配',budget:'预算偏好',diversity:'�
 const terms=(v:string)=>[...new Set(v.split(/[,，、;；\n]/).map(x=>x.trim()).filter(Boolean))];
 const lines=(v:string)=>v.trim()?v.trim().split(/\n/).filter(x=>x.trim()).map(x=>x.trim().split(/[,，]/).map(w=>w.trim())):[];
 export function WeeklyPanel(props:Props){
+ return <WeeklyAccountPanel key={props.account??''} {...props}/>;
+}
+function WeeklyAccountPanel(props:Props){
  const {account,current,fitness,prefs,ready,revision}=props;
  const [attempt,retry]=useState(0),[access,setAccess]=useState({plus:false,text:'正在核实会员权益…'});
  const [memory,setMemory]=useState({likes:[] as string[],dislikes:[] as string[]}),[memoryNotice,setMemoryNotice]=useState('');
  useEffect(()=>{if(!account)return;const c=new AbortController();const live=()=>!c.signal.aborted&&current();let timer:ReturnType<typeof setTimeout>;
  const init={credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:AbortSignal.any([c.signal,AbortSignal.timeout(15000)]),headers:{'X-Shike-Expected-Account':account}} as const;
  void (async()=>{try{const res=await fetch('/api/membership',init);if(!res.ok)throw Error();const d=membershipSchema.parse(await res.json());if(!live())return;
- const left=Date.parse(d.refreshAt)-Date.now(),plus=d.plusFeaturesEnabled&&left>0;setAccess({plus,text:plus?'Plus 权益已验证':'当前无有效 Plus 权益，仅可预览参数。Plus 购买暂未开放'});
+ const left=Date.parse(d.refreshAt)-Date.now(),plus=d.plusFeaturesEnabled&&left>0;setAccess({plus,text:plus?(d.isDeveloper?'Developer 测试权限已验证；不扣个人优化次数，仍受账号并发和计算池保护。':'Plus 权益已验证'):'当前无有效 Plus 权益，仅可预览参数。Plus 购买暂未开放'});
  if(left>0)timer=setTimeout(()=>{if(live()){setAccess({plus:false,text:'正在核实会员权益…'});retry(n=>n+1);}},left);}catch{if(live())setAccess({plus:false,text:'未能核实会员权益，请重新读取。'})}})();
  void (async()=>{try{const res=await fetch('/api/memory',init);if(!res.ok)throw Error();const d=await res.json() as {enabled?:boolean;items?:{confirmed?:string;ingredient:string}[]};if(!live())return;const list=d.enabled===true&&Array.isArray(d.items)?d.items:[];const filter=(v:string)=>list.filter((i:{confirmed?:string})=>i.confirmed===v).map((i:{ingredient:string})=>i.ingredient).slice(0,8);setMemory({likes:filter('like'),dislikes:filter('dislike')});setMemoryNotice('');}catch{if(live())setMemoryNotice('未能读取已确认的饮食记忆。')}})();return()=>{c.abort();clearTimeout(timer)}},[account,current,attempt]);
  const [w,setW]=useState(defaults.weights),[preset,setPreset]=useState('默认'),[repeat,setRepeat]=useState('7'),[pantry,setPantry]=useState(''),[prices,setPrices]=useState('');
@@ -38,13 +41,32 @@ export function WeeklyPanel(props:Props){
 function WeeklyRequest({account,current,fitness,prefs,options,allowed,apply,validate}:Props & {options:WeeklyOptions|null;allowed:boolean}){
  const flight=useRef<AbortController|null>(null),[pending,wait]=useState(false),[result,preview]=useState<WeeklyResult|null>(null),[error,fail]=useState('');
  useEffect(()=>()=>{flight.current?.abort()},[]);
- async function generate(){if(!allowed||!options||!account||!current()||flight.current)return;const c=new AbortController();flight.current=c;wait(true);preview(null);fail('');const live=()=>!c.signal.aborted&&current();try{const res=await fetch('/api/weekly-optimization',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json','X-Shike-Expected-Account':account},signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),body:JSON.stringify({requestId:crypto.randomUUID(),preferences:prefs,fitness,options})});const d=await res.json().catch(()=>null) as (WeeklyResult & {error?:string})|null;if(!live())return;if(!res.ok)throw Error(typeof d?.error==='string'?d.error:'无法生成餐单，请检查权益及约束。');if(!d||!validate(d,prefs))throw Error('优化结果不完整，未更改原计划。');preview(d);}catch(e){if(live())fail(e instanceof TypeError?'网络中断，请重试。':(e as Error).message)}finally{if(live())wait(false);if(flight.current===c)flight.current=null}}
+ const requestId=useRef<string|null>(null);
+ async function generate(){
+   if(!allowed||!options||!account||!current()||flight.current)return;
+   const c=new AbortController();flight.current=c;wait(true);preview(null);fail('');
+   const live=()=>flight.current===c&&!c.signal.aborted&&current();
+   try{
+     const res=await fetch('/api/weekly-optimization',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json','X-Shike-Expected-Account':account},signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),body:JSON.stringify({requestId:requestId.current??=crypto.randomUUID(),preferences:prefs,fitness,options})});
+     const d=await res.json() as WeeklyResult & {error?:string;code?:string};if(!live())return;
+     if(!res.ok){
+       // Keep the operation ID when settlement is uncertain. A definitive duplicate
+       // ends recovery; only another deliberate click starts a new computation.
+       if(d.code!=='WEEKLY_UNAVAILABLE')requestId.current=null;
+       const seconds=res.headers.get('Retry-After');
+       throw Error((d.error||'无法生成餐单，请检查权益及约束。')+(seconds&&/^\d+$/.test(seconds)?` 请在 ${seconds} 秒后重试。`:''));
+     }
+     if(!validate(d,prefs))throw Error('优化结果不完整，未更改原计划。');
+     requestId.current=null;preview(d);
+   }catch(e){if(live())fail(e instanceof TypeError?'网络中断，请重试。':(e as Error).message)}
+   finally{if(live())wait(false);if(flight.current===c)flight.current=null}
+ }
  const applyId=useRef<string|null>(null);
  async function confirm(){if(!result||!allowed||flight.current||!current())return;const c=new AbortController();flight.current=c;wait(true);fail('');
    try{await apply(result,prefs,fitness,applyId.current??=crypto.randomUUID(),c.signal);if(!c.signal.aborted&&current())preview(null);}
    catch(e){if(!c.signal.aborted&&current())fail(e instanceof Error?e.message:'保存失败，原餐单未更改。');}
    finally{if(flight.current===c){flight.current=null;if(!c.signal.aborted&&current())wait(false);}}
  }
- function cancel(){flight.current?.abort();flight.current=null;wait(false);preview(null);fail('已取消，原计划未更改。')}
+ function cancel(){flight.current?.abort();flight.current=null;requestId.current=null;wait(false);preview(null);fail('已取消，原计划未更改。')}
  return <div>{!result&&<button className="primary" disabled={!allowed||!options||pending} onClick={()=>{applyId.current=null;void generate();}}>生成七天优化预览</button>}{pending&&<p role="status">{result?'正在确认权益并保存…':'服务器正在计算，原计划未更改…'}</p>}{error&&<p role="alert">{error}</p>}{result&&<><WeeklyResults result={result} title="优化结果预览"/><p>确认后替换当前餐单，同步采购清单并保存账户历史。</p><button className="primary" disabled={!allowed||pending} onClick={()=>void confirm()}>确认并应用餐单</button></>}{(pending||result)&&<button className="secondary" disabled={!!result&&pending} onClick={cancel}>取消优化</button>}</div>;
 }

@@ -174,8 +174,11 @@ export const weeklyUsage=sqliteTable('weekly_compute_usage',{
   startedAt:integer('started_at').notNull(),leaseUntil:integer('lease_until').notNull(),
   finishedAt:integer('finished_at'),status:text('status').notNull(),
   reportDigest:text('report_digest'),
+  usagePool:text('usage_pool').notNull().default('plus'),
+  timeoutReason:text('timeout_reason'),
 },t=>[primaryKey({columns:[t.accountId,t.requestId]}),index('weekly_account_time').on(t.accountId,t.startedAt),
   index('weekly_account_receipt').on(t.accountId,t.reportDigest),
+  index('weekly_attempt_time').on(t.startedAt),index('weekly_pool_attempt_time').on(t.usagePool,t.startedAt),
   index('weekly_live_leases').on(t.status,t.leaseUntil),check('weekly_slot_count',sql`${t.slotCount} BETWEEN 7 AND 21`),
   check('weekly_compute_state',sql`(${t.finishedAt} IS NULL AND ${t.status}='running') OR (${t.finishedAt} IS NOT NULL AND ${t.status} IN ('ok','failed','cancelled','timeout'))`)]);
 

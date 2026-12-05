@@ -9,9 +9,11 @@ const tier = z.enum(['free','plus']);
 const count = z.number().int().safe().nonnegative();
 const timestamp = z.string().refine(v => Number.isFinite(Date.parse(v)));
 const period=z.object({used:count,reserved:count,limit:count.nullable(),remaining:count.nullable(),resetAt:timestamp});
+const failureLabel={balance:'服务商余额不足',provider_quota:'服务商额度已用完',authentication:'服务商认证失败',rate_limit:'服务商限频',timeout:'服务商超时',upstream:'服务商暂不可用',invalid_response:'模型输出未通过校验',lease_expired:'请求预留已过期',unknown:'未能确定原因'};
 const developerUsage=z.object({
   expiresAt:timestamp.nullable(),todayAttempts:count,knownTokens:count.nullable(),unknownTokenAttempts:count,
   dailySharedLimit:count,remainingShared:count,
+  lastFailure:z.object({provider:z.enum(['deepseek','qwen']).nullable(),reason:z.enum(['balance','provider_quota','authentication','rate_limit','timeout','upstream','invalid_response','lease_expired','unknown'])}).nullable().optional(),
   limitReason:z.enum(['pool_disabled','concurrent','shared_limit','global_limit','cost_budget']).nullable()
 });
 const snapshot = z.object({
@@ -92,7 +94,7 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
   if(compact)return state.kind==='ready'?<Quota data={state.data}/>:<p role="status">{state.kind==='loading'?'正在读取 AI 额度…':<>AI 额度暂不可用。<button type="button" className="text-link" onClick={()=>retry(n=>n+1)}>重新读取额度</button></>}</p>;
   if(state.kind!=='ready')return <section className={s.card}><h3>会员与额度</h3><p role="status">{state.kind==='loading'?'正在读取会员与额度…':state.message}</p>{state.kind==='notice'&&<button type="button" className="secondary" onClick={()=>{setState({kind:'loading'});retry(n=>n+1);}}>重新读取会员信息</button>}</section>;
   const {tier:level,status,source,validUntil,quota,plans,isDeveloper,ai}=state.data;
-  const developer=ai.developer;
+  const developer=isDeveloper ? ai.developer : null;
   const name=plans.find(plan=>plan.tier===level)!.name;
   return <div className={s.panel}>
     <section className={s.card} aria-label="会员与额度概览">
@@ -107,6 +109,7 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
         <div><dt>共享池剩余尝试数</dt><dd>{number(developer.remainingShared)} / {number(developer.dailySharedLimit)}</dd></div>
         <div><dt>今日已知 Token</dt><dd>{developer.knownTokens===null?(developer.todayAttempts===0?'0':developer.unknownTokenAttempts>0?'未报告':'待统计'):number(developer.knownTokens)}</dd></div>
         {developer.unknownTokenAttempts>0&&<div><dt>Token 未报告的尝试</dt><dd>{number(developer.unknownTokenAttempts)} 次</dd></div>}
+        <div><dt>最近一次开发者调用失败</dt><dd>{developer.lastFailure ? <>{developer.lastFailure.provider==='deepseek'?'DeepSeek · ':developer.lastFailure.provider==='qwen'?'通义千问 · ':''}{failureLabel[developer.lastFailure.reason]}</> : '暂无已记录的失败'}</dd></div>
       </dl>}
       <dl className={s.metrics}><div><dt>今日已用 / 预留</dt><dd>{state.data.ai.daily.used} / {state.data.ai.daily.reserved}</dd></div><div><dt>本月已用 / 预留</dt><dd>{state.data.ai.monthly.used} / {state.data.ai.monthly.reserved}</dd></div></dl>
       <p className={s.iconLine}><CalendarClock size={16} aria-hidden="true"/><span>日额度重置：<Time value={state.data.ai.daily.resetAt}/><br/>月额度重置：<Time value={quota.resetAt}/></span></p>

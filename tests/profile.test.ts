@@ -52,6 +52,15 @@ const dietary={defaults:{people:2,days:3,meals:['午餐'],diet:'balanced',avoid:
 const fitness={age:35,heightCm:173,weightKg:70,sex:'male',activity:'light',goal:'maintain',trainingDays:[2,4],
   trainingCalories:300,startDate:'2026-01-01',periodSupport:false,confirmed:true,exclusions:['花生']};
 
+test('profile API accepts omitted uniform calories for rest/auto, preserving auto on edits',async()=>{
+  const base={...fitness,trainingCalories:undefined};
+  assert.equal((await put('a',{fitness:base})).status,400);
+  assert.equal((await data(await put('a',{fitness:{...base,trainingDays:[]}}))).fitness?.trainingCalories,0);
+  const saved=(await data(await put('a',{fitness:{...base,trainingDays:[2],sessions:[{weekday:2,sport:'strength',minutes:30}]}}))).fitness!;
+  assert.equal(saved.sessions?.[0].activeKcal,92);
+  const edited=(await data(await put('a',{fitness:{...saved,weightKg:80}}))).fitness!;
+  assert.equal(edited.sessions?.[0].mode,'auto');assert.equal(edited.sessions?.[0].activeKcal,105);
+});
 test('0003 preserves old accounts/sessions; new profile is empty; no identity from URL, headers or payload',async()=>{
   assert.equal((await get('')).status,401); assert.equal((await put('',{nickname:'x'})).status,401);
   assert.deepEqual(await data(await get('a')),empty);

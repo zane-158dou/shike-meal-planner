@@ -10,7 +10,7 @@ import { membershipView } from '../lib/entitlements.ts';
 import { getDeveloperPoolPolicy } from '../lib/ai-pool-policy.ts';
 import type { optimizeWeek } from '../lib/weekly-optimizer';
 
-let sql:DatabaseSync,failWrite='',api:typeof import('../app/api/weekly-optimization/route') & typeof import('../lib/account-data-store') & {membership:typeof import('../app/api/membership/route').GET;save:typeof import('../app/api/history/route').POST;history:typeof import('../app/api/history/route').GET};
+let sql:DatabaseSync,failWrite='',api:typeof import('../app/api/weekly-optimization/route') & typeof import('../lib/weekly-usage') & typeof import('../lib/account-data-store') & {membership:typeof import('../app/api/membership/route').GET;save:typeof import('../app/api/history/route').POST;history:typeof import('../app/api/history/route').GET};
 const binding={prepare(q:string){return {bind(...args:SQLInputValue[]){return {
   first:()=>sql.prepare(q).get(...args)??null,all:()=>({success:true,results:sql.prepare(q).all(...args)}),
   run:()=>failWrite && q.startsWith(failWrite)?{success:false,meta:{changes:0}}:{success:true,meta:sql.prepare(q).run(...args)},
@@ -19,7 +19,7 @@ const g=globalThis as typeof globalThis & {weeklyTestDB?:typeof binding},db=bind
 const files=readdirSync('drizzle').filter(s=>/^\d{4}.*\.sql$/.test(s)).sort();
 const migrate=(f:string)=>sql.exec(readFileSync('drizzle/'+f,'utf8'));
 before(async()=>{
-  const b=await build({stdin:{contents:`export * from './app/api/weekly-optimization/route';export * from './lib/account-data-store';export {GET as membership} from './app/api/membership/route';export {POST as save,GET as history} from './app/api/history/route';`,resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false,plugins:[{name:'d1',setup(b){
+  const b=await build({stdin:{contents:`export * from './app/api/weekly-optimization/route';export * from './lib/weekly-usage';export * from './lib/account-data-store';export {GET as membership} from './app/api/membership/route';export {POST as save,GET as history} from './app/api/history/route';`,resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false,plugins:[{name:'d1',setup(b){
     b.onResolve({filter:/^cloudflare:workers$/},()=>({path:'env',namespace:'test'}));b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const env={get DB(){return globalThis.weeklyTestDB}}'}));
   }}]});api=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].contents).toString('base64'));
 });
@@ -81,12 +81,15 @@ test('duplicate race computes once; actual seven meals, reports, receipt, saved 
 test('rate, leases, failed computation and D1 admission/settlement faults fail closed',async()=>{
   grant();failWrite='INSERT INTO weekly_compute_usage';await expectError(post(),503,'WEEKLY_UNAVAILABLE');assert.equal(count('weekly_compute_usage'),0);failWrite='';
   const seed=(id:string,start:number,lease:number,live:boolean)=>sql.prepare('INSERT INTO weekly_compute_usage(account_id,request_id,slot_count,started_at,lease_until,finished_at,status) VALUES(?,?,?,?,?,?,?)').run('a',id,7,start,lease,live?null:start,live?'running':'failed');
-  const n=Date.now();seed('running',n,n+30000,true);await expectError(post(),429,'WEEKLY_LIMIT');
+  const n=Date.now();seed('running',n,n+30000,true);await expectError(post(),429,'WEEKLY_ACCOUNT_CONCURRENT');
   sql.exec('UPDATE weekly_compute_usage SET lease_until=0');const bad={...body(),options:{...options,equipment:['不适用设备']}};
   await expectError(post(bad),422,'NO_WEEKLY_PLAN');assert.equal(sql.prepare('SELECT status FROM weekly_compute_usage WHERE request_id=?').get(bad.requestId)!.status,'failed');await expectError(post(bad),409,'WEEKLY_DUPLICATE');
-  for(let i=0;i<4;i++)seed('old'+i,n,n,false);await expectError(post(),429,'WEEKLY_LIMIT');
-  sql.exec('UPDATE weekly_compute_usage SET started_at=started_at-7200000');for(let i=0;i<18;i++)seed('day'+i,n-7200000,n,false);await expectError(post(),429,'WEEKLY_LIMIT');
-  sql.exec('DELETE FROM weekly_compute_usage');failWrite='UPDATE weekly_compute_usage';await expectError(post(),503,'WEEKLY_UNAVAILABLE');assert.equal(sql.prepare('SELECT status FROM weekly_compute_usage').get()!.status,'running');assert.equal(count('ai_usage'),0);
+  for(let i=0;i<12;i++)seed('old'+i,n,n,false);assert.equal((await post()).status,200); // failed attempts aren't product successes
+  sql.exec("UPDATE weekly_compute_usage SET status='ok',report_digest='test' WHERE request_id LIKE 'old%'");
+  const hour=await post();assert.ok(Number(hour.headers.get('Retry-After'))>3500);await expectError(Promise.resolve(hour),429,'WEEKLY_HOUR');
+  sql.exec('UPDATE weekly_compute_usage SET started_at=started_at-7200000');for(let i=0;i<37;i++)seed('day'+i,n-7200000,n,false);
+  sql.exec("UPDATE weekly_compute_usage SET status='ok',report_digest='test' WHERE request_id LIKE 'day%'");await expectError(post(),429,'WEEKLY_DAY');
+  sql.exec('DELETE FROM weekly_compute_usage');failWrite='UPDATE weekly_compute_usage SET status=?';await expectError(post(),503,'WEEKLY_UNAVAILABLE');assert.equal(sql.prepare('SELECT status FROM weekly_compute_usage').get()!.status,'running');assert.equal(count('ai_usage'),0);
 });
 
 test('0011 owner-scoped export and account deletion preserve another account with the same request ID',async()=>{
@@ -97,10 +100,50 @@ test('0011 owner-scoped export and account deletion preserve another account wit
 
 test('global live-job ceiling and compute timeout; failed work gets no receipt',async(t)=>{
   grant();for(let i=0;i<8;i++)sql.prepare("INSERT INTO weekly_compute_usage(account_id,request_id,slot_count,started_at,lease_until,status) VALUES('b',?,7,0,?,'running')").run('other'+i,Date.now()+30000);
-  await expectError(post(),429,'WEEKLY_LIMIT');sql.exec('UPDATE weekly_compute_usage SET lease_until=0');
+  await expectError(post(),429,'WEEKLY_GLOBAL_CONCURRENT');sql.exec('UPDATE weekly_compute_usage SET lease_until=0');
   let clock=0;t.mock.method(performance,'now',()=>clock+=3000);
-  await expectError(post(),503,'WEEKLY_TIMEOUT');const row=sql.prepare("SELECT status,report_digest FROM weekly_compute_usage WHERE account_id='a'").get()!;
-  assert.equal(row.status,'timeout');assert.equal(row.report_digest,null);assert.equal(count('ai_usage'),0);
+  await expectError(post(),503,'WEEKLY_TIMEOUT');const row=sql.prepare("SELECT status,timeout_reason,report_digest FROM weekly_compute_usage WHERE account_id='a'").get()!;
+  assert.deepEqual([row.status,row.timeout_reason,row.report_digest],['timeout','compute_deadline',null]);assert.equal(count('ai_usage'),0);
+});
+
+test('independent weekly pools, developer exemption, races, cancellation, hard attempts and late completion',async(t)=>{
+  const sets=['PLUS_POOL_ENABLED','DEVELOPER_POOL_ENABLED','ACCOUNT_HARD_ATTEMPTS_24H','DEVELOPER_POOL_HARD_ATTEMPTS_24H','GLOBAL_HARD_ATTEMPTS_24H','DEVELOPER_POOL_CONCURRENT'];
+  const prior=sets.map(k=>process.env['WEEKLY_'+k]);t.after(()=>sets.forEach((k,i)=>{if(prior[i]===undefined)delete process.env['WEEKLY_'+k];else process.env['WEEKLY_'+k]=prior[i]}));
+  sql.exec("UPDATE auth_accounts SET membership='plus'; INSERT INTO account_capability_grants VALUES('a','developer_access',0,NULL,NULL)");
+  const reserve=(id:string,a='a')=>api.reserveWeekly(db,a,id,7);
+  process.env.WEEKLY_PLUS_POOL_ENABLED='false';await expectError(post(body(),'b'),503,'WEEKLY_POOL_DISABLED');
+  process.env.WEEKLY_DEVELOPER_POOL_ENABLED='false';await expectError(post(),503,'WEEKLY_POOL_DISABLED');
+  process.env.WEEKLY_DEVELOPER_POOL_ENABLED='true';process.env.WEEKLY_PLUS_POOL_ENABLED='true';
+  const plus=await Promise.allSettled(['x','y'].map(id=>reserve(id,'b')));assert.equal(plus.filter(r=>r.status==='fulfilled').length,1);
+  for(let i=0;i<51;i++)sql.prepare("INSERT INTO weekly_compute_usage(account_id,request_id,slot_count,usage_pool,started_at,lease_until,finished_at,status,report_digest) VALUES('a',?,7,'developer',?,0,?,'ok','receipt')").run('prior'+i,Date.now(),Date.now());
+  const race=await Promise.allSettled(['one','two','three'].map(id=>reserve(id)));assert.deepEqual(race.map(r=>r.status),['fulfilled','fulfilled','rejected']);assert.equal(race[2].status==='rejected'&&race[2].reason.code,'WEEKLY_ACCOUNT_CONCURRENT');
+  await api.finishWeekly(db,'a','one','cancelled',null);process.env.WEEKLY_DEVELOPER_POOL_CONCURRENT='1';await expectError(post(),429,'WEEKLY_POOL_CONCURRENT');
+  sql.exec("UPDATE weekly_compute_usage SET lease_until=0 WHERE request_id='two'");await assert.rejects(api.finishWeekly(db,'a','two','ok','late'),{code:'WEEKLY_LEASE_EXPIRED'});
+  assert.deepEqual(sql.prepare("SELECT status,timeout_reason,report_digest FROM weekly_compute_usage WHERE request_id IN ('one','two') ORDER BY request_id").all().map(r=>[r.status,r.timeout_reason,r.report_digest]),[['cancelled',null,null],['timeout','lease_expired',null]]);
+  process.env.WEEKLY_ACCOUNT_HARD_ATTEMPTS_24H='53';await expectError(post(),429,'WEEKLY_ACCOUNT_ATTEMPTS');delete process.env.WEEKLY_ACCOUNT_HARD_ATTEMPTS_24H;
+  process.env.WEEKLY_DEVELOPER_POOL_HARD_ATTEMPTS_24H='53';await expectError(post(),429,'WEEKLY_POOL_ATTEMPTS');delete process.env.WEEKLY_DEVELOPER_POOL_HARD_ATTEMPTS_24H;
+  process.env.WEEKLY_GLOBAL_HARD_ATTEMPTS_24H='54';await expectError(post(),429,'WEEKLY_GLOBAL_ATTEMPTS');assert.equal(count('ai_usage'),0);
+});
+
+test('personal weekly overrides apply to admission, messages and retry timing',async(t)=>{
+  const settings={WEEKLY_PLUS_HOURLY_LIMIT:'2',WEEKLY_PLUS_DAILY_LIMIT:'3',WEEKLY_PLUS_ACCOUNT_CONCURRENT:'3',WEEKLY_DEVELOPER_ACCOUNT_CONCURRENT:'1'};
+  for(const [key,value] of Object.entries(settings)){const previous=process.env[key];process.env[key]=value;t.after(()=>{if(previous===undefined)delete process.env[key];else process.env[key]=previous});}
+  grant();const deny=async(a:string,code:string,number:string,timed:boolean)=>{const r=await post(body(),a);assert.equal(r.status,429);const d=await r.json() as {code:string;error:string};assert.equal(d.code,'WEEKLY_'+code);assert.ok(d.error.includes(number),d.error);assert.equal(r.headers.has('Retry-After'),timed);};
+  await api.reserveWeekly(db,'a','x',7);await api.reserveWeekly(db,'a','y',7);
+  await deny('a','HOUR','2 次',false); // live jobs might fail; no accurate retry time
+  await api.finishWeekly(db,'a','x','ok','digest-x');await api.finishWeekly(db,'a','y','ok','digest-y');await deny('a','HOUR','2 次',true);
+  sql.exec('UPDATE weekly_compute_usage SET started_at=started_at-7200000');assert.equal((await post()).status,200);await deny('a','DAY','3 次',true);
+  sql.exec('DELETE FROM weekly_compute_usage');process.env.WEEKLY_PLUS_HOURLY_LIMIT='9';process.env.WEEKLY_PLUS_DAILY_LIMIT='9';
+  await Promise.all(['r1','r2','r3'].map(id=>api.reserveWeekly(db,'a',id,7)));await deny('a','ACCOUNT_CONCURRENT','3 个任务',false);
+  sql.exec("INSERT INTO account_capability_grants VALUES('b','developer_access',0,NULL,NULL)");await api.reserveWeekly(db,'b','d',7);await deny('b','ACCOUNT_CONCURRENT','1 个任务',false);
+});
+
+test('aborting after admission records cancellation, not a failed or timed out computation',async(t)=>{
+  grant();const c=new AbortController(),p=body();const original=binding.batch.bind(binding);
+  t.mock.method(binding,'batch',(stmts:{run():unknown}[])=>{const r=original(stmts);if(!c.signal.aborted)c.abort();return r});
+  await expectError(post(p,'a',{},c.signal),408,'WEEKLY_CANCELLED');
+  const row=sql.prepare('SELECT status,timeout_reason,report_digest FROM weekly_compute_usage WHERE request_id=?').get(p.requestId)!;
+  assert.deepEqual([row.status,row.timeout_reason,row.report_digest],['cancelled',null,null]);
 });
 
 const sessionHeaders={origin,'content-type':'application/json',cookie:'__Host-shike_session='+'a'.repeat(64),'x-shike-expected-account':'a'};
@@ -145,9 +188,14 @@ test('Developer sees the actual grant expiry, own attempts and reported tokens w
   assert.equal(m.ai.developer?.knownTokens,800);
   assert.equal(m.ai.developer?.unknownTokenAttempts,1);
   assert.equal(m.ai.developer?.remainingShared,46);
-  assert.equal(m.ai.developer?.limitReason,'pool_disabled');
+  assert.equal(m.ai.developer?.lastFailure,null);
+  sql.exec("UPDATE ai_usage SET status='AI_PROVIDER_RATE_LIMIT',provider='qwen' WHERE account_id='a'; UPDATE ai_usage SET status='AI_PROVIDER_AUTH_ERROR',started_at='z' WHERE account_id='b'");
+  assert.deepEqual((await member()).ai.developer?.lastFailure,{provider:'qwen',reason:'rate_limit'});
+  sql.exec("UPDATE ai_usage SET status='private raw text',provider='legacy-private-model' WHERE account_id='a'");
+  const masked=await member();assert.deepEqual(masked.ai.developer?.lastFailure,{provider:null,reason:'unknown'});assert.doesNotMatch(JSON.stringify(masked),/private/);
   const reason=async(settings:Record<string,string>)=>(await membershipView(db,'a',getDeveloperPoolPolicy({
     AI_DEVELOPER_POOL_ENABLED:'true',...settings}))).ai.developer?.limitReason;
+  assert.equal(await reason({AI_DEVELOPER_POOL_ENABLED:'false'}),'pool_disabled');
   assert.equal(await reason({AI_DEVELOPER_DAILY_REQUEST_LIMIT:'4'}),'shared_limit');
   assert.equal(await reason({AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT:'4'}),'global_limit');
   assert.equal(await reason({AI_DEVELOPER_DAILY_BUDGET_CNY_E8:'8000',AI_MAX_CNY_E8_PER_TOKEN:'1'}),'cost_budget');

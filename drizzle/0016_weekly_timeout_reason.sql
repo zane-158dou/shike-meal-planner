@@ -1,0 +1,1 @@
+ALTER TABLE `weekly_compute_usage` ADD `timeout_reason` text;

@@ -18,14 +18,17 @@
 
 `POST /api/weekly-optimization`：同源 JSON，带现有账号会话和 `X-Shike-Expected-Account`。请求为 `{requestId, preferences, fitness, options}`；`requestId` 为 UUID。返回 `{slots, fitnessPlan, nutritionReports, weeklyReport}`。服务端验证资格，不接受客户端 tier、计费状态、自带 Key、管理员角色或自报目标替代权限。未登录/账号切换 401，无有效权益 403，参数错误 400，无可行解 422，重复请求 409，限频或并发上限 429，D1 不可可靠使用时拒绝执行。无自动重试。
 
-请求体上限 24 KiB。每账号滚动一小时 6 次、滚动一天 24 次，同时最多 1 个任务；全站同时最多 8 个，租约 30 秒。已受理但失败或取消的请求也计入频率，重放同一请求号不会再计算。搜索最多取 40 道候选菜、每餐 10 个选择、束宽 6、最多两轮局部改进，并检查 2.5 秒计算时限。调整部署 CPU 配额前，需用目标 Worker 环境验证，不能把本地耗时视为生产 CPU 账单。
+请求体上限 24 KiB。以下为可配置的服务端默认值：Plus 按受理时间计算滚动一小时 12 次、24 小时 50 次有效预览，同时只允许 1 个运行任务。Developer 不受这两个个人产品次数限制，同时最多 2 个。临时 Plus 测试授权不是 Developer，仍走 Plus 池。成功预览即计次，无须确认保存；失败、取消、超时不扣产品次数，但与成功一样计入硬尝试保护。拒绝受理与同一账号重放 UUID 均不会新建尝试。搜索本身仍受 2.5 秒计算时限及既有候选、束宽和轮数限制。
+
+计算池及部署变量见[七天计算配置](weekly-compute-config.md)。仅对可计算的滚动窗口等待时间返回 `Retry-After`（秒）；并发、暂停和故障不承诺恢复时间。界面不自动重试；网络响应丢失后的重试复用请求号，若已处理则提示重复，不重算、不从服务器重放餐单。账号或输入切换、取消会丢弃迟到的预览；同一账号的计算失败不会重置参数。只有明确确认才可修改原计划、采购及历史。
 
 `weekly_compute_usage` 与 AI Token 账本分离；使用数据库原子写入竞争名额。运行记录包含时间、餐次数、结果状态及成功报告摘要，不保存额外的身体档案或原始食材。历史报告随账号历史存储和导出；删除账号时级联处理。本地算法不向模型发送身体或饮食数据。
 
 ## 复现与发布
 
 - 在 Node 24 上执行 `npm run install:ci`、`npm test`、`npm run typecheck`、`npm run lint`、`npm run build`、`npx --no-install drizzle-kit check`。用 `python tests/run-account-release.py` 跑隔离本地 Worker、D1、临时账号的 Chrome 验收；`--weekly-bench` 在独立新库上测 API，不污染账号或耗尽浏览器测试的额度。需 Python 3.11+、Playwright，可设 `SHIKE_BROWSER_CHANNEL=chrome`。
-- **迁移先于 Worker。** 核对现有 Sites 项目、真实 D1 `DB` 绑定、版本、迁移历史与恢复点。已到 `0010` 的库只追加 `0011_weekly_compute_usage.sql`；空库按序从 `0000` 建库。不要修改旧迁移，不要把本地占位库 ID 当作生产。先在隔离库演练并比对旧打卡、账号记录及 `PRAGMA foreign_key_check`。需要运营授权后才可对目标库执行。
+- **迁移先于 Worker。** 已到 `0014` 的数据库追加 `0015_weekly_pool_limits.sql`（原记录默认标记为 Plus 池，不推断历史授权），再追加 `0016_weekly_timeout_reason.sql`（新增可空超时原因）。空库从 `0000` 顺序升级。先在隔离库演练，验证旧回执、原账本、外键及旧版显式列插入兼容；禁止按本地占位 ID 执行远程迁移。
+- 本阶段隔离验证：`node --experimental-strip-types --test tests/advanced-entitlements.test.ts tests/weekly-optimizer.test.ts`（真实 SQLite SQL、权限、滚动窗口、硬限制、失败与回执）及 `node tests/weekly-d1.mjs`（临时 workerd/D1、增量迁移、重复/不同 ID 并发、租约与 AI 账本隔离）。下文截图与 CPU 耗时属于原版本证据，非本次生产验证。
 - 已审查且 CI 通过后，按项目既有发布流程构建并发布到**原有 Site**；GitHub 合并不等于部署。用获授权的 Free、有效 Plus 和过期测试账号分别验证：登录、普通规划和打卡、七天预览/取消/应用、采购、历史恢复，及现有地图、分享功能。真实模型、真实支付和生产计费指标与离线验收分开报告。
 - 回滚：暂停高级计算并回退到上一个通过验收的 Worker 版本，保留增量表和历史，不删库、不改真实订阅、不回退已有饮食记录。回滚演练应检查旧版本能继续读基本历史；回滚期间不保证旧 UI 可显示或保留新周报告。重新开放前核对配额、账本和账号隔离。
 
