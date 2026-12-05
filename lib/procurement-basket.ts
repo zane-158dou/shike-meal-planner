@@ -12,11 +12,11 @@ export const regionSchema = z.object({country:z.enum(['MY','CN']), state:text.op
   maxAgeDays:z.number().int().min(1).max(62)}).strict().refine(r=>r.country==='CN'?(!r.area&&!r.premise&&!r.brand):
   (!r.state||malaysiaStates.includes(r.state))&&(!r.district||!!r.state&&malaysiaDistricts(r.state).includes(r.district))&&
   (!r.brand||malaysiaBrands.some(b=>b.enabled&&b.id===r.brand)), 'Unknown public region filter');
-const line = z.object({name:text, unit:text, quantity:amount, ediblePercent:z.number().min(1).max(100).optional(),
+export const procurementLineSchema = z.object({name:text, unit:text, quantity:amount, ediblePercent:z.number().min(1).max(100).optional(),
   confirmation:z.object({code, version, mode:z.enum(['bulk','pack'])}).strict().optional(),
   reference:z.object({minor:z.number().int().positive().max(10_000_000), currency:z.enum(['MYR','CNY']),
     spec:text, mode:z.enum(['bulk','pack']), date:z.string().date()}).strict().optional()}).strict();
-export const basketSchema = z.object({region:regionSchema, lines:z.array(line).min(1).max(96)}).strict().refine(
+export const basketSchema = z.object({region:regionSchema, lines:z.array(procurementLineSchema).min(1).max(96)}).strict().refine(
   b=>b.lines.every(l=>!l.reference||l.reference.currency===currencyFor(b.region.country)), 'Currency mismatch');
 export type Basket = z.infer<typeof basketSchema>;
 export type Line = Basket['lines'][number];
