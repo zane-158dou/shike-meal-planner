@@ -12,7 +12,11 @@ with sync_playwright() as pw:
         p=ctx.new_page();p.goto(base);p.set_default_timeout(20000)
         if i==1:
             res=ctx.request.post(url,headers={'Origin':base,'x-shike-expected-account':users[i][0]},data={'tier':'plus'});assert res.status==403,res.text();ctx.close();continue
-        p.get_by_role('button',name='本地菜谱规划',exact=True).click();p.get_by_role('button',name='查看清单',exact=True).click()
+        expect(p.get_by_role('button',name='计划历史与收藏',exact=True)).to_be_enabled()
+        p.get_by_role('button',name='本地菜谱规划',exact=True).click()
+        expect(p.get_by_text('已同步',exact=True)).to_be_visible()
+        p.get_by_role('button',name='查看清单',exact=True).click()
+        expect(p.locator('.ingredient-row input:not(:checked)').first).to_be_visible()
         p.get_by_text('Plus · 采购价格快照',exact=True).click(); panel=p.locator('details').filter(has=p.get_by_text('Plus · 采购价格快照',exact=True)).first
         panel.get_by_role('combobox').first.select_option('CN')
         with p.expect_response(url) as res:p.get_by_role('button',name='确认地区，按清单重新核价').click()
