@@ -34,6 +34,9 @@ test('entitlements are session-scoped; effective periods override stale grants; 
   put('paid','a','charged',0);put('active','a','reserved',now+60000);put('stale','a','reserved',0);put('released','a','released',0);put('legacy','a','legacy',0);put('other','b','charged',0);
   const view=async()=>{const r=await req({cookie,'X-Shike-Expected-Account':'a'});assert.equal(r.status,200);assert.match(r.headers.get('cache-control')??'',/no-store/);return await r.json() as Awaited<ReturnType<typeof membershipView>>;};
   const free=await view();assert.equal(free.tier,'free');assert.deepEqual([free.quota.used,free.quota.reserved,free.quota.remaining],[1,1,8]);assert.equal(free.purchaseAvailable,false);assert.ok(free.plans.every(p=>p.priceMinor===null));
+  try {process.env.AI_DAILY_REQUEST_LIMIT='1';process.env.AI_PLUS_RESERVED_DAILY_REQUESTS='1';
+    const protectedPool=await view();assert.equal(protectedPool.ai.poolState,'exhausted');assert.equal(protectedPool.quota.remaining,8);
+  }finally{delete process.env.AI_DAILY_REQUEST_LIMIT;delete process.env.AI_PLUS_RESERVED_DAILY_REQUESTS;}
   sql.prepare("INSERT INTO account_capability_grants(account_id,capability,starts_at) VALUES('a','developer_access',0)").run();
   const dev=await view();assert.equal(dev.tier,'free');assert.equal(dev.ai.concurrent.used,1);assert.equal(dev.ai.monthly.used,0);assert.equal(dev.ai.monthly.remaining,null);
   sql.exec("DELETE FROM account_capability_grants WHERE account_id='a'");

@@ -3,6 +3,7 @@ import { EFFECTIVE_TIER_SQL, NOW_MS_SQL as now, PLAN_LIMITS } from '@/lib/entitl
 import { DEVELOPER_ACTIVE_SQL } from '@/lib/authorization';
 import { getDeveloperPoolPolicy } from '@/lib/ai-pool-policy';
 import { ApiError } from '@/lib/server-helpers';
+import { commercialGuards, commercialArguments, commercialReasons } from './commercial-admission';
 
 type UsageContext = { accountId: string; provider: 'deepseek' | 'qwen'; model: string; tokens: number; planId?: string; requestId?: string; operation?: 'generate' | 'replace' };
 type UsageEntry = { db: D1Database; id: string; startedMs: number; rate: number | null };
@@ -17,6 +18,7 @@ const tierLimit = (key: keyof typeof PLAN_LIMITS.free) => `CASE tier WHEN 'plus'
 const unavailable = () => new ApiError('AI 规划暂不可用，可先使用本地菜谱。', 503, 'AI_USAGE_UNAVAILABLE');
 
 const reasons: Record<string,string> = {
+  ...commercialReasons,
   AI_DUPLICATE_REQUEST:'此 AI 请求已提交，请勿重复操作。', AI_PLAN_LIMIT:'本计划 AI 调用次数已达上限。',
   AI_DAILY_LIMIT:'今日 AI 次数已用完。', AI_MONTHLY_LIMIT:'本月 AI 次数已用完。',
   AI_CONCURRENT_LIMIT:'正在处理其他 AI 请求，请稍后重试。', AI_CONSUMER_POOL_LIMIT:'平台今日共享 AI 额度已用完。',
@@ -40,6 +42,7 @@ const decision = `WITH owner AS (SELECT a.id AS owner_id, ${EFFECTIVE_TIER_SQL} 
     WHEN ${count(`day = ${day}`)} >= ? THEN 'AI_GLOBAL_LIMIT'
     WHEN ? IS NOT NULL AND ${moneyBlocked('')} THEN 'AI_COST_BUDGET_LIMIT'
     WHEN dev AND ? IS NOT NULL AND ${moneyBlocked("AND usage_pool = 'developer'")} THEN 'AI_COST_BUDGET_LIMIT'
+    ${commercialGuards}
     END AS reason FROM owner)`;
 
 export async function reserveSharedCall(context: UsageContext): Promise<UsageEntry> {
@@ -58,7 +61,7 @@ export async function reserveSharedCall(context: UsageContext): Promise<UsageEnt
   if (exposure !== null && !Number.isSafeInteger(exposure)) throw unavailable();
   const startedMs = Date.now();
   const args = [accountId, id, Number(policy.enabled), planId, policy.concurrent, policy.consumer, policy.daily, policy.global,
-    budget, budget === null ? null : budget - exposure!, developerBudget, developerBudget === null ? null : developerBudget - exposure!];
+    budget, budget === null ? null : budget - exposure!, developerBudget, developerBudget === null ? null : developerBudget - exposure!, ...commercialArguments(policy,provider)];
   try {
     const saved = await env.DB.prepare(`${decision}
       INSERT INTO ai_usage (id, plan_id, operation, day, started_at, model, status, account_id, provider, subscription_tier,
@@ -82,19 +85,24 @@ export async function reserveSharedCall(context: UsageContext): Promise<UsageEnt
   return { db: env.DB, id, startedMs, rate };
 }
 
-export async function settleSharedCall(entry: UsageEntry, result: Record<string, unknown> | undefined, usage: TokenUsage | null, status: string) {
+type Measurement = {feature:'plan'|'fitness'; dispatched:boolean; estimate:{estimatedCostCnyE8:number|null; pricingVersion:string|null}|null};
+export async function settleSharedCall(entry: UsageEntry, result: Record<string, unknown> | undefined, usage: TokenUsage | null, status: string, measurement?: Measurement) {
   const total = usage?.totalTokens ?? (usage && usage.inputTokens !== null && usage.outputTokens !== null ? usage.inputTokens + usage.outputTokens : null);
   const exposure = total === 0 ? 0 : total !== null && entry.rate !== null ? total * entry.rate : null;
   const overflow = exposure !== null && !Number.isSafeInteger(exposure);
   // Missing usage retains the original upper bound. An unrepresentable measured
   // exposure invalidates that bound: NULL blocks further budgeted calls today.
   const settled = await entry.db.prepare(`UPDATE ai_usage SET
+    operation = CASE WHEN ? IS NULL THEN operation ELSE ? || '.' || operation || '.' || ? END,
+    estimated_cost_cny_e8 = ?, pricing_version = ?,
     status = CASE WHEN ? = 'ok' AND (account_id IS NULL OR lease_until <= ${now}) THEN 'AI_RESERVATION_LOST' ELSE ? END,
     billing_status = CASE WHEN ? = 'ok' AND account_id IS NOT NULL AND lease_until > ${now} THEN 'charged' ELSE 'released' END,
     provider_id = CASE WHEN account_id IS NULL THEN NULL ELSE ? END, provider_model = ?, input_tokens = ?, cache_hit_tokens = ?, cache_miss_tokens = ?,
     output_tokens = ?, reasoning_tokens = ?, total_tokens = ?, reserved_cost_e8 = CASE WHEN ? THEN NULL ELSE coalesce(?,reserved_cost_e8) END, latency_ms = ?
     WHERE id = ? AND billing_status = 'reserved' AND status = 'pending' RETURNING status`)
-    .bind(status, status, status, typeof result?.id === 'string' ? result.id.slice(0,128) : null,
+    .bind(measurement?.feature ?? null, measurement?.feature ?? null, measurement?.dispatched ? 'sent' : 'not_sent',
+      measurement?.estimate?.estimatedCostCnyE8 ?? null, measurement?.estimate?.pricingVersion ?? null,
+      status, status, status, typeof result?.id === 'string' ? result.id.slice(0,128) : null,
       typeof result?.model === 'string' ? result.model.slice(0,100) : null, usage?.inputTokens ?? null,
       usage?.cacheHitTokens ?? null, usage?.cacheMissTokens ?? null, usage?.outputTokens ?? null,
       usage?.reasoningTokens ?? null, usage?.totalTokens ?? null, Number(overflow), overflow ? null : exposure, Math.max(0,Date.now()-entry.startedMs), entry.id)

@@ -13,9 +13,11 @@ function httpError(provider: 'deepseek'|'qwen', status: number, data: Payload) {
   return new ApiError('模型服务返回错误，请稍后重试。',502,'UPSTREAM_ERROR');
 }
 
-export async function fetchPlanProvider(provider: 'deepseek'|'qwen', endpoint:string, options:RequestInit, onFailure:(data:Payload)=>void):Promise<Payload> {
+export async function fetchPlanProvider(provider: 'deepseek'|'qwen', endpoint:string, options:RequestInit, onFailure:(data:Payload)=>void, onDispatch?:()=>void):Promise<Payload> {
   try {
-    const res = await fetch(endpoint,{...options,redirect:'manual',signal:AbortSignal.timeout(60_000)});
+    const response = fetch(endpoint,{...options,redirect:'manual',signal:AbortSignal.timeout(60_000)});
+    onDispatch?.(); // Transport invoked; not proof of provider receipt or billing.
+    const res = await response;
     if (res.status >= 300 && res.status < 400) throw new ApiError('模型服务返回跳转，已停止请求。',502,'UPSTREAM_REDIRECT');
     let data: Payload = {};
     try {
