@@ -11,7 +11,7 @@ const ingredient=z.object({
   state:z.enum(['raw','cooked','unspecified']).optional(),eaten:z.boolean().optional(),foodId:z.string().min(1).max(64).optional(),
   labelPer100g:z.object({kcal:number.max(900),protein:number.max(100),carbs:number.max(100),fat:number.max(100)}).optional(),
 });
-const payload=z.object({title:z.string().min(1),status:z.enum(['consumed','skipped']),source:z.enum(['planned','manual']),recipeId:z.string().optional(),ingredients:z.array(ingredient).max(30)});
+const payload=z.object({title:z.string().min(1),status:z.enum(['consumed','skipped']),source:z.enum(['planned','manual']),planRef:z.object({id:z.string().uuid(),version:number.int().positive(),slot:z.string().max(160)}).optional(),recipeId:z.string().optional(),ingredients:z.array(ingredient).max(30)});
 const record=z.object({date:z.string().date(),meal:z.enum(['早餐','午餐','晚餐','加餐']),version:number.int().positive(),payload,result:result.nullable(),updatedAt:z.string().datetime(),id:z.string().uuid().optional()});
 const list=z.object({records:z.array(record)}),save=z.object({record}),remove=z.object({deleted:z.literal(true)});
 const errorBody=z.object({error:z.string().trim().min(1).max(300),code:z.string().optional()});

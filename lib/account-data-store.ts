@@ -31,7 +31,8 @@ const tables=[
   ['subscriptions','tier,status,starts_at,ends_at,updated_at'],
   ['payment_orders','id,product_id,amount_minor,currency,status,provider,created_at,updated_at,expires_at'],
   ['dietary_logs','id,log_date,meal,version,payload,result,updated_at'],['dietary_log_tombstones','id'],
-  ['weekly_compute_usage','request_id,slot_count,started_at,lease_until,finished_at,status,report_digest']
+  ['weekly_compute_usage','request_id,slot_count,started_at,lease_until,finished_at,status,report_digest'],
+  ['weight_records','date,value,unit,note,updated_at']
 ] as const;
 export async function exportPage(db:D1Database,account:string,cursor:string|null){
   const parts=/^(\d{1,2}):(\d{1,16})$/.exec(cursor??'0:0');if(!parts)throw new ApiError('分页位置无效。');
@@ -39,9 +40,9 @@ export async function exportPage(db:D1Database,account:string,cursor:string|null
   const [table,fields,owner='account_id']=tables[i];
   // During a rolling 0010 -> 0011 deployment old accounts can still complete their export.
   // Skip only an explicitly absent table; an unavailable database is not an empty export.
-  if(table==='weekly_compute_usage' && after===0){
+  if((table==='weekly_compute_usage'||table==='weight_records') && after===0){
     const schema=await db.prepare("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name=? AND type='table') AS present").bind(table).first<{present:number}>();
-    if(schema?.present===0)return {table,rows:[],next:null};
+    if(schema?.present===0)return {table,rows:[],next:i+1<tables.length?`${i+1}:0`:null};
     if(schema?.present!==1)throw new ApiError('导出暂不可用，请稍后重试。',503,'EXPORT_UNAVAILABLE');
   }
   // Two rows at most even for ~1 MiB version envelopes; cursor is never authority.

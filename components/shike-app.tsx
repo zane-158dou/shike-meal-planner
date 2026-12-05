@@ -690,7 +690,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <p className="planner-note">{planning?"正在生成新菜单，当前计划仍可查看。":"使用 AI 时会将用餐需求与偏好发送给所选模型。"}</p>
             {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
           </section>
-          <DietLogPanel account={member} startDate={startDate} slots={orderedSlots}/>
+          <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} history={sync==='synced'&&active?.track.version?{id:active.track.id,version:active.track.version}:undefined}/>
           <InsightsPanel key={member??'guest'} account={member} onNextCycle={(days,end)=>nextCycleRef.current?.(days,end)}/>
           <section className="menu-section" aria-labelledby="menu-heading">
             <div className="section-heading">

@@ -39,7 +39,7 @@ export type Proposal=ReturnType<typeof propose> & {version:string};
 export async function nextCycleResponse(request:Request,owner:(r:Request)=>Promise<{id:string}>,database:()=>Promise<D1Database>,now=new Date().toISOString()){
   try{
     const {id}=await owner(request);if(request.headers.get('X-Shike-Expected-Account')!==id)throw new ApiError('账号已切换，请重新读取。',401,'AUTH_REQUIRED');
-    const w=recentWindow(new URL(request.url).searchParams,now),{records,targets}=await readConfirmedPeriod(await database(),id,w);
+    const w=recentWindow(new URL(request.url).searchParams,now),{records,targets}=await readConfirmedPeriod(await database(),id,w,now);
     const data=propose(w,records,targets,now);
     const revisions=records.map(r=>[r.id,r.version,r.updatedAt]);
     const targetRevisions=[...new Set(targets.map(t=>`${t.snapshotId}:${t.revision}`))].sort();
