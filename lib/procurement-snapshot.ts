@@ -20,11 +20,17 @@ function identify(name:string){
   return {q,id:food?.foodId||(q&&reviewed.get(q)?.id)||'ingredient:'+ (q??n),preparationState:food?.preparationState??null};
 }
 const quoteRow=z.object({item_code:z.number().int(),item_name:z.string(),unit:z.string(),price_sen:z.number().int().positive().max(10000000),
-  collected_on:z.string().date(),premise_code:z.number().int(),premise_name:z.string(),state:z.string(),district:z.string(),brand_id:z.string().nullable()});
+  collected_on:z.string().date(),premise_code:z.number().int().positive(),premise_name:z.string().min(1).max(240),address:z.string().max(500).optional(),state:z.string(),district:z.string(),brand_id:z.string().nullable()});
+function withinArea(p:z.infer<typeof quoteRow>,area:Basket['region']['area']){
+  if(!area)return true;
+  const state=normalize(p.state);if(area==='Sepang')return state==='selangor'&&normalize(p.district)==='sepang';
+  const states=area==='Nilai'?['negeri sembilan']:area==='Cyberjaya'?['selangor',normalize('W.P. Putrajaya')]:['selangor'];
+  return states.includes(state)&&(' '+normalize([p.premise_name,p.address,p.district].filter(Boolean).join(' '))+' ').includes(' '+normalize(area)+' ');
+}
 export type PriceRecord={source:'PriceCatcher'|'user',url:string|null,currency:'MYR'|'CNY',minor:number,spec:string,date:string,
   mode:'pack'|'bulk',store?:z.infer<typeof quoteRow>,item?:Product};
-type Match={method:'none'|'reviewed'|'confirmed'|'manual',candidates:Product[],selected?:Product};
-type Result={status:'priced'|'unknown-unit'|'no-quote'|'confirm'|'unavailable'|'unmapped'|'stale'|'limit',match:Match,quote?:PriceRecord,calculation?:ReturnType<typeof purchase>};
+type Match={method:'none'|'reviewed'|'confirmed'|'manual',candidates:Product[],selected?:Product,reviewedIdentity?:boolean};
+type Result={status:'priced'|'unknown-unit'|'no-quote'|'confirm'|'unavailable'|'unmapped'|'stale'|'limit',match:Match,quote?:PriceRecord,offers?:PriceRecord[],calculation?:ReturnType<typeof purchase>};
 const empty:Match={method:'none',candidates:[]};
 export interface ProcurementPriceProvider { resolve(line:Line):Promise<Result> }
 function priced(line:Line,match:Match,quote:PriceRecord):Result{
@@ -71,18 +77,19 @@ class PriceCatcherProvider implements ProcurementPriceProvider {
     const trusted=reviewed.get(q), exact=rows.find(i=>id===trusted?.id&&(!preparationState||preparationState==='raw')&&i.item_code===trusted?.code&&i.name===trusted.name&&i.unit==='1kg'&&i.item_group==='BARANGAN SEGAR');
     const confirmed=line.confirmation?.version===v&&rows.find(i=>i.item_code===line.confirmation?.code);
     const item=line.confirmation?confirmed:exact;
-    const match:Match={method:item?(confirmed?'confirmed':'reviewed'):'none',candidates:rows,selected:item||undefined};
+    const match:Match={method:item?(confirmed?'confirmed':'reviewed'):'none',candidates:rows,selected:item||undefined,reviewedIdentity:!!item&&item===exact};
     if(!item)return {status:rows.length?'confirm':'unmapped',match};
-    const r=this.region, params:Record<string,string>={item_code:String(item.item_code),version:v,max_age_days:String(r.maxAgeDays),limit:'1',sort:'recent'};
+    const r=this.region, params:Record<string,string>={item_code:String(item.item_code),version:v,max_age_days:String(r.maxAgeDays),limit:'8',sort:'recent'};
     for(const key of ['state','district','area','brand'] as const)if(r[key])params[key]=r[key];
     if(r.premise)params.premise_code=String(r.premise);
-    const {rows:prices}=z.object({version:z.literal(v),rows:z.array(quoteRow).max(1)}).parse(await this.get('prices',params));
-    const p=prices[0];if(!p||p.item_code!==item.item_code||p.item_name!==item.name||p.unit!==item.unit||
-      (r.premise&&p.premise_code!==r.premise)||(r.brand&&p.brand_id!==r.brand)||
-      (r.state&&normalize(p.state)!==normalize(r.state))||(r.district&&normalize(p.district)!==normalize(r.district)))return {status:'no-quote',match};
-    if(!fresh(p.collected_on,r.maxAgeDays,this.now))return {status:'stale',match};
-    return priced(line,match,{source:'PriceCatcher',url:officialUrl,currency:'MYR',minor:p.price_sen,spec:item.unit,date:p.collected_on,
-      mode:confirmed?line.confirmation!.mode:'bulk',store:p,item});
+    const {rows:prices}=z.object({version:z.literal(v),rows:z.array(quoteRow).max(8)}).parse(await this.get('prices',params));
+    const scoped=prices.filter(p=>p.item_code===item.item_code&&p.item_name===item.name&&p.unit===item.unit&&
+      withinArea(p,r.area)&&(!r.premise||p.premise_code===r.premise)&&(!r.brand||p.brand_id===r.brand)&&
+      (!r.state||normalize(p.state)===normalize(r.state))&&(!r.district||normalize(p.district)===normalize(r.district)));
+    const offers:PriceRecord[]=scoped.filter(p=>fresh(p.collected_on,r.maxAgeDays,this.now)).map(p=>({source:'PriceCatcher',url:officialUrl,currency:'MYR',minor:p.price_sen,spec:item.unit,date:p.collected_on,
+      mode:confirmed?line.confirmation!.mode:'bulk',store:p,item}));
+    if(!offers.length)return {status:scoped.length?'stale':'no-quote',match};
+    return {...priced(line,match,offers[0]),offers};
   }
 }
 function freezeSnapshot<T>(value:T):T {
@@ -92,7 +99,8 @@ function freezeSnapshot<T>(value:T):T {
   }
   return value;
 }
-export async function buildPriceSnapshot(input:Basket,read:ReadPublic,now=Date.now(),onRead?:()=>void){
+export async function buildPriceSnapshot(input:Basket,read:ReadPublic,now=Date.now(),options:{generatedAt?:string;account?:string;onRead?:()=>void}={}){
+  const {generatedAt=new Date(now).toISOString(),account='',onRead}=options;
   const {region,lines}=basketSchema.parse(input),get=publicReader(read,onRead),manual=new UserReferencePriceProvider(region,now);
   let dataVersion:string|null=null;
   if(region.country==='MY'&&lines.some(l=>!l.reference&&identify(l.name).q))try{
@@ -109,10 +117,10 @@ export async function buildPriceSnapshot(input:Basket,read:ReadPublic,now=Date.n
   const rows:Array<Awaited<ReturnType<typeof evaluate>>>=[];let cursor=0;
   await Promise.all(Array.from({length:3},async()=>{while(cursor<lines.length){const i=cursor++;rows[i]=await evaluate(lines[i]);}}));
   const pricedRows=rows.filter(r=>r.calculation), known=pricedRows.reduce((n,r)=>n+r.calculation!.costMinor,0);
-  const snapshot={schemaVersion:1,mappingVersion:'my-reviewed-1',generatedAt:new Date(now).toISOString(),region,currency:currencyFor(region.country),dataVersion,rows,
+  const snapshot={schemaVersion:1,mappingVersion:'my-reviewed-1',generatedAt,region,currency:currencyFor(region.country),dataVersion,rows,
     coverage:{priced:pricedRows.length,total:rows.length,official:pricedRows.filter(r=>r.quote?.source==='PriceCatcher').length},
     knownSubtotalMinor:pricedRows.length&&Number.isSafeInteger(known)?known:null};
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(snapshot)));
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([account,snapshot])));
   return freezeSnapshot({...snapshot,snapshotId:Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')});
 }
 export type PriceSnapshot=Awaited<ReturnType<typeof buildPriceSnapshot>>;

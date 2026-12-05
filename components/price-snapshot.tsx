@@ -1,9 +1,10 @@
 'use client';
 import {useState,type FormEvent} from 'react';
 import {brandsForState,malaysiaDistricts,malaysiaStates} from '@/lib/malaysia-brands';
-import type {Basket,Line} from '@/lib/procurement-basket';
+import {aggregateDemand,type Basket,type Line} from '@/lib/procurement-basket';
 import type {PriceSnapshot} from '@/lib/procurement-snapshot';
 import styles from './price-snapshot.module.css';
+import {AdvancedProcurement,type MenuContext} from './advanced-procurement';
 
 const status={priced:'已核价','unknown-unit':'规格不能精确换算','no-quote':'区域内无有效报价',confirm:'待确认商品规格',unavailable:'报价服务暂不可用',unmapped:'未匹配商品',stale:'采价超出有效期',limit:'达到本次查询上限'};
 const options=(values:readonly string[])=>values.map(v=><option key={v}>{v}</option>);
@@ -12,7 +13,8 @@ const modeSelect=<label>计价方式<select name="mode"><option value="pack">整
 const yieldInput=<label>可食率 %（可选）<input name="yield" type="number" min="1" max="100" step="any" placeholder="留空按清单毛量"/></label>;
 function save(snapshot:PriceSnapshot){const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download=`shike-prices-${snapshot.snapshotId.slice(0,12)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-export function PriceSnapshotPanel({lines,account}:{lines:Line[],account:string|null|undefined}){
+export function PriceSnapshotPanel({lines:raw,account,menu}:{lines:Line[],account:string|null|undefined,menu:MenuContext}){
+  const lines=aggregateDemand(raw);
   const [country,setCountry]=useState<'MY'|'CN'>('MY'),[state,setState]=useState('');
   const [snapshot,setSnapshot]=useState<PriceSnapshot|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const money=(minor:number)=>`${snapshot?.currency} ${(minor/100).toFixed(2)}`;
@@ -58,5 +60,6 @@ export function PriceSnapshotPanel({lines,account}:{lines:Line[],account:string|
         <form onSubmit={e=>update(e,i,true)}><fieldset disabled={busy} className={styles.fields}><legend>使用本人核实的参考价</legend><label>金额（{snapshot.currency}）<input name="amount" type="number" min="0.01" max="100000" step="0.01" required/></label>
           <label>每份规格<input name="spec" placeholder="如 500g、6个、1瓶" maxLength={80} required/></label><label>采价日期<input name="date" type="date" required/></label>{modeSelect}{yieldInput}<button className="secondary">使用参考价</button></fieldset></form>
       </details>)}</section>}
+    {snapshot&&account&&!busy&&<AdvancedProcurement key={snapshot.snapshotId} snapshot={snapshot} account={account} menu={menu}/>}
   </details>;
 }
