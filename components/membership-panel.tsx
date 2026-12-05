@@ -46,6 +46,9 @@ function Quota({data}:{data:Membership}){
     {ai.unlimited?<p>个人 AI 次数不限，仍受平台安全预算和并发限制。</p>:<><p>今日剩余 AI 次数：{ai.daily.remaining} / {ai.daily.limit}</p><p>本月剩余 AI 次数：<strong>{ai.monthly.remaining}</strong> / {ai.monthly.limit}</p></>}
     <p>当前并发：{ai.concurrent.used} / {ai.concurrent.limit} · {ai.mode==='developer'?'开发者独立额度池':'消费者共享池'}：{{enabled:'已启用',disabled:'未启用',exhausted:'今日已用完'}[ai.poolState]}</p>
     {ai.developer?.limitReason&&<p role="status">{limitLabel[ai.developer.limitReason]}</p>}
+    {data.isDeveloper&&ai.poolState==='disabled'&&<p role="note">Plus 测试权限已授权，但托管 AI 独立池需由运营人员在服务端启用并核实预算。此状态不是个人 AI 次数用完；不会自动占用普通用户额度。可先使用本地菜谱。</p>}
+    {data.isDeveloper&&ai.developer?.limitReason==='concurrent'&&<p>请等待已有请求完成，或在连接恢复后重新读取额度。</p>}
+    {data.isDeveloper&&(ai.developer?.limitReason==='shared_limit'||ai.developer?.limitReason==='global_limit')&&<p>按当前日额度规则，恢复时间：<Time value={ai.daily.resetAt}/>。运营设置可能提前变更。</p>}
   </div>;
 }
 export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{accountId:string;isCurrent:()=>boolean;onExpired:()=>void;compact?:boolean}) {
