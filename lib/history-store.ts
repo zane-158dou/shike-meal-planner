@@ -41,14 +41,18 @@ function bound(v:unknown) {const s=JSON.stringify(v);if(!s||new TextEncoder().en
 function canonical(value:unknown):string { return JSON.stringify(value,(_k,v)=>v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v); }
 async function receipt(v:unknown) {return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical(v)))),b=>b.toString(16).padStart(2,'0')).join('');}
 const dietQuery='(SELECT dietary FROM account_profiles WHERE account_id=?)';
-const seqQuery='(SELECT MAX(seq) FROM nutrition_snapshots WHERE account_id=?)';
-type Policy={diet:string|null;seq:number|null;hard:string|null};
+const seqQuery='(SELECT updated_at FROM account_profiles WHERE account_id=?)';
+type Policy={diet:string|null;seq:string|null;hard:string|null};
+async function readPolicy(db:D1Database,a:string){
+  const policy=(await db.prepare(`SELECT ${dietQuery} diet,${seqQuery} seq,(SELECT json_object('allergies',ifnull(json_extract(input,'$.allergies'),json('[]')),'exclusions',ifnull(json_extract(input,'$.exclusions'),json('[]')),'lactoseFree',ifnull(json_extract(input,'$.lactoseFree'),0),'dietaryPattern',ifnull(json_extract(input,'$.dietaryPattern'),'omnivore')) FROM active_fitness_inputs WHERE account_id=?) hard`).bind(a,a,a).first<Policy>())!;
+  const dietary:DietaryProfile|null=policy.diet?JSON.parse(policy.diet):null;
+  const h=JSON.parse(policy.hard??'{}');const hard=fitWithSaved(constraintSchema.parse({...h,lactoseFree:!!h.lactoseFree}),dietary);
+  return {policy,dietary,hard};
+}
 async function prepare(db:D1Database,a:string,id:string,raw:z.infer<typeof snap>,source:'saved'|'copied'|'imported') {
   const p=raw.preferences;
   if(raw.slots.length!==p.days*p.meals.length||raw.slots.some(s=>s.day>=p.days||!p.meals.includes(s.meal))) invalid('餐次不完整。');
-  const policy=(await db.prepare(`SELECT ${dietQuery} diet,${seqQuery} seq,(SELECT json_object('allergies',ifnull(json_extract(input,'$.allergies'),json('[]')),'exclusions',ifnull(json_extract(input,'$.exclusions'),json('[]')),'lactoseFree',ifnull(json_extract(input,'$.lactoseFree'),0),'dietaryPattern',ifnull(json_extract(input,'$.dietaryPattern'),'omnivore')) FROM nutrition_snapshots WHERE account_id=? ORDER BY seq DESC LIMIT 1) hard`).bind(a,a,a).first<Policy>())!;
-  const dietary:DietaryProfile|null=policy.diet?JSON.parse(policy.diet):null;
-  const h=JSON.parse(policy.hard??'{}');const hard=fitWithSaved(constraintSchema.parse({...h,lactoseFree:!!h.lactoseFree}),dietary);
+  const {policy,dietary,hard}=await readPolicy(db,a);
   const recipes:Recipe[]=raw.slots.map(s=>s.recipe);
   if(raw.extras.length) recipes.push({...recipes[0],title:'自选食材',description:'',steps:[],ingredients:raw.extras});
   if(!recipes.every(r=>allowed(r,p,hard))) throw new ApiError('餐单不符合当前饮食限制。',422,'PROFILE_CONSTRAINT_MISMATCH');
@@ -59,7 +63,7 @@ async function prepare(db:D1Database,a:string,id:string,raw:z.infer<typeof snap>
     const row=await db.prepare("SELECT model FROM ai_usage WHERE id=? AND account_id=? AND plan_id=? AND status='ok'").bind(raw.usageId,a,id).first<{model:string}>();
     if(!row) invalid('用量关联无效。');model=row!.model;
   }
-  const shopping=[...aggregateIngredients(raw.slots,p.people),...raw.extras];const ids=new Set(shopping.map(i=>i.id));
+  const shopping=[...aggregateIngredients(raw.slots,p.people),...raw.extras],ids=new Set(shopping.map(i=>i.id));
   if(ids.size!==shopping.length) invalid('采购条目标识重复。');
   // Never restore a caller's nutrition claims as verified calculations.
   const f=raw.fitnessPlan;
@@ -127,6 +131,7 @@ export async function saveFavorite(a:string,id:string,kind:'recipe'|'combo',titl
   return {id,version:1};
 }
 const action=z.discriminatedUnion('action',[
+  z.object({action:z.literal('checkReuse'),id:uuid,preferences:preferencesSchema,slots,extras:z.array(ingredient).max(100)}).strict(),
   z.object({action:z.literal('save'),id:uuid,title:titleSchema,expectedVersion:ver,snapshot:z.unknown()}).strict(),
   z.object({action:z.literal('rename'),id:uuid,title:titleSchema,expectedVersion:ver.min(1)}).strict(),
   z.object({action:z.literal('star'),id:uuid,starred:z.boolean(),expectedVersion:ver.min(1)}).strict(),
@@ -139,6 +144,12 @@ export async function mutateHistory(a:string,body:unknown){
   if(m.action==='save')return save(a,id,m.title,m.expectedVersion,m.snapshot,'saved');
   if(m.action==='favorite')return saveFavorite(a,id,m.kind,m.title,m.payload);
   const db=await cloudDb();
+  if(m.action==='checkReuse'){
+    const {hard}=await readPolicy(db,a),p=m.preferences;
+    const reasons=[...new Set([...p.avoid,...hard.allergies,...hard.exclusions,...(hard.lactoseFree?['无乳糖']:[]),...(hard.dietaryPattern==='omnivore'?[]:[hard.dietaryPattern]),...(p.diet==='vegetarian'?['素食']:[])])];
+    const conflicts=(rows:Recipe[])=>[...new Set(rows.filter(r=>!allowed(r,p,hard)).map(r=>`${r.title}：无法确认符合${reasons.join('、')||'当前备餐时间'}限制。`))];
+    return {menu:conflicts(m.slots.map(s=>s.recipe)),extras:conflicts(m.extras.map(i=>({...m.slots[0].recipe,title:i.name,description:'',steps:[],minutes:1,ingredients:[i]})))};
+  }
   if(m.action==='unfavorite'){await db.prepare('DELETE FROM cloud_favorites WHERE account_id=? AND id=?').bind(a,id).run();return {id,version:1};}
   if(m.action==='delete'){
     const results=await db.batch([

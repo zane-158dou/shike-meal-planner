@@ -259,18 +259,23 @@ def prepare(target, today, offline=False):
         input=json.dumps([row[1] for row in premises]), capture_output=True, check=True,
         encoding="utf-8", timeout=30,
     ).stdout)
-    aliases = json.loads((ROOT / "ingredient-aliases.json").read_text(encoding="utf-8"))
-    mapping = set()
-    indexed_items = []
-    for row in items:
-        code, name, unit, group, category = row
-        terms = set()
-        for prefix, zh, en, ms in aliases:
-            if (" " + prefix + " ") in (" " + normalize(name) + " "):
-                for language, words in zip(("zh", "en", "ms"), (zh, en, ms)):
-                    mapping.update((code, language, word) for word in words)
-                    terms.update(words)
-        indexed_items.append((*row, normalize(" ".join([name, unit, category, group, *sorted(terms)]))))
+    cutoff = (today - timedelta(days=13)).isoformat()
+    codes = [row[0] for row in data.execute("""
+        SELECT DISTINCT item_code FROM snapshot JOIN premise_lookup USING(premise_code)
+        WHERE state='Selangor' AND lower(district)='sepang' AND collected_on>=?
+    """, [cutoff]).fetchall()]
+    index = json.loads(subprocess.run(["node", str(ROOT / "ingredient-index.mjs")],
+        input=json.dumps({"items": items, "localCodes": codes}), capture_output=True,
+        check=True, encoding="utf-8", timeout=30).stdout)
+    regions["recipeIngredients"] = {**index["coverage"], "district": "Sepang", "state": "Selangor",
+                                    "from": cutoff, "through": today.isoformat()}
+    mapping = set(map(tuple, index["mapping"]))
+    by_code = {}
+    for code, _, alias in mapping:
+        by_code.setdefault(code, set()).add(alias)
+    # Preserve the published field order (name, unit, category, group) so a dictionary-only
+    # release rewrites only changed item aliases rather than nearly the entire lookup.
+    indexed_items = [(*row, normalize(" ".join([row[1], row[2], row[4], row[3], *sorted(by_code.get(row[0], ()))]))) for row in items]
     dataset = {
         "premises": [
             (*row, brand, int(row[3].strip().lower() in RETAIL),
@@ -338,8 +343,9 @@ def plan(db, dataset, version, report):
         for offset in range(0, len(deleted[table]), 100):
             keys = deleted[table][offset:offset + 100]
             cols = FIELDS[table][:KEY_LEN[table]]
-            criteria = " OR ".join("(" + " AND ".join(f"{col}={literal(v)}" for col, v in zip(cols, key)) + ")" for key in keys)
-            statements.append(f"DELETE FROM {table} WHERE {criteria};")
+            # Avoid a left-deep OR chain: D1 limits expression depth to 100.
+            values = ",".join("(" + ",".join(map(literal, key)) + ")" for key in keys)
+            statements.append(f"DELETE FROM {table} WHERE ({','.join(cols)}) IN (VALUES {values});")
     for table, columns in FIELDS.items():
         statements.extend(upserts(table, columns, KEY_LEN[table], changes[table]))
     delta = {t: len(changes[t]) + len(deleted[t]) for t in FIELDS}
@@ -421,6 +427,13 @@ def release(args, temp, dataset, version, report):
                                  "--json", remote=args.remote, state=state))
     if result[0]["results"][0]["version"] != version:
         raise RuntimeError("D1 did not publish the expected version")
+    # Read back the actual index, not just its row count or the version marker.
+    check = json.loads(wrangler("execute", DB_NAME, "--command",
+        "SELECT item_code,language,alias FROM ingredient_mapping ORDER BY item_code,language,alias",
+        "--json", remote=args.remote, state=state))
+    actual = [(r["item_code"], r["language"], r["alias"]) for r in check[0]["results"]]
+    if sorted(actual) != sorted(dataset["ingredient_mapping"]):
+        raise RuntimeError("D1 ingredient alias read-back differs from the official import")
     metrics = {key: sum((entry.get("meta") or {}).get(key, 0) or 0 for entry in response)
                for key in ("rows_read", "rows_written", "changes")}
     print(json.dumps({"published": result[0]["results"][0], "d1Meta": metrics}, ensure_ascii=False))

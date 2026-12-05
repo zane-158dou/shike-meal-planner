@@ -410,6 +410,28 @@ export function aggregateIngredients(slots: MealSlot[], people: number): Shoppin
     .sort((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) || a.name.localeCompare(b.name, "zh-CN"));
 }
 
+export function shoppingKey(item:Pick<ShoppingItem,'name'|'unit'>){
+  return JSON.stringify([normalizeIngredientName(item.name).toLowerCase(),normalizeUnit(item.unit).unit]);
+}
+
+/** Presentation only: keep one row per usable unit AND purchase state. All writes
+ * address the original source IDs, never the representative ID of a subtotal. */
+export function groupShoppingRows(items:ShoppingItem[],checked:ReadonlySet<string>){
+  const grouped=new Map<string,ShoppingItem & {sourceIds:string[]}>();
+  for(const item of items){
+    const name=normalizeIngredientName(item.name),{unit,factor}=normalizeUnit(item.unit);
+    const key=shoppingKey(item)+Number(checked.has(item.id)),prior=grouped.get(key),quantity=item.quantity*factor;
+    if(prior){prior.quantity+=quantity;prior.sourceIds.push(item.id);prior.recipes=[...new Set([...prior.recipes,...item.recipes])];}
+    else grouped.set(key,{...item,name,unit,quantity,category:normalizeCategory(item.category),recipes:[...item.recipes],sourceIds:[item.id]});
+  }
+  return [...grouped.values()].map(i=>({...i,quantity:rounded(i.quantity)}));
+}
+
+/** Numeric totals only (no checkbox identity), e.g. when previewing a new purchase. */
+export function mergeShoppingItems(items:ShoppingItem[]):ShoppingItem[]{
+  return groupShoppingRows(items,new Set()).map(({id,name,quantity,unit,category,recipes})=>({id,name,quantity,unit,category,recipes}));
+}
+
 export function formatQuantity(quantity: number, unit: string): string {
   if (!Number.isFinite(quantity)) return "待确认";
   if (unit === "g" && quantity >= 1000) return `${rounded(quantity / 1000)} kg`;

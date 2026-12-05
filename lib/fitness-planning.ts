@@ -23,7 +23,7 @@ export function assertAllowed(r:Recipe,p:Preferences,c:Constraints,ai=false) {
   if (r.servings!==1 || !allowed(r,p,c)) throw new ApiError('无法根据已列食材确认此餐符合饮食限制。',ai?502:422,ai?'AI_CONSTRAINT_MISMATCH':'FITNESS_CONSTRAINT_MISMATCH');
 }
 // Original one-serving, edible-weight recipes. Gram quantities are preparation inputs, never nutrient estimates.
-const bowls:Recipe[] = [
+export const bowls:Recipe[] = [
   ['chicken','鸡胸肉','西兰花'],['tofu','硬豆腐','胡萝卜'],['salmon','养殖三文鱼','菠菜'],['egg','鸡蛋','番茄'],
 ].map(([id,protein,veg])=>({id:'fit-'+id,title:`${protein}${veg}饭`,description:`大米搭配${protein}和${veg}。`,servings:1,minutes:30,tags:['家常','高蛋白',...(['tofu','egg'].includes(id)?['素食']:[])],steps:[`将大米淘洗后加水煮熟。`,`洗净${veg}并切小，备好${protein}。`,`用油将${protein}炒至熟透，再炒熟${veg}，配米饭食用。`],ingredients:[{name:'大米',quantity:110,category:'主食杂粮'},{name:protein,quantity:145,category:id==='tofu'?'豆奶制品':'肉蛋水产'},{name:veg,quantity:150,category:'蔬菜水果'},{name:'橄榄油',quantity:10,category:'调味配料'}].map(i=>({...i,unit:'g'})),tone:'green',emoji:'🍚',source:'食刻内置菜谱'}));
 bowls.push({id:'fit-egg-oats',title:'牛奶燕麦配煮蛋香蕉',description:'热燕麦粥配鸡蛋与香蕉。',servings:1,minutes:15,tags:['早餐','素食','高蛋白'],ingredients:[{name:'燕麦片',quantity:60,category:'主食杂粮'},{name:'全脂牛奶',quantity:200,category:'豆奶制品'},{name:'鸡蛋',quantity:85,category:'肉蛋水产'},{name:'香蕉',quantity:65,category:'蔬菜水果'}].map(i=>({...i,unit:'g'})),steps:['鸡蛋打散蒸至完全凝固。','牛奶和燕麦片小火煮软，搭配蒸蛋及香蕉。'],tone:'green',emoji:'🥣',source:'食刻内置菜谱'});

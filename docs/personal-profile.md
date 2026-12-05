@@ -19,3 +19,14 @@ npx wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-
 ```
 
 核对步骤：两个测试账号分别保存不同限制；刷新/换设备读取各自档案；临时改人数生成后重新打开默认档案，确认未改；修改体重并查看新旧快照；退出或换账号确认上一个账号的档案和草稿不再出现。餐单使用共享模型时仍受阶段 2 鉴权；未运行真实邮件与付费模型联调时，不能把夹具结果视作生产验收。
+
+## P0：健身规划器的长期档案（0018）
+
+以前只有个人中心的手动快照及「保存为默认偏好」；后者只写用餐参数，而按完整档案派生的组件 key 可能在每次成功保存时重置步骤。规划器现在在身体参数、成人确认和限制通过验证后才提供授权。用户明确选择后，合法编辑静置 650 ms 后写入；相同输入合并，同一表单最多一个在途写入。无 AI、订阅、额度或餐单生成前置条件。冲突停写，重新读取后再编辑，不自动用旧表单覆盖远端。
+
+- 对原 `PUT /api/profile` 追加独立严格补丁 `{fitnessDefaults:{input,sensitiveConsent}}`；输入为无日期的长期数据，固定训练保存 MET 或手动模式，经期字段未经单独授权不得出现。删除为 `{fitnessDefaults:null}`。两种写入均需同源、有效会话、`X-Shike-Expected-Account` 和 `X-Shike-Profile-Version`（首次为 `empty`）。`GET` 返回 `fitnessDefaults`（如有）；为老客户端提供的 `fitness.startDate` 仅是引擎兼容值，不作为下一份计划的日期。
+- 长期档案只保留当前版，不因输入停顿生成历史快照。临时训练、日期、口味、预算、设备和备注不随档案保存。生成菜单、另行手动保存带日期的营养快照、训练模板和实际饮食打卡仍是独立操作。
+- 删除长期档案会停止自动保存，清除活跃身体参数与附加限制；不会更改饮食档案、已保存历史菜单、个人中心营养快照、训练模板、体重记录或实际饮食日志。过去主动保存的快照仍包含当时的身体输入；删除长期档案**不是清除所有历史健康信息**。已有账户导出与注销流程分别导出和清除这些账户数据。游客档案仅在同意后写入当前浏览器，不在普通菜单备份中；共用设备上的其他人可能读取，应主动删除。登录后需明确读取游客草稿并再次授权写入当前账户；成功后移除原游客副本。账户身体数据不缓存到游客存储。
+- 先备份 D1，按序应用 `drizzle/0018_fitness_defaults.sql`，再发 Worker。只追加可空列和只读视图；不回填历史，不把手动快照当作自动保存同意。NULL 表示兼容旧快照，`{}` 表示已删除（禁止复活），其他值为用户授权的活跃档案。`active_fitness_inputs` 统一当前硬限制，历史引用仍用原快照 ID。
+- 回滚：优先停用新增写入入口、保留 0018 列/视图及其读取逻辑，修复后再开启。不要直接在有已删除或已编辑档案时回切到从最新快照恢复档案的旧 Worker（会恢复已删除信息或过期限制）。若尚未接收新写入，确认 `SELECT count(*) FROM account_profiles WHERE fitness_defaults IS NOT NULL` 为 0，备份后回滚 Worker；确需撤销 schema 时在停写期间依次执行 `DROP VIEW active_fitness_inputs; ALTER TABLE account_profiles DROP COLUMN fitness_defaults;`。已有新写入应保留数据向前修复，不应全库恢复而丢失实际打卡。
+- 本地验收：`node --experimental-strip-types --test tests/profile.test.ts`；完成本地 release build 后执行 `python tests/run-account-release.py --p0-only`。`tests/p0-fit-browser.py` 只接受 loopback，使用真实本地会话、D1 和两个独立浏览器上下文；不验证生产身份服务、生产 D1 或跨地理复制。

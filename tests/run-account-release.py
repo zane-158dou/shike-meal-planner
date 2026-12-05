@@ -41,6 +41,8 @@ with disposable_state() as work:
         statements += [f"INSERT INTO auth_accounts(id,issuer,subject,email) VALUES('{account}','local-fixture','{account}','s{i}@example.invalid');",
                        f"INSERT INTO auth_sessions VALUES('{digest}','{account}',{now+3600000});",
                        f"INSERT INTO subscriptions(account_id,tier,status,starts_at,ends_at,updated_at) VALUES('{account}','plus','active',{now-86400000},{end},{now});"]
+    if '--p0-only' in sys.argv:
+        statements.append(f"INSERT INTO account_capability_grants(account_id,capability,starts_at) VALUES('{users[2][0]}','developer_access',{now-10000});")
     for _ in range(10):
         statements.append(f"INSERT INTO ai_usage(id,day,started_at,model,status,account_id,quota_period,billing_status) VALUES('{uuid.uuid4()}',date('now','+8 hours'),datetime('now'),'fixture','ok','{users[1][0]}',strftime('%Y-%m','now','+8 hours'),'charged');")
     setup=tmp/'seed.sql';setup.write_text('\n'.join(statements),encoding='utf8')
@@ -67,8 +69,9 @@ with disposable_state() as work:
             scripts=(['insights-browser.py'] if '--insights-only' in sys.argv else ['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
                      ['training-templates-browser.py','account-release-browser.py','diet-log-browser.py','weekly-browser.py','insights-browser.py'])
             if '--weekly-cost-only' in sys.argv: scripts=['weekly-cost-worker.py']
+            if '--p0-only' in sys.argv: scripts=['p0-procurement-browser.py','p0-history-browser.py','p0-fit-browser.py']
             for script in scripts:
-                pair=users[4:] if script=='insights-browser.py' else users[2:4] if script.startswith('weekly-') else users[:2]
+                pair=users[:3] if script=='p0-fit-browser.py' else users[4:] if script=='insights-browser.py' else users[2:4] if script.startswith('weekly-') else users[:2]
                 env['SHIKE_RELEASE_FIXTURE']=json.dumps([base,pair])
                 subprocess.run([sys.executable,str(root/'tests'/script)],env=env,cwd=root,check=True,timeout=240)
         finally:

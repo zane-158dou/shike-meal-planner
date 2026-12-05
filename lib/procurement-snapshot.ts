@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import aliases from '../procurement/ingredient-aliases.json' with {type:'json'};
+import {findIngredient,matchesProduct} from './ingredient-catalogue.ts';
 import {resolveIngredient} from './nutrition-engine.ts';
 import {normalizeProcurementText as normalize} from './procurement-normalization.ts';
 import {basketSchema,currencyFor,fresh,product,purchase,version,type Basket,type Line,type Product} from './procurement-basket.ts';
@@ -12,12 +12,8 @@ const reviewed = new Map([
 const officialUrl='https://data.gov.my/data-catalogue/pricecatcher';
 function identify(name:string){
   const food=resolveIngredient({name,category:'',quantity:1,unit:'g'},false).food;
-  const n=normalize(name), names=new Set([n,...(food?.preparationState==='raw'?[food.nameZh,...food.aliases].map(normalize):[])]);
-  const matches=aliases.filter(group=>group.flat().some(a=>names.has(normalize(a))));
-  // Only send terms from the maintained public dictionary. Never forward arbitrary basket text.
-  const terms=[...new Set(matches.map(group=>String(group[0])))];
-  const q=terms.length===1?terms[0]:terms.every(t=>t.startsWith('ayam '))&&terms.length?'ayam':terms.includes('kentang')?'kentang':null;
-  return {q,id:food?.foodId||(q&&reviewed.get(q)?.id)||'ingredient:'+ (q??n),preparationState:food?.preparationState??null};
+  const entry=findIngredient(name), q=entry?.patterns.length?entry.ms[0]:null;
+  return {entry,q,id:food?.foodId||(q&&reviewed.get(q)?.id)||'ingredient:'+ (entry?.ms[0]??normalize(name)),preparationState:food?.preparationState??null};
 }
 const quoteRow=z.object({item_code:z.number().int(),item_name:z.string(),unit:z.string(),price_sen:z.number().int().positive().max(10000000),
   collected_on:z.string().date(),premise_code:z.number().int().positive(),premise_name:z.string().min(1).max(240),address:z.string().max(500).optional(),state:z.string(),district:z.string(),brand_id:z.string().nullable()});
@@ -69,11 +65,11 @@ class PriceCatcherProvider implements ProcurementPriceProvider {
     this.region=region;this.dataVersion=dataVersion;this.get=get;this.now=now;
   }
   async resolve(line:Line):Promise<Result>{
-    const {q,id,preparationState}=identify(line.name);if(!q)return {status:'unmapped',match:empty};
+    const {entry,q,id,preparationState}=identify(line.name);if(!entry||!q)return {status:'unmapped',match:empty};
     const v=this.dataVersion, schema=z.object({version:z.literal(v),rows:z.array(product).max(12)});
     const page=schema.parse(await this.get('items',{q,limit:'12',version:v}));
     // Search also finds flavoured/prepared products (e.g. sardines in tomato sauce).
-    const rows=page.rows.filter(i=>normalize(i.name)===q||normalize(i.name).startsWith(q+' '));
+    const rows=page.rows.filter(i=>matchesProduct(entry,i.name,i.item_group??''));
     const trusted=reviewed.get(q), exact=rows.find(i=>id===trusted?.id&&(!preparationState||preparationState==='raw')&&i.item_code===trusted?.code&&i.name===trusted.name&&i.unit==='1kg'&&i.item_group==='BARANGAN SEGAR');
     const confirmed=line.confirmation?.version===v&&rows.find(i=>i.item_code===line.confirmation?.code);
     const item=line.confirmation?confirmed:exact;
@@ -82,13 +78,13 @@ class PriceCatcherProvider implements ProcurementPriceProvider {
     const r=this.region, params:Record<string,string>={item_code:String(item.item_code),version:v,max_age_days:String(r.maxAgeDays),limit:'8',sort:'recent'};
     for(const key of ['state','district','area','brand'] as const)if(r[key])params[key]=r[key];
     if(r.premise)params.premise_code=String(r.premise);
-    const {rows:prices}=z.object({version:z.literal(v),rows:z.array(quoteRow).max(8)}).parse(await this.get('prices',params));
+    const {rows:prices,emptyReason}=z.object({version:z.literal(v),rows:z.array(quoteRow).max(8),emptyReason:z.enum(['stale','no-local-quote']).optional()}).parse(await this.get('prices',params));
     const scoped=prices.filter(p=>p.item_code===item.item_code&&p.item_name===item.name&&p.unit===item.unit&&
       withinArea(p,r.area)&&(!r.premise||p.premise_code===r.premise)&&(!r.brand||p.brand_id===r.brand)&&
       (!r.state||normalize(p.state)===normalize(r.state))&&(!r.district||normalize(p.district)===normalize(r.district)));
     const offers:PriceRecord[]=scoped.filter(p=>fresh(p.collected_on,r.maxAgeDays,this.now)).map(p=>({source:'PriceCatcher',url:officialUrl,currency:'MYR',minor:p.price_sen,spec:item.unit,date:p.collected_on,
       mode:confirmed?line.confirmation!.mode:'bulk',store:p,item}));
-    if(!offers.length)return {status:scoped.length?'stale':'no-quote',match};
+    if(!offers.length)return {status:scoped.length||emptyReason==='stale'?'stale':'no-quote',match};
     return {...priced(line,match,offers[0]),offers};
   }
 }
@@ -117,7 +113,7 @@ export async function buildPriceSnapshot(input:Basket,read:ReadPublic,now=Date.n
   const rows:Array<Awaited<ReturnType<typeof evaluate>>>=[];let cursor=0;
   await Promise.all(Array.from({length:3},async()=>{while(cursor<lines.length){const i=cursor++;rows[i]=await evaluate(lines[i]);}}));
   const pricedRows=rows.filter(r=>r.calculation), known=pricedRows.reduce((n,r)=>n+r.calculation!.costMinor,0);
-  const snapshot={schemaVersion:1,mappingVersion:'my-reviewed-1',generatedAt,region,currency:currencyFor(region.country),dataVersion,rows,
+  const snapshot={schemaVersion:1,mappingVersion:'my-reviewed-2',generatedAt,region,currency:currencyFor(region.country),dataVersion,rows,
     coverage:{priced:pricedRows.length,total:rows.length,official:pricedRows.filter(r=>r.quote?.source==='PriceCatcher').length},
     knownSubtotalMinor:pricedRows.length&&Number.isSafeInteger(known)?known:null};
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([account,snapshot])));

@@ -28,14 +28,16 @@ before(async () => {
   api=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].contents).toString('base64'));
 });
 const token=(id:string)=>id.repeat(64);
+const journal=JSON.parse(readFileSync(new URL('../drizzle/meta/_journal.json',import.meta.url),'utf8')) as {entries:{idx:number;tag:string}[]};
+const migrations=journal.entries.filter(e=>e.idx<=18);
 beforeEach(()=>{
   g.profileEnv={DB}; sql=new DatabaseSync(':memory:');
-  for(const name of ['0000_ai_usage','0001_ai_usage_audit','0002_auth_sessions']) sql.exec(migration(name));
+  sql.exec('PRAGMA foreign_keys=ON');
+  for(const {tag} of migrations)sql.exec(migration(tag));
   for(const id of ['a','b']) {
     sql.prepare('INSERT INTO auth_accounts(id,issuer,subject,email) VALUES(?,?,?,?)').run(id,'provider',id,id+'@test.local');
     sql.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').run(createHash('sha256').update(token(id)).digest('hex'),id,Date.now()+60_000);
   }
-  for(const name of ['0003_account_profiles','0004_history_sync_memory','0005_deletion_guards','0006_billing','0007_map_api_usage','0008_profile_map_mode']) sql.exec(migration(name));
 });
 afterEach(()=>{sql.close();delete g.profileEnv;});
 const origin='https://shike.test', url=origin+'/api/profile?accountId=b';
@@ -159,4 +161,48 @@ test('map-mode opt-in is enum-only, versioned and scoped to the authenticated se
   assert.deepEqual(await data(await get('b')),empty);
   sql.prepare('DELETE FROM auth_sessions WHERE account_id=?').run('a');
   assert.equal((await get('a')).status,401);assert.equal((await put('a',{mapMode:'amap'},headers)).status,401);
+});
+
+test('live date-free defaults: guarded update/delete, consent, cross-device reload and immutable journal',async()=>{
+  const first=await data(await put('a',{nickname:'A',dietary,fitness}));
+  const {startDate,periodSupport,...input}=fitness;void startDate;void periodSupport;
+  const change={fitnessDefaults:{input:{...input,trainingDays:[1,2],sessions:[{weekday:1,sport:'strength',minutes:30,mode:'auto'},{weekday:2,sport:'strength',minutes:30,mode:'manual',manualKcal:211}]},sensitiveConsent:false}};
+  const headers={'X-Shike-Profile-Version':first.updatedAt!,'X-Shike-Expected-Account':'a'};
+  assert.equal((await put('a',change)).status,401);assert.equal((await put('a',change,{'X-Shike-Expected-Account':'a'})).status,409);
+  for(const extra of [{startDate:'2025-01-01'},{periodSupport:true},{weightKg:999},{note:'test'}])assert.equal((await put('a',{fitnessDefaults:{...change.fitnessDefaults,input:{...change.fitnessDefaults.input,...extra}}},headers)).status,400);
+  const saved=await data(await put('a',change,headers));assert.deepEqual(saved.history,first.history);
+  assert.equal(saved.fitnessDefaults?.input.sessions?.[1].activeKcal,211);
+  assert.ok(!('periodSupport' in saved.fitnessDefaults!.input)&&!('startDate' in saved.fitnessDefaults!.input));
+  assert.deepEqual(await data(await get('a')),saved);assert.deepEqual(await data(await get('b')),empty);
+  assert.equal((await put('b',change,headers)).status,401);assert.equal((await put('a',{fitnessDefaults:null},headers)).status,409);
+  headers['X-Shike-Profile-Version']=saved.updatedAt!;
+  const opted=await data(await put('a',{fitnessDefaults:{input:{...change.fitnessDefaults.input,periodSupport:true},sensitiveConsent:true}},headers));assert.equal(opted.fitnessDefaults?.input.periodSupport,true);
+  headers['X-Shike-Profile-Version']=opted.updatedAt!;
+  const deleted=await data(await put('a',{fitnessDefaults:null},headers));assert.equal(deleted.fitness,null);assert.equal(deleted.fitnessDefaults,undefined);
+  assert.deepEqual(deleted.history,first.history);assert.deepEqual(deleted.dietary,dietary);assert.equal(deleted.nickname,'A');
+  assert.equal(await api.getSavedFitnessConstraints('a'),null);assert.equal((await data(await get('a'))).fitness,null);
+});
+
+test('0017 → 0018 preserves legacy input/history and actual logs; live constraints stop at deletion',async()=>{
+  sql.close();sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON');
+  assert.equal(migrations.at(-1)?.tag,'0018_fitness_defaults');
+  for(const {idx,tag} of migrations)if(idx<18)sql.exec(migration(tag));
+  sql.exec(`INSERT INTO auth_accounts(id,issuer,subject,email) VALUES('a','fixture','a','a@test.local'),('b','fixture','b','b@test.local');
+    INSERT INTO account_profiles(account_id,nickname,updated_at) VALUES('a','Legacy','2025-01-01T00:00:00.000Z');
+    INSERT INTO dietary_logs(account_id,id,log_date,meal,version,payload,result,updated_at) VALUES('a','actual','2026-01-01','晚餐',1,'{}','{}','v17');`);
+  sql.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').run(createHash('sha256').update(token('a')).digest('hex'),'a',Date.now()+60_000);
+  const snap=sql.prepare('INSERT INTO nutrition_snapshots(id,account_id,created_at,formula_version,input,result) VALUES(?,?,?,?,?,?)');
+  for(const [id,weightKg] of [['older',65],['latest',72]])snap.run(id,'a','v17','legacy',JSON.stringify({...fitness,weightKg}),'{}');
+  const retained=()=>['nutrition_snapshots','dietary_logs','auth_sessions'].map(t=>sql.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all());
+  const before=retained();sql.exec(migration(migrations.at(-1)!.tag));
+  const legacy=await data(await get('a'));assert.equal(legacy.fitness?.weightKg,72);assert.equal(legacy.fitnessDefaults,undefined);
+  assert.deepEqual((await api.getSavedFitnessConstraints('a'))?.exclusions,['花生']);assert.equal(await api.getSavedFitnessConstraints('b'),null);
+  const {startDate,periodSupport,...body}=fitness;void startDate;void periodSupport;
+  const headers={'X-Shike-Expected-Account':'a','X-Shike-Profile-Version':legacy.updatedAt!};
+  const saved=await data(await put('a',{fitnessDefaults:{input:{...body,exclusions:['虾']},sensitiveConsent:false}},headers));
+  assert.deepEqual((await api.getSavedFitnessConstraints('a'))?.exclusions,['虾']);assert.equal((await put('a',{fitnessDefaults:null},headers)).status,409);
+  const cleared=await data(await put('a',{fitnessDefaults:null},{...headers,'X-Shike-Profile-Version':saved.updatedAt!}));
+  assert.equal(cleared.fitness,null);assert.equal(cleared.nickname,'Legacy');assert.equal(await api.getSavedFitnessConstraints('a'),null);assert.deepEqual(cleared.history,legacy.history);
+  assert.deepEqual(retained(),before);assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);
+  assert.throws(()=>sql.exec("INSERT INTO account_profiles(account_id,updated_at) VALUES('unknown','v18')"),/FOREIGN KEY/);
 });
