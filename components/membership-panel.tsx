@@ -9,12 +9,17 @@ const tier = z.enum(['free','plus']);
 const count = z.number().int().safe().nonnegative();
 const timestamp = z.string().refine(v => Number.isFinite(Date.parse(v)));
 const period=z.object({used:count,reserved:count,limit:count.nullable(),remaining:count.nullable(),resetAt:timestamp});
+const developerUsage=z.object({
+  expiresAt:timestamp.nullable(),todayAttempts:count,knownTokens:count.nullable(),unknownTokenAttempts:count,
+  dailySharedLimit:count,remainingShared:count,
+  limitReason:z.enum(['pool_disabled','concurrent','shared_limit','global_limit','cost_budget']).nullable()
+});
 const snapshot = z.object({
   tier, status:z.enum(['free','active','trialing','expired','cancelled']),
   validUntil:timestamp.nullable(), source:z.enum(['subscription','grant','default']),
   quota:z.object({used:count, reserved:count, remaining:count, monthly:count, daily:count, resetAt:timestamp}),
   role:z.enum(['user','admin']),isDeveloper:z.boolean(),capabilities:z.array(z.string()),plusFeaturesEnabled:z.boolean(),plusFeatureSource:z.enum(['commercial','developer_grant','test_grant','none']),refreshAt:timestamp,
-  ai:z.object({mode:z.enum(['developer','consumer']),unlimited:z.boolean(),poolState:z.enum(['enabled','disabled','exhausted']),daily:period,monthly:period,concurrent:z.object({used:count,limit:count})}),
+  ai:z.object({mode:z.enum(['developer','consumer']),unlimited:z.boolean(),developer:developerUsage.nullable().optional(),poolState:z.enum(['enabled','disabled','exhausted']),daily:period,monthly:period,concurrent:z.object({used:count,limit:count})}),
   plans:z.array(z.object({tier, name:z.string().trim().min(1), daily:count, monthly:count, priceMinor:z.null()}))
     .length(2).refine(plans=>new Set(plans.map(plan=>plan.tier)).size===2), purchaseAvailable:z.literal(false)
 });
@@ -26,13 +31,21 @@ const sourceLabel = {subscription:'订阅',grant:'账户授权',default:'默认�
 const dateFormat = new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai',hour12:false});
 function Time({value}:{value:string}) {return <time dateTime={value}>{dateFormat.format(new Date(value))}（北京时间）</time>;}
 const number = (v:number)=>v.toLocaleString('zh-CN');
+const limitLabel = {
+  pool_disabled:'开发者独立额度池尚未启用',
+  concurrent:'已有请求在运行，当前并发已满',
+  shared_limit:'开发者共享额度今日已用完',
+  global_limit:'全站今日请求额度已用完',
+  cost_budget:'达到成本保护上限',
+};
 
 export function refreshMembership(account:string){window.dispatchEvent(new CustomEvent('shike:quota',{detail:account}));}
 function Quota({data}:{data:Membership}){
   const {ai}=data;
   return <div aria-label="托管 AI 额度">{data.isDeveloper&&<strong>Developer · 开发者模式</strong>}
     {ai.unlimited?<p>个人 AI 次数不限，仍受平台安全预算和并发限制。</p>:<><p>今日剩余 AI 次数：{ai.daily.remaining} / {ai.daily.limit}</p><p>本月剩余 AI 次数：<strong>{ai.monthly.remaining}</strong> / {ai.monthly.limit}</p></>}
-    <p>当前并发：{ai.concurrent.used} / {ai.concurrent.limit} · {ai.mode==='developer'?'开发者独立池':'消费者共享池'}：{{enabled:'已启用',disabled:'未启用',exhausted:'今日已用完'}[ai.poolState]}</p>
+    <p>当前并发：{ai.concurrent.used} / {ai.concurrent.limit} · {ai.mode==='developer'?'开发者独立额度池':'消费者共享池'}：{{enabled:'已启用',disabled:'未启用',exhausted:'今日已用完'}[ai.poolState]}</p>
+    {ai.developer?.limitReason&&<p role="status">{limitLabel[ai.developer.limitReason]}</p>}
   </div>;
 }
 export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{accountId:string;isCurrent:()=>boolean;onExpired:()=>void;compact?:boolean}) {
@@ -78,21 +91,30 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
   },[accountId,attempt,plannerScope]);
   if(compact)return state.kind==='ready'?<Quota data={state.data}/>:<p role="status">{state.kind==='loading'?'正在读取 AI 额度…':<>AI 额度暂不可用。<button type="button" className="text-link" onClick={()=>retry(n=>n+1)}>重新读取额度</button></>}</p>;
   if(state.kind!=='ready')return <section className={s.card}><h3>会员与额度</h3><p role="status">{state.kind==='loading'?'正在读取会员与额度…':state.message}</p>{state.kind==='notice'&&<button type="button" className="secondary" onClick={()=>{setState({kind:'loading'});retry(n=>n+1);}}>重新读取会员信息</button>}</section>;
-  const {tier:level,status,source,validUntil,quota,plans}=state.data;
+  const {tier:level,status,source,validUntil,quota,plans,isDeveloper,ai}=state.data;
+  const developer=ai.developer;
   const name=plans.find(plan=>plan.tier===level)!.name;
   return <div className={s.panel}>
     <section className={s.card} aria-label="会员与额度概览">
-      <header className={s.top}><div><span className={s.eyebrow}>当前方案</span><h3>{name}</h3></div><span className={s.pill}>{statusLabel[status]}</span></header>
-      <dl className={s.details}><div><dt>方案来源</dt><dd>{sourceLabel[source]}</dd></div><div><dt>有效期至</dt><dd>{validUntil?<Time value={validUntil}/>:level==='free'?'不适用':'未设置到期日'}</dd></div></dl>
+      <header className={s.top}><div><span className={s.eyebrow}>当前方案</span><h3>{isDeveloper?'Plus 内测会员':name}</h3></div><span className={s.pill}>{isDeveloper?'免费测试授权':statusLabel[status]}</span></header>
+      {isDeveloper&&<dl className={s.details}><div><dt>账号身份</dt><dd>Developer</dd></div>
+        {developer&&<div><dt>授权有效期</dt><dd>{developer.expiresAt?<Time value={developer.expiresAt}/>:'长期授权'}</dd></div>}</dl>}
+      <dl className={s.details}><div><dt>{isDeveloper?'商业方案来源':'方案来源'}</dt><dd>{sourceLabel[source]}</dd></div><div><dt>{isDeveloper?'商业方案有效期':'有效期至'}</dt><dd>{validUntil?<Time value={validUntil}/>:level==='free'?'不适用':'未设置到期日'}</dd></div></dl>
       <p>商业套餐：{name} · Plus 功能：{state.data.plusFeaturesEnabled?'已启用':'未启用'}{state.data.plusFeatureSource==='test_grant'||state.data.plusFeatureSource==='developer_grant'?'（测试权限）':''}</p>
       <Quota data={state.data}/>
+      {developer&&<dl className={s.metrics}>
+        <div><dt>今日 AI 调用尝试</dt><dd>{number(developer.todayAttempts)} 次</dd></div>
+        <div><dt>共享池剩余尝试数</dt><dd>{number(developer.remainingShared)} / {number(developer.dailySharedLimit)}</dd></div>
+        <div><dt>今日已知 Token</dt><dd>{developer.knownTokens===null?(developer.todayAttempts===0?'0':developer.unknownTokenAttempts>0?'未报告':'待统计'):number(developer.knownTokens)}</dd></div>
+        {developer.unknownTokenAttempts>0&&<div><dt>Token 未报告的尝试</dt><dd>{number(developer.unknownTokenAttempts)} 次</dd></div>}
+      </dl>}
       <dl className={s.metrics}><div><dt>今日已用 / 预留</dt><dd>{state.data.ai.daily.used} / {state.data.ai.daily.reserved}</dd></div><div><dt>本月已用 / 预留</dt><dd>{state.data.ai.monthly.used} / {state.data.ai.monthly.reserved}</dd></div></dl>
       <p className={s.iconLine}><CalendarClock size={16} aria-hidden="true"/><span>日额度重置：<Time value={state.data.ai.daily.resetAt}/><br/>月额度重置：<Time value={quota.resetAt}/></span></p>
     </section>
-    <section className={s.card}><h3 className={s.title}><Layers size={18} aria-hidden="true"/>方案对比</h3>
+    <section className={s.card}><h3 className={s.title}><Layers size={18} aria-hidden="true"/>{isDeveloper?'商业方案对比':'方案对比'}</h3>
       <p className={s.hint}>基础 Fit 1–7 天规划对所有人免费。Plus 可生成七天联合优化餐单；Free 可查看参数和预设。高级计算不消耗托管 AI 次数。</p>
       <table className={s.table} aria-label="各方案的托管 AI 调用上限"><thead><tr><th scope="col">方案</th><th scope="col">每日上限</th><th scope="col">每月上限</th></tr></thead><tbody>{[...plans].sort((a,b)=>a.tier.localeCompare(b.tier)).map(p=><tr key={p.tier}><th scope="row">{p.name}{level===p.tier&&<small>当前方案</small>}</th><td>{number(p.daily)} 次</td><td>{number(p.monthly)} 次</td></tr>)}</tbody></table>
     </section>
-    <section className={s.management}><LockKeyhole size={18} aria-hidden="true"/><div><h3>订阅管理</h3><p>Plus 购买暂未开放</p><small>尚未开放付费购买</small></div></section>
+    {!isDeveloper&&<section className={s.management}><LockKeyhole size={18} aria-hidden="true"/><div><h3>订阅管理</h3><p>Plus 购买暂未开放</p><small>尚未开放付费购买</small></div></section>}
   </div>;
 }

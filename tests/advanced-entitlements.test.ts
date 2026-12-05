@@ -6,6 +6,8 @@ import { readFileSync,readdirSync } from 'node:fs';
 import { build } from 'esbuild';
 import { defaultWeeklyOptions as options } from '../lib/weekly-options.ts';
 import { weeklyDigest } from '../lib/weekly-proof.ts';
+import { membershipView } from '../lib/entitlements.ts';
+import { getDeveloperPoolPolicy } from '../lib/ai-pool-policy.ts';
 import type { optimizeWeek } from '../lib/weekly-optimizer';
 
 let sql:DatabaseSync,failWrite='',api:typeof import('../app/api/weekly-optimization/route') & typeof import('../lib/account-data-store') & {membership:typeof import('../app/api/membership/route').GET;save:typeof import('../app/api/history/route').POST;history:typeof import('../app/api/history/route').GET};
@@ -126,4 +128,31 @@ for(const cap of ['developer_access','plus_testing_access'])test(`${cap}: actual
   const read=(q='')=>api.history(new Request(origin+'/api/history'+q,{headers:sessionHeaders}));
   const list=await (await read()).json() as {items:{id:string}[]};assert.deepEqual(list.items.map(i=>i.id),[id]);
   const detail=await (await read('?id='+id)).json() as {snapshot:{shopping:{quantity:number}[];weeklyReport:unknown}};assert.deepEqual(detail.snapshot.weeklyReport,r.weeklyReport);assert.ok(detail.snapshot.shopping.length&&detail.snapshot.shopping.every(i=>i.quantity>0));assert.equal(count('ai_usage'),0);
+});
+
+test('Developer sees the actual grant expiry, own attempts and reported tokens without other accounts’ usage',async()=>{
+  const expiry=Date.now()+90*86400000;
+  sql.prepare("INSERT INTO account_capability_grants VALUES('a','developer_access',0,?,NULL)").run(expiry);
+  const insert=sql.prepare("INSERT INTO ai_usage(id,account_id,day,quota_period,usage_pool,quota_exempt,started_at,model,status,billing_status,total_tokens,input_tokens,output_tokens,reserved_cost_e8) VALUES(?,?,date('now','+8 hours'),strftime('%Y-%m','now','+8 hours'),'developer',1,'t','m','ok','released',?,?,?,?)");
+  insert.run(randomUUID(),'a',560,null,null,560);
+  insert.run(randomUUID(),'a',null,200,40,240);
+  insert.run(randomUUID(),'a',null,null,null,100);
+  insert.run(randomUUID(),'b',99999,null,null,99999);
+  const m=await member();
+  assert.equal(m.tier,'free');
+  assert.equal(m.ai.developer?.expiresAt,new Date(expiry).toISOString());
+  assert.equal(m.ai.developer?.todayAttempts,3);
+  assert.equal(m.ai.developer?.knownTokens,800);
+  assert.equal(m.ai.developer?.unknownTokenAttempts,1);
+  assert.equal(m.ai.developer?.remainingShared,46);
+  assert.equal(m.ai.developer?.limitReason,'pool_disabled');
+  const reason=async(settings:Record<string,string>)=>(await membershipView(db,'a',getDeveloperPoolPolicy({
+    AI_DEVELOPER_POOL_ENABLED:'true',...settings}))).ai.developer?.limitReason;
+  assert.equal(await reason({AI_DEVELOPER_DAILY_REQUEST_LIMIT:'4'}),'shared_limit');
+  assert.equal(await reason({AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT:'4'}),'global_limit');
+  assert.equal(await reason({AI_DEVELOPER_DAILY_BUDGET_CNY_E8:'8000',AI_MAX_CNY_E8_PER_TOKEN:'1'}),'cost_budget');
+  assert.equal(await reason({}),null);
+  assert.equal(m.role,'user');
+  sql.exec("UPDATE account_capability_grants SET revoked_at=unixepoch()*1000 WHERE account_id='a'");
+  assert.equal((await member()).ai.developer,null);
 });
