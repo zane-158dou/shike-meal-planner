@@ -66,10 +66,10 @@ with sync_playwright() as pl:
     assert sorted((i['quantity'],i['unit']) for i in after['extras'] if i['name']=='回归米')==[(1,'袋'),(1100,'g')]
     dlg=history();btn(card,'导入采购清单').click();expect(btn(dlg,'确认导入')).to_be_disabled();btn(dlg,'返回列表').click()
     btn(card,'重新使用此菜单').click();dlg.get_by_label('保留历史额外食材').uncheck();dlg.get_by_label('重置采购勾选状态').check();new=save_click(dlg,'确认复用');restored=api('history?id='+new)['snapshot'];assert not restored['extras'] and not restored['checked']
-    dlg=history();btn(dlg,'账户收藏').click();btn(dlg,'重新使用此菜单').click();fav=save_click(dlg,'确认复用');assert api('history?id='+fav)['snapshot']['slots']==s['slots']
+    dlg=history();btn(dlg,'账户收藏').click();favorite_card=dlg.get_by_role('listitem').filter(has=p.get_by_text('回归收藏',exact=True));btn(favorite_card,'重新使用此菜单').click();fav=save_click(dlg,'确认复用');assert api('history?id='+fav)['snapshot']['slots']==s['slots']
     # Exercise a real compare-and-swap rejection: the other device renamed this active plan.
     version=api('history?id='+fav)['version'];api('history',dict(action='rename',id=fav,expectedVersion=version,title='另一设备的修改'))
-    dlg=history();btn(dlg,'账户收藏').click();btn(dlg,'导入采购清单').click();btn(dlg,'确认导入').click();expect(dlg.get_by_role('alert')).to_contain_text('版本冲突');assert not api('history?id='+fav)['snapshot']['extras'];btn(dlg,'关闭').click()
+    dlg=history();btn(dlg,'账户收藏').click();btn(favorite_card,'导入采购清单').click();btn(dlg,'确认导入').click();expect(dlg.get_by_role('alert')).to_contain_text('版本冲突');assert not api('history?id='+fav)['snapshot']['extras'];btn(dlg,'关闭').click()
     p.get_by_role('button',name=re.compile('^用餐偏好')).click();term=s['slots'][0]['recipe']['ingredients'][0]['name'];p.get_by_label('排除食材（选填）').fill(term);btn(p,'关闭用餐偏好').click()
     dlg=history();btn(card,'重新使用此菜单').click();expect(dlg.get_by_role('alert')).to_contain_text(term);expect(btn(dlg,'确认复用')).to_be_disabled();btn(dlg,'关闭').click()
     assert api('history?id='+source)==latest and api('history?id='+source+'&version=1')==original and api('diet-logs?date='+past)['records']==log
