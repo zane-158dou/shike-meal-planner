@@ -47,6 +47,7 @@ with sync_playwright() as pl:
     button(p,'账户').click();button(p,'查看我的饮食打卡').click();expect(p.get_by_role('region',name='当日摄入概览')).to_be_visible()
     day=p.get_by_label('记录日期').input_value(); past=(date.fromisoformat(day)-timedelta(days=3)).isoformat()
     assert day==p.evaluate("new Date().toLocaleDateString('sv-SE')")
+    button(p,'管理菜单').click()
     p.get_by_label('计划开始日期').fill(day)
     records=lambda pg,i,d:read(pg,i,'diet-logs?date='+d)['records']
     assert not records(p,1,day)

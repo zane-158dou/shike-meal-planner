@@ -51,7 +51,7 @@ const PROTEIN = "肉蛋水产";
 const GRAIN = "主食杂粮";
 const DAIRY = "豆奶制品";
 const SEASONING = "调味配料";
-const CATEGORIES = [VEGETABLE, PROTEIN, GRAIN, DAIRY, SEASONING];
+export const CATEGORIES = [VEGETABLE, PROTEIN, GRAIN, DAIRY, SEASONING];
 const ingredient = (name: string, quantity: number, unit = "g", category = VEGETABLE): Ingredient => ({ name, quantity, unit, category });
 const oil = () => ingredient("食用油", 10, "ml", SEASONING);
 const salt = () => ingredient("盐", 2, "g", SEASONING);
