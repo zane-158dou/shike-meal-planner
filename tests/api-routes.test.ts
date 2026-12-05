@@ -369,10 +369,14 @@ test('provider errors use HTTP/structured codes, never balance guesses or raw de
     ['deepseek',402,'',502,'AI_PROVIDER_BALANCE_INSUFFICIENT'],['qwen',403,'Arrearage',502,'AI_PROVIDER_BALANCE_INSUFFICIENT'],
     ['qwen',402,'unrecognized',502,'UPSTREAM_ERROR'],['deepseek',429,'',429,'AI_PROVIDER_RATE_LIMIT'],
     ['qwen',401,'',502,'AI_PROVIDER_AUTH_ERROR'],['deepseek',504,'',504,'AI_PROVIDER_TIMEOUT'],
+    ['qwen',403,'AllocationQuota.FreeTierOnly',502,'AI_PROVIDER_QUOTA_EXHAUSTED'],['qwen',429,'insufficient_quota',502,'AI_PROVIDER_QUOTA_EXHAUSTED'],
   ] as const) {
-    globalThis.fetch=async()=>Response.json({error:{code,message:'insufficient balance: private-value'}},{status});
+    let calls=0;
+    globalThis.fetch=async()=>{calls++;return Response.json({error:{code,message:'insufficient balance: private-value'}},{status});};
     const data=await post('plan',{preferences,provider,apiKey:'test-only'},http,expected);
     assert.doesNotMatch(data.error,/insufficient balance|private-value/);
+    assert.equal(calls,1,'a provider failure must not dispatch a retry or fallback');
+    assert.match(data.error,provider==='deepseek'?/DeepSeek/:/通义千问/);
   }
 });
 

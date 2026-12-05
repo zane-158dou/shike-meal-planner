@@ -113,6 +113,20 @@
       "when": 1796464628647,
       "tag": "0015_weight_records",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796464628648,
+      "tag": "0016_weekly_pool_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796464628649,
+      "tag": "0017_weekly_timeout_reason",
+      "breakpoints": true
     }
   ]
 }

@@ -44,10 +44,14 @@ export async function membershipView(db:D1Database,id:string,pool:PoolPolicy){
     SELECT o.*,coalesce(c.used,0) commercialUsed,coalesce(c.reserved,0) commercialReserved,
       coalesce(p.used,0) used,coalesce(p.dayUsed,0) dayUsed,coalesce(p.reserved,0) reserved,coalesce(p.dayReserved,0) dayReserved,(SELECT coalesce(sum(concurrent),0) FROM counts) concurrent,(SELECT min(lease) FROM counts) lease,
       coalesce(p.attempts,0) attempts,p.knownTokens,coalesce(p.unknownTokens,0) unknownTokens,
+      f.status failureStatus, f.provider failureProvider,
       CASE WHEN o.dev THEN pool.devRequests ELSE (SELECT count(*) + max(0, (CASE o.tier WHEN 'plus' THEN ? ELSE ? END) -
         count(*) FILTER(WHERE subscription_tier=(CASE o.tier WHEN 'plus' THEN 'free' ELSE 'plus' END))) FROM ai_usage WHERE day=${quotaDay} AND usage_pool='consumer') END poolRequests,
       pool.*
-    FROM owner o CROSS JOIN pool LEFT JOIN counts c ON c.usage_pool='consumer' LEFT JOIN counts p ON p.usage_pool=CASE WHEN o.dev THEN 'developer' ELSE 'consumer' END`).bind(id,pool.freeReserve,pool.plusReserve).first<{
+    FROM owner o CROSS JOIN pool LEFT JOIN counts c ON c.usage_pool='consumer' LEFT JOIN counts p ON p.usage_pool=CASE WHEN o.dev THEN 'developer' ELSE 'consumer' END
+    LEFT JOIN ai_usage f ON f.id=(SELECT u.id FROM ai_usage u WHERE o.dev=1 AND u.account_id=o.id AND u.usage_pool='developer'
+      AND u.billing_status='released' AND u.status NOT IN ('ok','pending') ORDER BY u.started_at DESC,u.rowid DESC LIMIT 1)`).bind(id,pool.freeReserve,pool.plusReserve).first<{
+    failureStatus:string|null;failureProvider:string|null;
     role:'user'|'admin';tier:Tier;state:string|null;starts:number|null;ends:number|null;grantExpiry:number|null;dev:number;test:number;plus:number;now:number;transition:number|null;lease:number|null;commercialUsed:number;commercialReserved:number;used:number;reserved:number;dayUsed:number;dayReserved:number;concurrent:number;poolRequests:number; attempts:number;knownTokens:number|null;unknownTokens:number;
     globalRequests:number;globalKnown:number;globalExposure:number;devRequests:number;devKnown:number;devExposure:number}>();
   if(!row)throw new Error('Membership unavailable');
@@ -60,6 +64,10 @@ export async function membershipView(db:D1Database,id:string,pool:PoolPolicy){
   const period=(used:number,reserved:number,limit:number,resetAt:string)=>({used,reserved,limit:dev?null:limit,remaining:dev?null:Math.max(0,limit-used-reserved),resetAt});
   const developer = dev ? {
     expiresAt: row.grantExpiry === null ? null : iso(row.grantExpiry),
+    lastFailure: row.failureStatus === null ? null : {
+      provider: row.failureProvider==='deepseek'||row.failureProvider==='qwen' ? row.failureProvider : null,
+      reason: failureCategory(row.failureStatus),
+    },
     todayAttempts: row.attempts, knownTokens: row.knownTokens, unknownTokenAttempts: row.unknownTokens,
     dailySharedLimit: pool.daily, remainingShared: Math.max(0, pool.daily-row.devRequests),
     limitReason: !pool.enabled ? 'pool_disabled' : row.concurrent>=pool.concurrent ? 'concurrent' :
@@ -73,4 +81,19 @@ export async function membershipView(db:D1Database,id:string,pool:PoolPolicy){
       daily:period(row.dayUsed,row.dayReserved,limits.daily,iso(dayReset)),monthly:period(row.used,row.reserved,limits.monthly,resetAt),concurrent:{used:row.concurrent,limit:dev?pool.concurrent:limits.concurrent}},
     quota:{used:row.commercialUsed,reserved:row.commercialReserved,remaining:Math.max(0,limits.monthly-row.commercialUsed-row.commercialReserved),monthly:limits.monthly,daily:limits.daily,resetAt},
     plans: (['free','plus'] as const).map(tier=>({tier,name:tier==='plus'?'Plus':'Free',monthly:PLAN_LIMITS[tier].monthly,daily:PLAN_LIMITS[tier].daily,priceMinor:null})),purchaseAvailable:false};
+}
+
+// Never expose arbitrary ledger status strings (including legacy values) to the browser.
+function failureCategory(code:string){
+  switch(code){
+    case 'AI_PROVIDER_BALANCE_INSUFFICIENT':return 'balance';
+    case 'AI_PROVIDER_QUOTA_EXHAUSTED':return 'provider_quota';
+    case 'AI_PROVIDER_AUTH_ERROR':return 'authentication';
+    case 'AI_PROVIDER_RATE_LIMIT':return 'rate_limit';
+    case 'AI_PROVIDER_TIMEOUT':return 'timeout';
+    case 'UPSTREAM_ERROR':case 'UPSTREAM_UNAVAILABLE':case 'UPSTREAM_REDIRECT':return 'upstream';
+    case 'UPSTREAM_INVALID_JSON':case 'AI_INVALID_JSON':case 'AI_OUTPUT_TRUNCATED':case 'AI_EMPTY_RESPONSE':case 'AI_INVALID_PLAN':case 'AI_CONSTRAINT_MISMATCH':return 'invalid_response';
+    case 'AI_RESERVATION_LOST':return 'lease_expired';
+    default:return 'unknown';
+  }
 }

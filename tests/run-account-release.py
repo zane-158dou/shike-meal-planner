@@ -65,7 +65,7 @@ with disposable_state() as work:
                 sys.exit(0)  # finally/disposable_state still stop the Worker and remove the fixture
             env['SHIKE_RELEASE_ARTIFACTS']=str(artifacts)
             scripts=(['insights-browser.py'] if '--insights-only' in sys.argv else ['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
-                     ['account-release-browser.py','diet-log-browser.py','weekly-browser.py','insights-browser.py'])
+                     ['training-templates-browser.py','account-release-browser.py','diet-log-browser.py','weekly-browser.py','insights-browser.py'])
             if '--weekly-cost-only' in sys.argv: scripts=['weekly-cost-worker.py']
             for script in scripts:
                 pair=users[4:] if script=='insights-browser.py' else users[2:4] if script.startswith('weekly-') else users[:2]

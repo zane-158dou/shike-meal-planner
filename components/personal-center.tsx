@@ -6,6 +6,7 @@ import {MembershipPanel} from './membership-panel';
 import {MemoryControls} from './memory-controls';
 import {PrivacyControls} from './privacy-controls';
 import { sports, validateFitnessProfile, type FitnessProfile } from '../lib/fitness';
+import { intensities } from '../lib/exercise-energy';
 import type { DietaryProfile, ProfileData } from '../lib/profile-types';
 import s from './personal-center.module.css';
 
@@ -41,11 +42,20 @@ function DietForm({data,save,busy}:{data:DietaryProfile|null}&FormProps){
     {error&&<p role="alert" className="inline-error">{error}</p>}<Save busy={busy} label="保存饮食档案"/></fieldset></form>;
 }
 
+function SessionFields({day,session}:{day:number;session?:NonNullable<FitnessProfile['sessions']>[number]}) {
+  const [mode,setMode]=useState(session?.mode??(session?.activeKcal!==undefined?'manual':'auto'));
+  const [changed,setChanged]=useState(false);
+  return <fieldset className={s.session}><legend>{weekdays[day]}</legend>
+    <div onChange={()=>setChanged(true)}><Select name={'sport'+day} title="运动类型" value={session?.sport??'strength'} options={sports}/><Num name={'min'+day} title="时长（1–480 分钟）" min={1} max={480} value={session?.minutes??30}/><Select name={'intensity'+day} title="参考强度" value={session?.intensity??'medium'} options={intensities}/></div>
+    <Label title="计入计划的热量"><select name={'mode'+day} value={mode} onChange={e=>{setMode(e.target.value as typeof mode);setChanged(false)}}><option value="auto">自动估算</option><option value="manual">使用手动记录</option></select></Label>
+    {mode==='manual'&&<><Num name={'kcal'+day} title="额外消耗（1–2000 kcal）" min={1} max={2000} decimal value={session?.manualKcal??(session?.mode!=='auto'?session?.activeKcal:undefined)}/><small aria-live="polite">{changed?'训练参数已更改，请重新确认手动活动热量。':'请确认记录的是活动热量而非总热量；手动值替代估算。'}</small></>}
+  </fieldset>;
+}
 function FitnessForm({data,save,busy}:{data:FitnessProfile|null}&FormProps){
   const [days,setDays]=useState<number[]>(data?.trainingDays??[]);const [detail,setDetail]=useState(!(data?.trainingDays.length&&!data.sessions));const [error,setError]=useState('');
-  function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const sessions=detail?days.map(weekday=>({weekday,sport:str(f,'sport'+weekday) as keyof typeof sports,minutes:Number(f.get('min'+weekday)),activeKcal:Number(f.get('kcal'+weekday))})):undefined;
+  function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const sessions=detail?days.map(weekday=>({weekday,sport:str(f,'sport'+weekday),minutes:Number(f.get('min'+weekday)),intensity:str(f,'intensity'+weekday),mode:str(f,'mode'+weekday),...(f.has('kcal'+weekday)?{manualKcal:Number(f.get('kcal'+weekday))}:{})})):undefined;
     try {
-      const parsed=validateFitnessProfile({age:Number(f.get('age')),heightCm:Number(f.get('height')),weightKg:Number(f.get('weight')),sex:str(f,'sex'),activity:str(f,'activity'),goal:str(f,'goal'),startDate:str(f,'startDate'),periodSupport:f.has('periodSupport'),confirmed:f.has('confirmed'),trainingDays:days,sessions,trainingCalories:sessions?.length?Math.round(sessions.reduce((n,x)=>n+x.activeKcal,0)/sessions.length):Number(f.get('trainingCalories'))});
+      const parsed=validateFitnessProfile({age:Number(f.get('age')),heightCm:Number(f.get('height')),weightKg:Number(f.get('weight')),sex:str(f,'sex'),activity:str(f,'activity'),goal:str(f,'goal'),startDate:str(f,'startDate'),periodSupport:f.has('periodSupport'),confirmed:f.has('confirmed'),trainingDays:days,sessions,...(f.has('trainingCalories')?{trainingCalories:Number(f.get('trainingCalories'))}:{})});
       const pattern=str(f,'fitPattern') as FitnessProfile['dietaryPattern'];
       setError('');save({fitness:{...parsed,allergies:terms(f,'fitAllergies'),exclusions:terms(f,'fitExclusions'),...(pattern?{dietaryPattern:pattern}:{}),lactoseFree:f.has('fitLactoseFree')}});
     } catch(e){setError(e instanceof Error?e.message:'请检查输入。');}}
@@ -56,7 +66,7 @@ function FitnessForm({data,save,busy}:{data:FitnessProfile|null}&FormProps){
       <Select name="activity" title="日常活动（不含训练）" value={data?.activity} options={{sedentary:'大多静坐',light:'轻度活动',active:'经常活动'}}/><Select name="goal" title="当前目标" value={data?.goal} options={{maintain:'维持体重',gain:'增重增肌',lose:'减脂',recovery:'恢复支持'}}/>
       <Label title="计划开始日期"><input type="date" name="startDate" required defaultValue={data?.startDate}/></Label><label className={s.check}><input type="checkbox" name="periodSupport" defaultChecked={data?.periodSupport}/>需要经期饮食照顾</label></div></Block>
     <Block title="每周训练" hint="选择固定训练日；未选择的日期按休息日估算。"><div className={s.days}>{[1,2,3,4,5,6,0].map(n=><button type="button" key={n} aria-pressed={days.includes(n)} onClick={()=>setDays(d=>d.includes(n)?d.filter(v=>v!==n):[...d,n])}>{weekdays[n]}</button>)}</div>
-      {!!days.length&&<><label className={s.check}><input type="checkbox" checked={detail} onChange={e=>setDetail(e.target.checked)}/>分别填写每个训练日</label>{detail?days.map(n=>{const t=data?.sessions?.find(x=>x.weekday===n);return <fieldset className={s.session} key={n}><legend>{weekdays[n]}</legend><Select name={'sport'+n} title="运动类型" value={t?.sport} options={sports}/><Num name={'min'+n} title="时长（1–480 分钟）" min={1} max={480} value={t?.minutes}/><Num name={'kcal'+n} title="额外消耗（1–2000 kcal）" min={1} max={2000} decimal value={t?.activeKcal}/></fieldset>}):<Num name="trainingCalories" title="每次额外消耗（1–2000 kcal）" min={1} max={2000} decimal value={data?.trainingCalories||undefined}/>}</>}</Block>
+      {!!days.length&&<><label className={s.check}><input type="checkbox" checked={detail} onChange={e=>setDetail(e.target.checked)}/>分别填写每个训练日</label>{detail?<><small>自动估算参考 19–59 岁成人活动汇编。60–78 岁仅作粗略参考，可使用设备记录的活动热量。</small>{days.map(n=><SessionFields key={n} day={n} session={data?.sessions?.find(x=>x.weekday===n)}/>)}</>:<Num name="trainingCalories" title="每次额外消耗（1–2000 kcal）" min={1} max={2000} decimal value={data?.trainingCalories||undefined}/>}</>}</Block>
     <details className={s.block}><summary>健身档案的附加饮食限制</summary><p className={s.hint}>可选。与饮食档案的硬性限制共同生效。多个食材请用顿号隔开。</p><div className={s.grid}>
       <Label title="训练计划过敏原"><input name="fitAllergies" defaultValue={data?.allergies?.join('、')}/></Label><Label title="训练计划排除食材"><input name="fitExclusions" defaultValue={data?.exclusions?.join('、')}/></Label>
       <Label title="训练计划饮食规则"><select name="fitPattern" defaultValue={data?.dietaryPattern??''}><option value="">不额外指定</option><option value="omnivore">不限</option><option value="vegetarian">蛋奶素</option><option value="vegan">纯素</option><option value="halal">清真</option></select></Label><label className={s.check}><input type="checkbox" name="fitLactoseFree" defaultChecked={data?.lactoseFree}/>训练计划需无乳糖</label></div></details>

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { constraintSchema, preferencesSchema } from './fitness-planning-schema';
-import { buildFitnessPlan, sports, validateFitnessProfile } from './fitness';
+import { constraintSchema, preferencesSchema, trainingSessionsSchema } from './fitness-planning-schema';
+import { buildFitnessPlan, validateFitnessProfile } from './fitness';
 import type { DietaryProfile, NutritionSnapshot, ProfileData } from './profile-types';
 import { ApiError } from './server-helpers';
 
@@ -20,10 +20,9 @@ const defaultsPatchSchema = z.object({
 const emptySoft: DietaryProfile['soft'] = { liked: [], disliked: [], pantry: [], cuisines: [], equipment: [], methods: [], flavors: [], skill: '' };
 const patchSchema = z.object({ nickname: z.string().trim().max(40).optional(), dietary: dietarySchema.optional(),
   fitness: z.object({ age: z.number(), heightCm: z.number(), weightKg: z.number(), sex: z.string(), activity: z.string(),
-    goal: z.string(), trainingDays: z.array(z.number()).max(7), trainingCalories: z.number(), startDate: z.string(),
+    goal: z.string(), trainingDays: z.array(z.number()).max(7), trainingCalories: z.number().optional(), startDate: z.string(),
     periodSupport: z.boolean(), confirmed: z.literal(true),
-    sessions: z.array(z.object({ weekday: z.number(), sport: z.string().refine(s => Object.hasOwn(sports, s)),
-      minutes: z.number(), activeKcal: z.number() }).strict()).max(7).optional(),
+    sessions: trainingSessionsSchema,
     ...constraintSchema.partial().shape,
   }).strict().optional(),
 }).strict().refine(v => Object.keys(v).length > 0);

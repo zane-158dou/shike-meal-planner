@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildFitnessPlan, type FitnessProfile } from "../lib/fitness.ts";
+import { estimateActiveKcal, exerciseBenchmark, sports, type Sport } from '../lib/exercise-energy.ts';
+import { optimizeWeek } from '../lib/weekly-optimizer.ts';
+import { defaultWeeklyOptions } from '../lib/weekly-options.ts';
 const p: FitnessProfile = { age:25,heightCm:175,weightKg:70,sex:"male",activity:"sedentary",goal:"maintain",trainingDays:[1,3,5,6],trainingCalories:400,startDate:"2026-12-02",periodSupport:false,confirmed:true };
 test("Mifflin calculation, explicit exercise and weekly averaging",()=>{
   const r=buildFitnessPlan(p,7,["早餐","午餐","晚餐"]);
@@ -43,4 +46,43 @@ test('different device calories stay on the selected weekdays; recovery is energ
   assert.deepEqual(r.days.map(d=>d.target.kcal),[r.restTdee+600,r.restTdee+200,r.restTdee]);
   assert.equal(r.averageTdee,2123);
   for(const invalid of [[sessions[0]],[sessions[0],sessions[0]],[sessions[0],{...sessions[1],activeKcal:0}],[sessions[0],{...sessions[1],minutes:481}]])assert.throws(()=>buildFitnessPlan({...profile,sessions:invalid},1,['晚餐']));
+});
+const walk = {weekday:3,sport:'walking',minutes:30} as const;
+const auto = {...walk,mode:'auto',estimatedKcal:1800,activeKcal:1999,manualKcal:1200} as const;
+const manual = {...walk,weekday:4,mode:'manual',manualKcal:250,activeKcal:1700} as const;
+test('net session estimates subtract one MET, default to medium and ignore supplied calories',()=>{
+  assert.equal(estimateActiveKcal(70,30,'walking'),103);
+  assert.equal(exerciseBenchmark('strength','medium').met,3.5);
+  assert.equal(estimateActiveKcal(70,30,'strength','medium'),92);
+  assert.deepEqual(exerciseBenchmark('hiit','low'),exerciseBenchmark('hiit','medium'));
+  assert.deepEqual(exerciseBenchmark('pilates','medium'),exerciseBenchmark('pilates','high'));
+  for (const sport of Object.keys(sports) as Sport[]) {
+    const benchmarks=(['low','medium','high'] as const).map(i=>exerciseBenchmark(sport,i));
+    assert.ok(benchmarks.every(b=>/^\d{5}$/.test(b.code)&&b.url.startsWith('https://pacompendium.com/')));
+    assert.ok(benchmarks[0].met <= benchmarks[1].met && benchmarks[1].met <= benchmarks[2].met);
+  }
+  for (const age of [19,59,60,78]) for(const session of [auto,walk]) {
+    const r=buildFitnessPlan({...p,age,trainingDays:[3],sessions:[session]},1,['午餐']);
+    assert.equal(r.days[0].target.kcal,r.restTdee+103);
+  }
+});
+test('manual is a replacement; mixed days agree across basic and weekly engines',async()=>{
+  const input={...p,trainingDays:[3,4],sessions:[auto,manual]};
+  const prefs={people:1,days:7,meals:['午餐'],diet:'balanced' as const,avoid:[],maxMinutes:60,budget:0};
+  const basic=buildFitnessPlan(input,7,prefs.meals);
+  assert.deepEqual(basic.days.map(d=>d.target.kcal-basic.restTdee),[103,250,0,0,0,0,0]);
+  assert.equal(basic.averageTdee,Math.round(2008.5+353/7));
+  assert.deepEqual((await optimizeWeek(prefs,input,defaultWeeklyOptions,null)).fitnessPlan,basic);
+});
+test('invalid session parameters, out-of-range estimates and overrides fail closed',()=>{
+  for (const changes of [{minutes:0},{minutes:1.5},{minutes:481},{sport:'toString'},{intensity:'toString'},{intensity:null},{mode:'device'},{mode:'manual'},...[-1,0,2001,Infinity,NaN,'100'].map(manualKcal=>({mode:'manual',manualKcal})),{sport:'running',minutes:480,intensity:'high'}])
+    assert.throws(()=>buildFitnessPlan({...p,trainingDays:[3],sessions:[{...walk,...changes}]},1,['晚餐']));
+});
+test('omitted uniform calories are valid with sessions or without training, never for scheduled uniform training',()=>{
+  const profile={...p,trainingCalories:undefined};
+  const run=(patch:object)=>buildFitnessPlan({...profile,...patch},1,['午餐']);
+  assert.throws(()=>run({}));
+  assert.equal(run({trainingDays:[]}).averageTdee,run({trainingDays:[],sessions:[]}).restTdee);
+  const r=run({trainingDays:[3],sessions:[auto]});
+  assert.equal(r.trainingTdee-r.restTdee,103);
 });

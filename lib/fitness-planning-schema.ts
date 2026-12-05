@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import { sports, type Sport } from './exercise-energy.ts';
+
+// Transport only; validateFitnessProfile resolves modes and recomputes energy.
+export const trainingSessionsSchema = z.array(z.object({
+  weekday:z.number(), sport:z.enum(Object.keys(sports) as [Sport,...Sport[]]), minutes:z.number(),
+  mode:z.enum(['auto','manual']).optional(), intensity:z.enum(['low','medium','high']).optional(),
+  manualKcal:z.number().optional(), activeKcal:z.number().optional(), estimatedKcal:z.number().optional(),
+}).strict()).max(7).optional();
 
 export const mealName = z.enum(['早餐', '午餐', '晚餐']);
 const terms = z.array(z.string().trim().min(1).max(40)).max(20);

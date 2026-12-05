@@ -5,8 +5,9 @@
  * Activity multipliers, goal adjustments and meal shares are product heuristics,
  * not clinical prescriptions. Training calories must be incremental active kcal.
  */
-export const sports = { strength: "力量训练", aerobic: "有氧训练", mixed: "混合训练", running: "跑步", cycling: "骑行", other: "其他运动" } as const;
-export type TrainingSession = { weekday: number; sport: keyof typeof sports; minutes: number; activeKcal: number };
+import { sports, intensities, estimateActiveKcal, type Sport, type Intensity } from './exercise-energy.ts';
+export { sports };
+export type TrainingSession = { weekday:number; sport:Sport; minutes:number; mode?:'auto'|'manual'; intensity?:Intensity; manualKcal?:number; activeKcal?:number };
 export type FitnessProfile = {
   age: number; heightCm: number; weightKg: number;
   sex: "male" | "female";
@@ -50,8 +51,26 @@ export function validateFitnessProfile(raw: unknown): FitnessProfile {
   if (p.goal !== "maintain" && p.goal !== "gain" && p.goal !== "lose" && p.goal !== "recovery") throw new Error("请选择健身目标。");
   if (!Array.isArray(p.trainingDays) || p.trainingDays.length > 7 || p.trainingDays.some(d => !integerIn(d, 0, 6)) || new Set(p.trainingDays).size !== p.trainingDays.length)
     throw new Error("训练日必须是互不重复的周一至周日。");
-  if (p.sessions !== undefined && (!Array.isArray(p.sessions) || p.sessions.length !== p.trainingDays.length || new Set(p.sessions.map(s=>s?.weekday)).size !== p.sessions.length || p.sessions.some(s=>!s || !Array.isArray(p.trainingDays) || !p.trainingDays.includes(s.weekday) || !Object.hasOwn(sports,s.sport) || !integerIn(s.minutes,1,480) || !numberIn(s.activeKcal,1,2000)))) throw new Error("请为每个训练日填写运动类型、时长（1–480 分钟）与额外活动热量（1–2000 kcal）。");
-  if (!numberIn(p.trainingCalories, 0, 2000) || (!p.sessions && p.trainingDays.length > 0 && p.trainingCalories <= 0))
+  const trainingDays = p.trainingDays, weightKg = p.weightKg;
+  let sessions:TrainingSession[]|undefined;
+  if (p.sessions !== undefined) {
+    if (!Array.isArray(p.sessions) || p.sessions.length !== trainingDays.length || new Set(p.sessions.map(s=>s?.weekday)).size !== p.sessions.length) throw new Error('每个训练日须有且仅有一次训练记录。');
+    sessions = p.sessions.map(s=>{
+      if (!s || !trainingDays.includes(s.weekday) || typeof s.sport !== 'string' || !Object.hasOwn(sports,s.sport) || !integerIn(s.minutes,1,480)) throw new Error('请核对训练日、运动类型和时长（1–480 分钟）。');
+      const base = {weekday:s.weekday, sport:s.sport as Sport, minutes:s.minutes};
+      if (s.mode === undefined && s.activeKcal !== undefined && s.intensity === undefined && s.manualKcal === undefined && s.estimatedKcal === undefined) {
+        if (!numberIn(s.activeKcal,1,2000)) throw new Error('训练额外活动热量须为 1–2000 kcal。');
+        return {...base,activeKcal:s.activeKcal}; // legacy device record
+      }
+      const mode = s.mode === undefined ? 'auto' : s.mode, intensity = s.intensity === undefined ? 'medium' : s.intensity;
+      if ((mode !== 'auto' && mode !== 'manual') || typeof intensity !== 'string' || !Object.hasOwn(intensities,intensity)) throw new Error('请选择有效的消耗模式和强度。');
+      const activeKcal = mode === 'auto' ? estimateActiveKcal(weightKg,s.minutes,base.sport,intensity as Intensity) : s.manualKcal;
+      if (!numberIn(activeKcal,1,2000)) throw new Error('本次额外活动热量须为 1–2000 kcal。请核对时长与强度，或填写设备记录的活动热量。');
+      return {...base,mode,intensity:intensity as Intensity,activeKcal,...(mode==='manual'?{manualKcal:activeKcal}:{})};
+    });
+  }
+  const uniform = p.trainingCalories === undefined && (sessions || !trainingDays.length) ? 0 : p.trainingCalories;
+  if (!numberIn(uniform, !sessions && trainingDays.length ? 1 : 0, 2000))
     throw new Error("有训练安排时，请输入每次训练额外消耗的有效热量（1–2000 kcal）。");
   if (p.goal === "lose" && p.weightKg / ((p.heightCm / 100) ** 2) < 18.5)
     throw new Error("目前体重偏低，不提供减脂热量方案。建议选择维持或咨询营养专业人员。");
@@ -60,8 +79,8 @@ export function validateFitnessProfile(raw: unknown): FitnessProfile {
   return {
     age: p.age, heightCm: p.heightCm, weightKg: p.weightKg,
     sex: p.sex, activity: p.activity, goal: p.goal,
-    trainingDays: [...p.trainingDays] as number[], trainingCalories: p.trainingDays.length ? p.trainingCalories : 0,
-    ...(p.sessions ? {sessions: (p.sessions as TrainingSession[]).map(({weekday,sport,minutes,activeKcal})=>({weekday,sport,minutes,activeKcal}))} : {}),
+    trainingDays: [...trainingDays] as number[], trainingCalories: trainingDays.length ? uniform : 0,
+    ...(sessions ? {sessions} : {}),
     startDate: p.startDate as string, periodSupport: p.periodSupport, confirmed: true,
   };
 }
