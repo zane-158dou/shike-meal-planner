@@ -30,12 +30,16 @@ def main():
         for i,(uid,token) in enumerate(accounts):
             h=hashlib.sha256(token.encode()).hexdigest();seed.extend([f"INSERT INTO auth_accounts(id,issuer,subject,email) VALUES('{uid}','local','{uid}','fixture{i}@example.invalid');",f"INSERT INTO auth_sessions VALUES('{h}','{uid}',{now+3600000});"])
         uid=accounts[0][0];seed.append(f"INSERT INTO subscriptions(account_id,tier,status,starts_at,ends_at,updated_at) VALUES('{uid}','plus','active',{now-1000},{now+3600000},{now});")
+        seed.extend([f"INSERT INTO meal_history VALUES('{uid}','historical-menu','fixture','local','basic',1,0,'before','before');", f"INSERT INTO ai_usage(id,account_id,day,started_at,model,status,total_tokens,billing_status) VALUES('historical-call','{uid}','2000-01-01','before','fixture','failed',NULL,'legacy');"])
         script('old.sql','\n'.join([p.read_text(encoding='utf8') for p in migrations if p.name<'0014']+seed))
+        def legacy_rows():
+            return [rows('SELECT * FROM '+table+' ORDER BY rowid') for table in ('auth_accounts','auth_sessions','subscriptions','meal_history','ai_usage')]
+        legacy=legacy_rows()
         guard='SELECT (SELECT count(*) FROM auth_accounts) accounts,(SELECT count(*) FROM auth_sessions) sessions,(SELECT count(*) FROM subscriptions) subscriptions,(SELECT count(*) FROM payment_orders) orders'
         before=rows(guard);assert before==[{'accounts':2,'sessions':2,'subscriptions':1,'orders':0}]
         for path in migrations:
             if path.name>='0014':execute('--file',str(path))
-        assert rows(guard)==before and rows('PRAGMA foreign_key_check')==[]
+        assert rows(guard)==before and legacy_rows()==legacy and rows('PRAGMA foreign_key_check')==[]
         with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
         base=f'http://127.0.0.1:{port}'
         report={'environment':'production build / loopback Wrangler local D1, synthetic accounts, no provider keys','migrations':[p.stem for p in migrations], 'oldDataPreserved':True,'foreignKeyViolations':0,'workerCpuMs':None,'cloudBill':None,'viewports':[], 'insights':{}}
@@ -80,6 +84,7 @@ def main():
                     if os.name=='nt':subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],stdout=subprocess.DEVNULL)
                     else:os.killpg(proc.pid,signal.SIGTERM)
                     proc.wait(timeout=20)
-        ledgers=rows('SELECT (SELECT count(*) FROM ai_usage) aiCalls,(SELECT count(*) FROM map_api_usage) paidMapRecords,(SELECT count(*) FROM payment_orders) paymentOrders,(SELECT count(*) FROM dietary_logs) loggedMeals')[0];assert ledgers=={'aiCalls':0,'paidMapRecords':0,'paymentOrders':0,'loggedMeals':3};report.update(ledgers)
+        ledgers=rows("SELECT (SELECT count(*) FROM ai_usage WHERE id<>'historical-call') aiCalls,(SELECT count(*) FROM map_api_usage) paidMapRecords,(SELECT count(*) FROM payment_orders) paymentOrders,(SELECT count(*) FROM dietary_logs) loggedMeals")[0]
+        assert ledgers=={'aiCalls':0,'paidMapRecords':0,'paymentOrders':0,'loggedMeals':3};report.update(ledgers)
         (out/'local-matrix.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8');print(json.dumps(report,ensure_ascii=False))
 if __name__=='__main__':main()
