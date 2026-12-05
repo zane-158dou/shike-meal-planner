@@ -95,7 +95,9 @@ def run():
                 with local.open(base+'/api/config',timeout=5) as r:
                     config=json.load(r)
                     assert config=={'deepseek':True,'qwen':False,'amap':False,'googleMaps':{'serverConfigured':False,'embedConfigured':False}},config
-                subprocess.run([sys.executable,str(ROOT/'tests/developer-console-e2e.py')],cwd=ROOT,env=env,check=True,timeout=240)
+                env['SHIKE_E2E_URL']=base
+                for suite in ('phase4-training-browser.py','developer-console-e2e.py'):
+                    subprocess.run([sys.executable,str(ROOT/'tests'/suite)],cwd=ROOT,env=env,check=True,timeout=240)
                 assert not Path(env['TEST_DENIED']).exists(), 'Unexpected Worker egress attempt (blocked)'
             except BaseException:
                 print((tmp/'worker.log').read_text(encoding='utf8',errors='replace')[-6000:],file=sys.stderr); raise
