@@ -22,6 +22,21 @@ export interface PaymentAdapter {
   // Independently query authenticated provider API using local order reference, not callback data/URLs.
   lookupOrder(localOrderId: string): Promise<ProviderRecord>;
 }
+
+// Internal operator contract, not an Alipay wire format. No implementation is registered.
+// Checkout/lookup/refund/report calls require the provider-approved server authentication.
+export interface CommercialPaymentAdapter extends PaymentAdapter {
+  // Full refunds only after policy/consumption review. An accepted request is NOT a refund receipt.
+  requestFullRefund(input: {
+    localOrderId: string; transactionId: string; idempotencyKey: string;
+    expectedAmountMinor: number; currency: string;
+  }): Promise<{ disposition: 'submitted' | 'already-submitted' | 'requires-review' }>;
+  // Bounded authenticated provider reports for detecting missing events or amount discrepancies.
+  // Match local identity/amount and confirm via lookupOrder before mutating any entitlement.
+  reconciliationPage(input: { fromInclusive: number; untilExclusive: number; cursor?: string }):
+    Promise<{ records: readonly ProviderRecord[]; nextCursor: string | null }>;
+}
+
 export function paymentsDisabled() {
   return Response.json({ error: '支付尚未开通。', code: 'PAYMENTS_UNCONFIGURED' },
     { status: 503, headers: { 'Cache-Control': 'no-store' } });
