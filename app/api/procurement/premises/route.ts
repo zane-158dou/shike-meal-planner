@@ -1,9 +1,9 @@
 import { cloudDb } from '@/lib/cloud-boundary';
+import { ownedPremises } from '@/lib/owned-procurement';
 import { premisesResponse } from '@/lib/procurement-premises';
 
 export const dynamic = 'force-dynamic';
 
-// Public read-only catalogue. No session, geolocation, provider key or paid lookup.
-export function GET(request: Request) {
-  return premisesResponse(request, cloudDb);
+export async function GET(request: Request) {
+  return await ownedPremises(request) ?? premisesResponse(request, cloudDb);
 }

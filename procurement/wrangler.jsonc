@@ -1,0 +1,20 @@
+{
+  "name": "shike-procurement-api",
+  "main": "worker.mjs",
+  "account_id": "3cbe65a5cc2a2dc7803ae3136ed633c8",
+  "compatibility_date": "2026-05-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "PROCUREMENT_DB",
+      "database_name": "shike-procurement-db",
+      "database_id": "fc1f82ff-f123-4fcc-84db-dd9b6ee6466b",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ratelimits": [
+    { "name": "CLIENT_LIMIT", "namespace_id": "1701", "simple": { "limit": 90, "period": 60 } },
+    { "name": "READ_LIMIT", "namespace_id": "1702", "simple": { "limit": 240, "period": 60 } }
+  ]
+}

@@ -1,0 +1,42 @@
+name: PriceCatcher procurement update
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shike-owned-pricecatcher-d1
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: |
+          npm run install:ci
+          python3 -m venv "$RUNNER_TEMP/pricecatcher"
+          "$RUNNER_TEMP/pricecatcher/bin/pip" install -r procurement/requirements.txt
+      - name: Validate and synchronize the dedicated D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SHIKE_PROCUREMENT_D1_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Configure the repository Actions secret SHIKE_PROCUREMENT_D1_TOKEN"
+            exit 1
+          fi
+          "$RUNNER_TEMP/pricecatcher/bin/python" procurement/etl.py sync --remote
