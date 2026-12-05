@@ -2,7 +2,7 @@
 WITH measured AS (
   SELECT day, provider, model, subscription_tier AS tier,
     CASE WHEN billing_status != 'legacy' THEN usage_pool END AS pool, status, billing_status, quota_exempt,
-    CASE WHEN operation GLOB 'plan.*' THEN 'plan' WHEN operation GLOB 'fitness.*' THEN 'fitness' END AS feature,
+    CASE WHEN operation GLOB 'plan.*' THEN 'plan' WHEN operation GLOB 'fitness.*' THEN 'fitness' WHEN operation GLOB 'insights.*' THEN 'insights' END AS feature,
     CASE WHEN operation GLOB '*.sent' THEN 1 WHEN operation GLOB '*.not_sent' THEN 0 END AS dispatched,
     reserved_tokens, input_tokens, output_tokens, cache_hit_tokens, cache_miss_tokens, reasoning_tokens, total_tokens,
     CASE WHEN pricing_version IS NOT NULL THEN estimated_cost_cny_e8 END AS cost,
