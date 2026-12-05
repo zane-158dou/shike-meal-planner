@@ -66,10 +66,13 @@ jobs:
           "${cli[@]}" d1 execute DB --local --persist-to "$state" --config scripts/procurement-local.json --file tests/fixtures/procurement-ci-only.sql
           start_worker
           "$RUNNER_TEMP/my-e2e/bin/python" tests/procurement-ci-smoke.py 18763
+      - name: Local signed payment sandbox (never production checkout)
+        run: '"$RUNNER_TEMP/my-e2e/bin/python" tests/payment-sandbox-browser.py --chromium "$(command -v google-chrome)" --evidence "$RUNNER_TEMP/payment-sandbox-evidence"'
       - name: Developer permissions and account regressions (isolated local Workers)
         env:
           SHIKE_BROWSER_CHANNEL: chrome
           WRANGLER_SEND_METRICS: 'false'
         run: |
+          "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py --prices-only
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-developer-release.py
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py

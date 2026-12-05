@@ -9,6 +9,7 @@ import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, reconcileShopp
 import { PRESET_LOCATIONS, validCoordinate } from "@/lib/amap";
 import { procurementAdapter } from '@/lib/procurement-adapters';
 import MalaysiaDirectory from './malaysia-directory';
+import {PriceSnapshotPanel} from './price-snapshot';
 import {listIntent} from '@/lib/malaysia-directory';
 import { amapProvider, configuredGoogleProvider, type MapCandidate, type MapPlace } from '@/lib/map-provider';
 import { mapMode, mapPreferenceKey, resolveMap, type CoordinateSystem, type MapMode, type PurchaseLocation } from '@/lib/map-location';
@@ -147,6 +148,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const initialNote=profile?.dietary?softPrompt(profile.dietary.soft):'';
   const fitKey=JSON.stringify([profile?.dietary,profile?.fitness]);
   const [fitSeed,setFitSeed]=useState({key:fitKey,version:0});
+  const nextCycleRef=useRef<((days:number,end:string)=>void)|null>(null);
   if(fitKey!==fitSeed.key)setFitSeed({key:fitKey,version:fitSeed.version+1});
   const defaultsKey=JSON.stringify(profile?.dietary?.defaults??null);
   const [lastDefaults,setLastDefaults]=useState(defaultsKey);
@@ -654,6 +656,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <div className="plan-intro-image"><Image src="/editorial-kitchen.webp" alt="" width={1050} height={788} fetchPriority="high" unoptimized/></div>
           </section>
           <FitnessPanel
+            nextCycleRef={nextCycleRef}
             weekly={{account:member,current,revision:menuRevision,apply:applyWeekly,validate:(r,p)=>completeMenu(r.slots,p)&&weeklyDataValid(r,p)}}
             key={fitSeed.version} dietary={profile?.dietary??null} initialFitness={profile?.fitness??null} onSaveDefaults={member&&profile?saveDefaults:undefined} saving={saving}
             startDate={startDate} busy={!!planning} generating={planning==="fitness"} ready={configReady&&ready&&accountReady&&member!==undefined}
@@ -688,7 +691,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
           </section>
           <DietLogPanel account={member} startDate={startDate} slots={orderedSlots}/>
-          <InsightsPanel key={member??'guest'} account={member}/>
+          <InsightsPanel key={member??'guest'} account={member} onNextCycle={(days,end)=>nextCycleRef.current?.(days,end)}/>
           <section className="menu-section" aria-labelledby="menu-heading">
             <div className="section-heading">
               <div><h2 id="menu-heading" ref={menuHeading} tabIndex={-1}>我的菜单</h2><p>{preferences.people} 人 · {preferences.days} 天 · {slots.length} 餐</p></div>
@@ -745,6 +748,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               <button className="secondary" onClick={()=>download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet))}><Download size={17}/>下载</button>
             </div>
           </section>
+          <PriceSnapshotPanel key={JSON.stringify([member,ingredients.map(i=>[i.id,i.quantity]),checked])} account={member} lines={ingredients.filter(i=>!checkedSet.has(i.id)).map(({name,unit,quantity})=>({name,unit,quantity}))}/>
           <div className="shopping-layout">
             <section className="shopping-progress" aria-label="采购进度">
               <div className="progress-info"><strong>{remaining} 项待买</strong><span>已买 {completed} / {ingredients.length} 项</span></div>
