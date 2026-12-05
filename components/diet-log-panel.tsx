@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
+import { createContext,useContext,useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { MealSlot, Recipe } from '@/lib/meal-engine';
 import type { DietLog, LogPayload } from '@/lib/diet-log';
@@ -57,8 +57,12 @@ function IngredientRow({item,i,patch,remove}:{item:Item;i:number;patch:(p:Partia
   </fieldset>;
 }
 type Meal=DietLog['meal'];
-type EditorProps={account:string;date:string;meal:Meal;record?:DietLog;recipe?:Recipe;onChange:(next:DietLog|null)=>void;draftSnack?:string};
-function Editor({account,date,meal,record,recipe,onChange,draftSnack}:EditorProps){
+type HistoryRef=NonNullable<LogPayload['planRef']>;
+const History=createContext<Omit<HistoryRef,'slot'>|undefined>(undefined);
+type EditorProps={account:string;date:string;meal:Meal;record?:DietLog;recipe?:Recipe;slot?:string;onChange:(next:DietLog|null)=>void;draftSnack?:string};
+function Editor({account,date,meal,record,recipe,slot,onChange,draftSnack}:EditorProps){
+  const h=useContext(History),currentRef=h&&slot?{...h,slot}:undefined;
+  const [planRef,setPlanRef]=useState(record?record.payload.planRef:currentRef);
   const [open,setOpen]=useState(!!draftSnack),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const active=useRef<AbortController|null>(null),id=useRef(record?.id??draftSnack);
   useEffect(()=>()=>active.current?.abort(),[]);
@@ -70,7 +74,7 @@ function Editor({account,date,meal,record,recipe,onChange,draftSnack}:EditorProp
   const [confirmed,confirm]=useState(false),[custom,setCustom]=useState('100');
   const baseline=useRef<Item[]|null>(null);
   function edit(next:Item[]){setItems(next);baseline.current=null;confirm(false);}
-  function choose(plan?:Recipe){setTitle(plan?.title??'');setSource(plan?'planned':'manual');setRecipeId(plan?.id);setStatus('consumed');edit(plan?fromRecipe(plan):[]);}
+  function choose(plan?:Recipe){if(plan)setPlanRef(currentRef);setTitle(plan?.title??'');setSource(plan?'planned':'manual');setRecipeId(plan?.id);setStatus('consumed');edit(plan?fromRecipe(plan):[]);}
   function scale(percent:number){if(!Number.isFinite(percent)||percent<=0||percent>1000){setError('请输入 0 至 1000 之间的正百分比。');return;}
     baseline.current??=items;setItems(baseline.current.map(i=>({...i,quantity:i.quantity&&rounded(+i.quantity*percent/100),edibleGrams:i.edibleGrams&&rounded(+i.edibleGrams*percent/100)})));confirm(false);setCustom(String(percent));setError('');}
   async function mutate(deleting=false){
@@ -84,7 +88,7 @@ function Editor({account,date,meal,record,recipe,onChange,draftSnack}:EditorProp
       if(deleting){await request(account,'/api/diet-logs',{...identity,action:'delete'},c.signal);if(!c.signal.aborted)onChange(null);}
       else{
         const ingredients:Ingredient[]=status==='skipped'?[]:items.map(i=>({name:i.name.trim(),quantity:+i.quantity,unit:i.unit.trim(),category:i.category,state:i.state,eaten:i.eaten,foodId:i.foodId,weightBasis:i.weightBasis,confirmedGramsPerUnit:i.confirmedGramsPerUnit,edibleGrams:i.edibleGrams===''?undefined:+i.edibleGrams,labelPer100g:i.label?{kcal:+i.label.kcal,protein:+i.label.protein,carbs:+i.label.carbs,fat:+i.label.fat}:undefined}));
-        const saved=await request(account,'/api/diet-logs',{...identity,action:'save',payload:{source,recipeId,status,title:title.trim()||(status==='skipped'?'跳过'+meal:''),ingredients}},c.signal);
+        const saved=await request(account,'/api/diet-logs',{...identity,action:'save',payload:{source,planRef,recipeId,status,title:title.trim()||(status==='skipped'?'跳过'+meal:''),ingredients}},c.signal);
         if(!c.signal.aborted)onChange(saved.record);
       }
     }catch(e){if(!c.signal.aborted)setError(message(e));}finally{if(!c.signal.aborted){active.current=null;setBusy(false);}}
@@ -119,11 +123,12 @@ function Day({account,date,slots}:{account:string;date:string;slots:MealSlot[]})
     <p>已记录 {counts.recorded} · 实际食用 {counts.consumed} · 跳过 {counts.skipped} · 正餐未记录 {counts.unrecorded}</p>
     <dl>{macros.map(k=><div key={k}><dt>{labels[k]}</dt><dd>{counts.totals[k]===null?'未知':rounded(counts.totals[k])+(k==='kcal'?' kcal':' g')}<small>覆盖 {Math.round(counts.macroCoverage[k]*100)}%</small></dd></div>)}</dl>
     <p className="fine-print">营养数据覆盖率 {Math.round(counts.coverage*100)}%。仅统计已记录部分，并非全天总摄入；未记录不等于没有吃。</p></section>
-    <div className={styles.grid}>{meals.map(meal=>{const record=state.records.find(r=>r.meal===meal),recipe=slots.find(s=>s.meal===meal)?.recipe;return <Editor key={[meal,record?.id,record?.version,recipe?.id].join(':')} account={account} date={date} meal={meal} record={record} recipe={recipe} onChange={n=>update(meal,record?.id,n)}/>;})}</div>
+    <div className={styles.grid}>{meals.map(meal=>{const record=state.records.find(r=>r.meal===meal),slot=slots.find(s=>s.meal===meal);return <Editor key={[meal,record?.id,record?.version,slot?.recipe.id].join(':')} account={account} date={date} meal={meal} record={record} recipe={slot?.recipe} slot={slot?.id} onChange={n=>update(meal,record?.id,n)}/>;})}</div>
     <h4>加餐与额外食物</h4><div className={styles.grid}>{state.records.filter(r=>r.meal==='加餐').map(r=><Editor key={r.id+':'+r.version} account={account} date={date} meal="加餐" record={r} onChange={n=>update('加餐',r.id,n)}/>)}{snack&&<Editor key={snack} account={account} date={date} meal="加餐" draftSnack={snack} onChange={n=>{if(n)update('加餐',snack,n);setSnack(undefined);}}/>}</div>
     {!snack&&<button type="button" className="secondary" onClick={()=>setSnack(crypto.randomUUID())}>添加加餐</button>}</>;
 }
-export function DietLogPanel({account,startDate,slots}:{account:string|null|undefined;startDate:string;slots:MealSlot[]}){
+export function DietLogPanel({history,...props}:{history?:Omit<HistoryRef,'slot'>;account:string|null|undefined;startDate:string;slots:MealSlot[]}){return <History.Provider value={history}><DietDayPanel {...props}/></History.Provider>;}
+function DietDayPanel({account,startDate,slots}:{account:string|null|undefined;startDate:string;slots:MealSlot[]}){
   const [date,setDate]=useState(today),[open,setOpen]=useState(false);
   return <section className={styles.panel} aria-label="饮食打卡"><button id="diet-log-entry" type="button" className="secondary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'收起饮食打卡':'饮食打卡 · 实际份量'}</button>{open&&<><h3>记录实际吃过的餐食</h3><p className="fine-print">基础功能，无需 Plus。计划不计入实际摄入，打卡不会更改菜单或采购清单。</p>{account?<><label className="field">记录日期<input type="date" max={today()} value={date} onChange={e=>setDate(e.target.value)}/></label>{date&&date<=today()?<Day key={account+':'+date} account={account} date={date} slots={slots.filter(s=>s.day===dayOf(startDate,date))}/>:<p>请选择今天或过去的日期。</p>}</>:<><p>云端饮食记录需要登录，仅本人可见。</p><button type="button" className="secondary" onClick={()=>document.getElementById('shike-account-entry')?.click()}>登录以记录饮食</button></>}</>}</section>;
 }

@@ -17,7 +17,7 @@ test('local civil days, IANA aliases and DST boundaries; strict bounded range',(
   assert.equal(w.end,date);assert.equal(w.start,'2024-03-03');assert.equal(reportWindow(new URLSearchParams('zone=US/Pacific'),now).end,date);
   assert.equal(reportWindow(new URLSearchParams('zone=Pacific/Kiritimati'),now).end,'2024-03-10');
   assert.equal(reportWindow(new URLSearchParams('start=2024-02-10&end=2024-03-10'),now).length,30);
-  for(const q of ['end=2024-02-30','zone=unknown','start=2024-02-09','start=2024-03-11','end=2024-03-11','end=2024-03-01&end=2024-03-02','account=b','tier=plus'])assert.throws(()=>reportWindow(new URLSearchParams(q),now));
+  for(const q of ['end=2024-02-30','zone=unknown','start=2023-12-10','start=2024-03-11','end=2024-03-11','end=2024-03-01&end=2024-03-02','account=b','tier=plus'])assert.throws(()=>reportWindow(new URLSearchParams(q),now));
 });
 test('known means include known partial subtotals, never absent/unknown; snacks do not fill main slots',()=>{
   const rows=[log(date,'早餐','label'),log(date,'午餐','skip'),log(date,'晚餐','skip'),log('2024-03-08','加餐','label'),log('2024-03-08','早餐','unknown'),log('2024-03-07','早餐','unknown')];

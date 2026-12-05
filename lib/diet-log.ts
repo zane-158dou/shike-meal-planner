@@ -28,6 +28,7 @@ const ingredient = z.object({
 }).strict().refine(i=>i.edibleGrams===undefined || (i.quantity===0 ? i.edibleGrams===0 : i.eaten===false || i.edibleGrams>0), '实测可食重量与实际份量不一致');
 export const logPayload = z.object({
   status:z.enum(['consumed','skipped']), title:z.string().trim().min(1).max(80), source:z.enum(['planned','manual']),
+  planRef:z.object({id:z.string().uuid(),version:z.number().int().positive().safe(),slot:z.string().min(1).max(160)}).strict().optional(),
   recipeId:z.string().min(1).max(128).optional(), ingredients:z.array(ingredient).max(30),
 }).strict().superRefine((v,ctx)=>{
   const titleOnly=v.source==='manual' && !v.ingredients.length;
@@ -43,7 +44,7 @@ export type LogPayload=z.infer<typeof logPayload>;
 export type LogMutation=z.infer<typeof logMutation>;
 export type DietLog={id?:string;date:string;meal:z.infer<typeof logMeal>;version:number;payload:LogPayload;result:ReturnType<typeof accountNutrition>;updatedAt:string};
 
-function intake(i:LogPayload['ingredients'][number]):Nutrients {
+export function ingredientIntake(i:LogPayload['ingredients'][number]):Nutrients {
   const preparationState=i.state==='unspecified' ? undefined : i.state;
   const factor=gramFactor(i.unit);
   const grams=i.edibleGrams ?? (factor===null && i.confirmedGramsPerUnit!==undefined ? i.quantity*i.confirmedGramsPerUnit : undefined);
@@ -57,7 +58,7 @@ function intake(i:LogPayload['ingredients'][number]):Nutrients {
 }
 export function accountNutrition(payload:LogPayload): {databaseVersion:string;perServing:Nutrients;missing:Record<keyof Nutrients,number>;coverage:number;status:AccountingStatus}|null {
   if(payload.status==='skipped')return null;
-  const rows=payload.ingredients.filter(i=>i.eaten!==false&&i.quantity>0).map(intake);
+  const rows=payload.ingredients.filter(i=>i.eaten!==false&&i.quantity>0).map(ingredientIntake);
   const explicitZero=!rows.length&&payload.ingredients.length>0;
   const perServing={} as Nutrients, missing={} as Record<keyof Nutrients,number>;
   for(const k of nutrientKeys){
