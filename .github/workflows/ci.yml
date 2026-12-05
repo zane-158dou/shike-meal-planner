@@ -77,3 +77,8 @@ jobs:
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py --prices-only
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-developer-release.py
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py
+      - name: Release matrix (fixture-only upgrade and eight real viewports)
+        env:
+          SHIKE_BROWSER_CHANNEL: chrome
+          WRANGLER_SEND_METRICS: 'false'
+        run: '"$RUNNER_TEMP/my-e2e/bin/python" tests/run-commercial-matrix.py --output "$RUNNER_TEMP/shike-commercial-matrix"'

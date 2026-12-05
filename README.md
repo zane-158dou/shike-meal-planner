@@ -125,6 +125,10 @@ https://www.amap.com/ssr/embed/search
 
 Developer 是服务端授予现有账号的测试能力，不是商业套餐或管理员角色。独立 AI 池默认关闭；启用后仍受并发、Token 和全站预算约束。查看[授权与撤权](docs/developer-permissions.md)、[额度配置](docs/developer-ai-quota.md)及[迁移、验收和回滚](docs/developer-p0-release.md)。本阶段未开放运营管理后台或支付沙盒。
 
+## Plus 商业化发布验收
+
+按[功能矩阵与 PR 依赖](docs/commercialization-roadmap.md)判断哪些能力已实现、已本地验收或仍受外部条件限制；GitHub 合并不代表生产上线。见[迁移、验证与回滚](docs/commercialization-release-checklist.md)和[洞察数据使用说明](docs/diet-insights-data-policy.md)。
+
 ## 本地开发
 
 需要 Node.js **22.13 或更新版本**、npm 和 Git。Windows、macOS 与 Linux 均可使用便携执行配置。
