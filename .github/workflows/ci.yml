@@ -73,6 +73,7 @@ jobs:
           SHIKE_BROWSER_CHANNEL: chrome
           WRANGLER_SEND_METRICS: 'false'
         run: |
+          "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py --p0-only
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py --weekly-cost-only
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-account-release.py --prices-only
           "$RUNNER_TEMP/my-e2e/bin/python" tests/run-developer-release.py

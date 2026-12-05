@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseQuery, queryFor } from './worker.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
 
 test('comparison accepts an exact positive official item code only', () => {
   const parse = (query) => parseQuery(new URL('https://example.com/api/v1/compare?' + query), 'compare');
@@ -42,4 +44,24 @@ test('a selected premise is validated and bound before sorting or limiting price
     const {sql,args}=queryFor(route,parse('8614'));
     assert.match(sql,/l\.item_code = \? AND p\.premise_code = \?/);assert.deepEqual(args.slice(0,2),[114,8614]);
   }
+});
+
+test('Worker SQL resolves all salt spellings to the exact lookup spec even with no quotes',()=>{
+  const db=new DatabaseSync(':memory:');
+  try {
+    db.exec(readFileSync(new URL('./migrations/0001_procurement.sql',import.meta.url),'utf8'));
+    db.prepare('INSERT INTO items VALUES (?,?,?,?,?,?)').run(1605,'GARAM HALUS BIASA (PELBAGAI JENAMA)','+-350g','BARANGAN BERBUNGKUS','REMPAH RATUS (BERBUNGKUS)','garam halus biasa');
+    db.prepare('INSERT INTO ingredient_mapping VALUES (?,?,?)').run(1605,'zh','盐');
+    for(const word of ['盐','食鹽','garam','SALT','table   salt']){
+      const f=parseQuery(new URL('https://example.com/?'+new URLSearchParams({q:word})),'items'),{sql,args}=queryFor('items',f);
+      assert.deepEqual(db.prepare(sql).all(...args).map(row=>[row.item_code,row.unit]),[[1605,'+-350g']]);
+    }
+    for(const route of ['prices','compare']){
+      const f=parseQuery(new URL('https://example.com/?item_code=1605&area=Sepang&max_age_days=7'),route);
+      const quote=queryFor(route,f),last=queryFor(route,f,true);
+      assert.deepEqual(db.prepare(quote.sql).all(...quote.args),[]);
+      assert.equal(db.prepare(last.sql).get(...last.args).last_date,null);
+      assert.deepEqual(last.args,[1605,'Selangor','Sepang']);
+    }
+  } finally {db.close();}
 });

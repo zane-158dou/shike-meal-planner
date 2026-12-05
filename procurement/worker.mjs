@@ -1,6 +1,7 @@
 import { malaysiaBrands, officialMalaysiaState } from '../lib/malaysia-brands.ts';
 import { exactDirectoryChoice } from '../lib/malaysia-directory.ts';
 import { normalizeProcurementText as normalize } from '../lib/procurement-normalization.ts';
+import {findIngredient} from '../lib/ingredient-catalogue.ts';
 
 const source = {
   name: 'PriceCatcher',
@@ -102,7 +103,7 @@ export function parseQuery(url, route) {
   };
 }
 
-export function queryFor(route, f) {
+export function queryFor(route, f, lastDateOnly = false) {
   const args = [], where = [];
   function filter(clause, value) {
     where.push(clause);
@@ -111,7 +112,9 @@ export function queryFor(route, f) {
   let select, order;
   if (route === 'items') {
     select = 'SELECT i.item_code, i.name, i.unit, i.item_group, i.item_category FROM items i';
-    if (f.q) filter('instr(i.search_text, ?) > 0', f.q);
+    const ingredient = f.q && findIngredient(f.q);
+    if (ingredient) filter("EXISTS (SELECT 1 FROM ingredient_mapping m WHERE m.item_code=i.item_code AND m.language='zh' AND m.alias=?)", ingredient.zh[0]);
+    else if (f.q) filter('instr(i.search_text, ?) > 0', f.q);
     if (f.available) where.push('EXISTS (SELECT 1 FROM latest_prices l WHERE l.item_code=i.item_code)');
     order = 'i.item_code';
   } else {
@@ -132,9 +135,10 @@ export function queryFor(route, f) {
     if (f.area === 'Cyberjaya' && !f.state) where.push("p.state IN ('Selangor','W.P. Putrajaya')");
     if (f.area === 'Sepang') filter('lower(p.district) = lower(?)', f.area);
     else if (f.area) filter("instr(' ' || p.search_text || ' ', ?) > 0", ' ' + normalize(f.area) + ' ');
-    if (route !== 'premises') filter("l.collected_on >= date('now', '+8 hours', '-' || ? || ' days')", f.maxAge - 1);
+    if (route !== 'premises' && !lastDateOnly) filter("l.collected_on >= date('now', '+8 hours', '-' || ? || ' days')", f.maxAge - 1);
     if (f.brand) filter('p.brand_id = ?', f.brand);
   }
+  if (lastDateOnly) return {sql: 'SELECT max(l.collected_on) AS last_date FROM latest_prices l JOIN premises p USING(premise_code) WHERE '+where.join(' AND '), args};
   return {
     sql: [select, where.length ? 'WHERE ' + where.join(' AND ') : '', 'ORDER BY ' + order, 'LIMIT ? OFFSET ?'].join(' '),
     args: [...args, f.limit + 1, (f.page - 1) * f.limit],
@@ -167,7 +171,11 @@ async function handle(route, filters, db) {
       latestCollectedOn: run.latest_collected_on, dataset: JSON.parse(run.report_json), source });
   }
   const { sql, args } = queryFor(route, filters);
-  const [active, matches] = await bound(db.batch([db.prepare(latestRun), db.prepare(sql).bind(...args)]));
+  const statements=[db.prepare(latestRun), db.prepare(sql).bind(...args)];
+  if (['prices','compare'].includes(route)) {
+    const last=queryFor(route,filters,true); statements.push(db.prepare(last.sql).bind(...last.args));
+  }
+  const [active,matches,local]=await bound(db.batch(statements));
   const run = active.results[0];
   if (!run) return json({ status: 'not-published', source }, 503);
   if (filters.version && filters.version !== run.version) return json({ error: 'DATASET_CHANGED' }, 409);
@@ -179,6 +187,10 @@ async function handle(route, filters, db) {
     }),
     page: filters.page, nextPage: rows.length > filters.limit && filters.page < 200 ? filters.page + 1 : null,
     version: run.version, syncedAt: run.synced_at, latestCollectedOn: run.latest_collected_on, source };
+  if (local && !rows.length && filters.page===1) {
+    response.lastLocalCollectedOn=local.results[0]?.last_date??null;
+    response.emptyReason=response.lastLocalCollectedOn?'stale':'no-local-quote';
+  }
   if (route === 'compare') {
     response.matchingStores = rows[0]?.matching_count ?? 0;
     response.comparable = response.matchingStores > 1;

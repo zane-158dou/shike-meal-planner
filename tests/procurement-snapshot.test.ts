@@ -51,7 +51,7 @@ test('manual references isolate currency, retain unsupported dimensions, support
 test('outage, timeout, strict privacy boundary and bounded query volume',async()=>{
   for(const failure of [async()=>Response.json({}, {status:503}),async()=>{throw new DOMException('timeout','TimeoutError');}]){
     const s=await buildPriceSnapshot({region,lines:[line]},failure,now);assert.equal(s.rows[0].status,'unavailable');}
-  const f=fixture();const many=aliases.map(g=>({...line,name:String(g[0])}));const s=await buildPriceSnapshot({region,lines:many},f.upstream,now);
+  const f=fixture();const many=aliases.filter(g=>g[3]).slice(0,45).map(g=>({...line,name:g[0].split('|')[0]}));const s=await buildPriceSnapshot({region,lines:many},f.upstream,now);
   assert(f.calls.length<=21);assert(s.rows.some(r=>r.status==='limit'));assert.equal(s.rows.length,many.length);
   assert(!basketSchema.safeParse({region:{...region,district:'private address'},lines:[line]}).success);
   assert(!basketSchema.safeParse({region,lines:[line],tier:'plus'}).success);

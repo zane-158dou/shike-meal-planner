@@ -60,11 +60,11 @@ function FitnessForm({data,save,busy}:{data:FitnessProfile|null}&FormProps){
       setError('');save({fitness:{...parsed,allergies:terms(f,'fitAllergies'),exclusions:terms(f,'fitExclusions'),...(pattern?{dietaryPattern:pattern}:{}),lactoseFree:f.has('fitLactoseFree')}});
     } catch(e){setError(e instanceof Error?e.message:'请检查输入。');}}
   return <form onSubmit={submit}><fieldset disabled={busy} className={s.stack}>
-    <Block title="身体与目标" hint="填写实际数据，用于估算能量需求。"><div className={s.grid}>
+    <Block title="身体与目标" hint="在此手动保存会生成独立的带日期营养快照，并以本次输入替换健身档案。之后如需在规划器自动保存，请重新授权。"><div className={s.grid}>
       <Num name="age" title="年龄（19–78 岁）" min={19} max={78} value={data?.age}/><Select name="sex" title="公式使用的生理性别" value={data?.sex} options={{female:'女性',male:'男性'}}/>
       <Num name="height" title="身高（120–220 cm）" min={120} max={220} decimal value={data?.heightCm}/><Num name="weight" title="体重（30–250 kg）" min={30} max={250} decimal value={data?.weightKg}/>
       <Select name="activity" title="日常活动（不含训练）" value={data?.activity} options={{sedentary:'大多静坐',light:'轻度活动',active:'经常活动'}}/><Select name="goal" title="当前目标" value={data?.goal} options={{maintain:'维持体重',gain:'增重增肌',lose:'减脂',recovery:'恢复支持'}}/>
-      <Label title="计划开始日期"><input type="date" name="startDate" required defaultValue={data?.startDate}/></Label><label className={s.check}><input type="checkbox" name="periodSupport" defaultChecked={data?.periodSupport}/>需要经期饮食照顾</label></div></Block>
+      <Label title="计划开始日期"><input type="date" name="startDate" required defaultValue={data?.startDate}/></Label><label className={s.check}><input type="checkbox" name="periodSupport" />单独同意在本次营养快照中记录需要经期饮食照顾</label></div></Block>
     <Block title="每周训练" hint="选择固定训练日；未选择的日期按休息日估算。"><div className={s.days}>{[1,2,3,4,5,6,0].map(n=><button type="button" key={n} aria-pressed={days.includes(n)} onClick={()=>setDays(d=>d.includes(n)?d.filter(v=>v!==n):[...d,n])}>{weekdays[n]}</button>)}</div>
       {!!days.length&&<><label className={s.check}><input type="checkbox" checked={detail} onChange={e=>setDetail(e.target.checked)}/>分别填写每个训练日</label>{detail?<><small>自动估算参考 19–59 岁成人活动汇编。60–78 岁仅作粗略参考，可使用设备记录的活动热量。</small>{days.map(n=><SessionFields key={n} day={n} session={data?.sessions?.find(x=>x.weekday===n)}/>)}</>:<Num name="trainingCalories" title="每次额外消耗（1–2000 kcal）" min={1} max={2000} decimal value={data?.trainingCalories||undefined}/>}</>}</Block>
     <details className={s.block}><summary>健身档案的附加饮食限制</summary><p className={s.hint}>可选。与饮食档案的硬性限制共同生效。多个食材请用顿号隔开。</p><div className={s.grid}>

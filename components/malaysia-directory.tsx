@@ -53,7 +53,7 @@ function Results({path,title,filterLabel,mapUrl}:{path:string;title:string;filte
     <footer className="my-credit"><b>采购数据说明</b><p><a {...away} href={my.source}>PriceCatcher 官方开放门店数据</a>（KPDN / DOSM），按 <a {...away} href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 整理。{meta?.sourceUpdatedAt?`官方数据更新时间：${meta.sourceUpdatedAt.slice(0,10)}。`:meta?.updatedAt&&`${meta.dataSource==='static'?'快照获取日期':'名录导入日期'}：${meta.updatedAt.slice(0,10)}。`}</p><p>{my.disclaimer} 导航前请核对地图目的地；匹配不准确时，可复制地址搜索。</p></footer>
   </section>;
 }
-export default function MalaysiaDirectory({initialIntent,children}:{initialIntent:string;children:ReactNode}) {
+export default function MalaysiaDirectory({initialIntent,children,onAddIngredient}:{initialIntent:string;children:ReactNode;onAddIngredient:(name:string)=>void}) {
   const [state,setState]=useState(''),[district,setDistrict]=useState(''),[brand,setBrand]=useState(''),[intent,setIntent]=useState(initialIntent),[input,setInput]=useState(''),[term,setTerm]=useState(''),[more,setMore]=useState(false);
   const [allChannels,setAllChannels]=useState(false);
   const [mode,setMode]=useState<'stores'|'prices'|'compare'>('stores');
@@ -68,7 +68,7 @@ export default function MalaysiaDirectory({initialIntent,children}:{initialInten
       <button type="button" aria-pressed={mode==='prices'} onClick={()=>setMode('prices')}>查食材</button>
       <button type="button" aria-pressed={mode==='compare'} onClick={()=>setMode('compare')}>跨店比价</button>
     </nav>
-    {mode!=='stores'&&<MalaysiaPrices key={mode} mode={mode}/>}
+    {mode!=='stores'&&<MalaysiaPrices key={mode} mode={mode} initialRegion={state} initialDistrict={district} onAddIngredient={onAddIngredient}/>}
     <div className="my-columns" hidden={mode!=='stores'}><section className="my-finder" aria-label="本地采购筛选"><h2>查找采购门店</h2>
     <div className="my-section-heading"><h3>热门商超</h3>{ordered.length>9&&<button className="subtle" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'收起品牌':'更多品牌'}</button>}</div>
     <div className="my-brands" role="group" aria-label="品牌筛选">{ordered.filter((b,i)=>more||i<9||b.id===brand).map(b=><button key={b.id} aria-pressed={b.id===brand} onClick={()=>choose('brand',b.id)}>{b.displayName}</button>)}</div>

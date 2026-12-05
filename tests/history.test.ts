@@ -105,3 +105,21 @@ test('weekly history accepts only matching server-issued report for this account
   const modified={...body,weeklyReport:undefined,slots:s.map(v=>({...v,recipe:{...v.recipe,ingredients:[{...v.recipe.ingredients[0],quantity:75}]}}))};
   await ok(post({...save,expectedVersion:2,snapshot:modified}));assert.equal((await ok(get('?id='+id))).snapshot.weeklyReport,undefined);
 });
+
+test('reuse preview reports menu and optional extra conflicts separately, without a write',async()=>{
+  const m={action:'checkReuse',id,preferences:{...preferences,avoid:['番茄']},slots:snapshot.slots,extras:[recipe.ingredients[0]]};
+  const response=await post(m);assert.equal(response.status,200);const data=await response.json() as {menu:string[];extras:string[]};
+  for(const list of [data.menu,data.extras])assert.match(list.join(''),/番茄.*限制/);
+  assert.equal((await ok(get(''))).items.length,0);assert.equal(sql.prepare('SELECT count(*) n FROM ai_usage').get()?.n,0);
+});
+test('reuse copies, date validation, scaled convertible units, separate packs and repeat-safe extras',async()=>{
+  const r=await build({entryPoints:['components/history-client.ts'],bundle:true,write:false,platform:'node',format:'esm'});
+  const {shoppingImport,reuseSnapshot}=await import('data:text/javascript;base64,'+Buffer.from(r.outputFiles[0].contents).toString('base64')) as typeof import('../components/history-client');
+  const e=(unit:string,quantity:number)=>({id:'custom-'+unit,unit,name:'番茄',quantity,category:'蔬菜水果',recipes:['手动添加']});
+  const s={...snapshot,extras:[e('kg',1),e('袋',2)],checked:['custom-袋']} as unknown as import('../components/history-client').Snapshot;
+  const frozen=JSON.stringify(s),opts={date:'2028-02-29',keepExtras:false,resetChecks:true,keepWeekly:false};const copy=reuseSnapshot(s,opts);
+  assert.deepEqual(copy.checked,[]);assert.deepEqual(copy.extras,[]);assert.equal(copy.startDate,opts.date);assert.throws(()=>reuseSnapshot(s,{...opts,date:'2026-02-29'}));
+  const record={id,title:'菜单',version:2,snapshot:s},first=shoppingImport(record,[e('g',100)],[e('斤',1)]);
+  assert.deepEqual(first.after.map(i=>[i.unit,i.quantity]),[['g',1800],['袋',2]]);assert.equal(first.after[0].id,'custom-g');
+  const again=shoppingImport(record,[e('g',100)],first.next);assert.deepEqual(again.next,first.next);assert.deepEqual(again.after,first.after);assert.equal(JSON.stringify(s),frozen);
+});

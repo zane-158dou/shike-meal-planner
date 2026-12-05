@@ -1,3 +1,5 @@
+import {fitnessDefaultsSchema,normalizeFitnessDefaults} from './fitness-defaults';
+import type { FitnessDefaults } from './profile-types';
 import { z } from 'zod';
 import { constraintSchema, preferencesSchema, trainingSessionsSchema } from './fitness-planning-schema';
 import { buildFitnessPlan, validateFitnessProfile } from './fitness';
@@ -30,8 +32,13 @@ const patchSchema = z.object({ nickname: z.string().trim().max(40).optional(), d
 // Separate strict patch: a map preference cannot carry region, coordinates, or other profile edits.
 const mapPatchSchema = z.object({mapMode:z.enum(['auto','amap','google'])}).strict();
 function preparePatch(raw: unknown) {
-  const parsed = z.union([mapPatchSchema, patchSchema, defaultsPatchSchema]).safeParse(raw);
+  const live=z.object({fitnessDefaults:fitnessDefaultsSchema.nullable()}).strict();
+  const parsed = z.union([live,mapPatchSchema, patchSchema, defaultsPatchSchema]).safeParse(raw);
   if (!parsed.success) throw new ApiError('档案字段或长度不正确。');
+  if ('fitnessDefaults' in parsed.data) {
+    try {return {fitnessDefaults:parsed.data.fitnessDefaults && normalizeFitnessDefaults(parsed.data.fitnessDefaults)};}
+    catch {throw new ApiError('健身档案或保存授权无效。');}
+  }
   if ('defaults' in parsed.data || 'mapMode' in parsed.data) return parsed.data;
   const { nickname, dietary, fitness } = parsed.data;
   if (!fitness) return { nickname, dietary };
@@ -70,7 +77,7 @@ export function getSavedFitnessConstraints(accountId:string) {
   return stored(async db=>{
     const row=await db.prepare(`SELECT json_extract(input,'$.allergies') AS allergies, json_extract(input,'$.exclusions') AS exclusions,
       json_extract(input,'$.dietaryPattern') AS pattern, json_extract(input,'$.lactoseFree') AS lactose
-      FROM nutrition_snapshots WHERE account_id=? ORDER BY seq DESC LIMIT 1`).bind(accountId).first<{allergies:string|null;exclusions:string|null;pattern:string|null;lactose:number|null}>();
+      FROM active_fitness_inputs WHERE account_id=? AND input IS NOT NULL`).bind(accountId).first<{allergies:string|null;exclusions:string|null;pattern:string|null;lactose:number|null}>();
     return row?constraintSchema.parse({allergies:JSON.parse(row.allergies??'[]'),exclusions:JSON.parse(row.exclusions??'[]'),dietaryPattern:row.pattern??'omnivore',lactoseFree:!!row.lactose}):null;
   });
 }
@@ -88,9 +95,10 @@ export function getNutritionSnapshotForAccount(id:string, snapshotId:string):Pro
   });
 }
 type Row = { nickname:string; mapMode:ProfileData['mapMode']; dietary:string|null; updatedAt:string; id:string; createdAt:string; formulaVersion:string; input:string; result:string };
+type LiveRow = { fitnessDefaults:string|null };
 async function finish(db:D1Database, id:string, writes:D1PreparedStatement[], guarded=false):Promise<ProfileData> {
-  const rows = await db.batch<Row>([...writes,
-    db.prepare('SELECT nickname,map_mode AS mapMode,dietary,updated_at AS updatedAt FROM account_profiles WHERE account_id=?').bind(id),
+  const rows = await db.batch<Row & LiveRow>([...writes,
+    db.prepare('SELECT nickname,map_mode AS mapMode,dietary,fitness_defaults AS fitnessDefaults,updated_at AS updatedAt FROM account_profiles WHERE account_id=?').bind(id),
     db.prepare(`SELECT id,created_at AS createdAt,formula_version AS formulaVersion,input,result FROM nutrition_snapshots
       WHERE account_id=? ORDER BY seq DESC LIMIT 20`).bind(id),
   ]);
@@ -99,8 +107,9 @@ async function finish(db:D1Database, id:string, writes:D1PreparedStatement[], gu
   if(guarded && !rows[0].meta.changes) throw new ApiError('另一设备已更新档案，请重新读取后再编辑。',409,'PROFILE_VERSION_CONFLICT');
   const history = rows[writes.length+1].results.map(decodeSnapshot);
   const current = history[0] ?? null;
+  const live:Partial<FitnessDefaults>|null=p?.fitnessDefaults?JSON.parse(p.fitnessDefaults):null;
   return { nickname:p?.nickname ?? '', mapMode:p?.mapMode ?? null, dietary:p?.dietary ? JSON.parse(p.dietary) : null, updatedAt:p?.updatedAt ?? null,
-    fitness:current?.input ?? null, current, history };
+    ...(live?.input?{fitnessDefaults:live as FitnessDefaults}:{}),fitness:live?(live.input?{...live.input,startDate:new Date().toISOString().slice(0,10),periodSupport:live.input.periodSupport??false}:null):current?.input??null,current,history };
 }
 
 export const getProfile = (id:string) => stored(db => finish(db,id,[]));
@@ -110,6 +119,13 @@ export async function putProfile(id:string, raw:unknown, expected:string|null=nu
     const now = new Date().toISOString();
     const guard=`WHERE ? IS NULL OR ?=coalesce((SELECT updated_at FROM account_profiles WHERE account_id=?),'empty')`;
     const nextTime=`CASE WHEN excluded.updated_at>updated_at THEN excluded.updated_at ELSE strftime('%Y-%m-%dT%H:%M:%fZ',updated_at,'+0.001 seconds') END`;
+    if ('fitnessDefaults' in patch) {
+      if(!expected)throw new ApiError('需要档案版本。',409,'PROFILE_VERSION_CONFLICT');
+      const write=db.prepare(`INSERT INTO account_profiles(account_id,fitness_defaults,updated_at) SELECT ?,?,? ${guard}
+        ON CONFLICT(account_id) DO UPDATE SET fitness_defaults=excluded.fitness_defaults,updated_at=${nextTime}`)
+        .bind(id,JSON.stringify(patch.fitnessDefaults??{}),now,expected,expected,id);
+      return finish(db,id,[write],true);
+    }
     if ('mapMode' in patch) {
       if (!expected) throw new ApiError('需要档案版本。', 409, 'PROFILE_VERSION_CONFLICT');
       const write = db.prepare(`INSERT INTO account_profiles(account_id,map_mode,updated_at) SELECT ?,?,? ${guard}
@@ -129,7 +145,7 @@ export async function putProfile(id:string, raw:unknown, expected:string|null=nu
       return finish(db,id,[write],expected!==null);
     }
     const writes = [db.prepare(`INSERT INTO account_profiles(account_id,nickname,dietary,updated_at) SELECT ?,coalesce(?,''),?,? ${guard}
-      ON CONFLICT(account_id) DO UPDATE SET nickname=coalesce(?,nickname),dietary=coalesce(excluded.dietary,dietary),updated_at=${nextTime}`)
+      ON CONFLICT(account_id) DO UPDATE SET nickname=coalesce(?,nickname),dietary=coalesce(excluded.dietary,dietary),${patch.input?'fitness_defaults=NULL,':''}updated_at=${nextTime}`)
       .bind(id, patch.nickname ?? null, patch.dietary ? JSON.stringify(patch.dietary) : null, now, expected,expected,id,patch.nickname ?? null)];
     if (patch.input) {
       const input = JSON.stringify(patch.input);

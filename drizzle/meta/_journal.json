@@ -127,6 +127,13 @@
       "when": 1796464628649,
       "tag": "0017_weekly_timeout_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796472601145,
+      "tag": "0018_fitness_defaults",
+      "breakpoints": true
     }
   ]
 }

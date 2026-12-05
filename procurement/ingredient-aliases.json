@@ -1,558 +1,137 @@
 [
-  [
-    "ayam bersih",
-    [
-      "鸡肉",
-      "整鸡",
-      "白条鸡"
-    ],
-    [
-      "chicken",
-      "whole chicken"
-    ],
-    [
-      "ayam",
-      "ayam bersih"
-    ]
-  ],
-  [
-    "ayam bahagian dada",
-    [
-      "鸡肉",
-      "鸡胸肉"
-    ],
-    [
-      "chicken",
-      "chicken breast"
-    ],
-    [
-      "ayam",
-      "dada ayam"
-    ]
-  ],
-  [
-    "ayam bahagian paha",
-    [
-      "鸡肉",
-      "鸡腿"
-    ],
-    [
-      "chicken",
-      "chicken thigh"
-    ],
-    [
-      "ayam",
-      "paha ayam"
-    ]
-  ],
-  [
-    "telur ayam",
-    [
-      "鸡蛋",
-      "蛋"
-    ],
-    [
-      "egg",
-      "eggs",
-      "chicken eggs"
-    ],
-    [
-      "telur",
-      "telur ayam"
-    ]
-  ],
-  [
-    "telur itik",
-    [
-      "鸭蛋"
-    ],
-    [
-      "duck egg",
-      "duck eggs"
-    ],
-    [
-      "telur itik"
-    ]
-  ],
-  [
-    "beras",
-    [
-      "大米",
-      "米"
-    ],
-    [
-      "rice"
-    ],
-    [
-      "beras"
-    ]
-  ],
-  [
-    "bawang putih",
-    [
-      "蒜",
-      "大蒜"
-    ],
-    [
-      "garlic"
-    ],
-    [
-      "bawang putih"
-    ]
-  ],
-  [
-    "bawang besar",
-    [
-      "洋葱"
-    ],
-    [
-      "onion"
-    ],
-    [
-      "bawang besar"
-    ]
-  ],
-  [
-    "bawang merah",
-    [
-      "红葱头",
-      "红洋葱"
-    ],
-    [
-      "shallot",
-      "red onion"
-    ],
-    [
-      "bawang merah"
-    ]
-  ],
-  [
-    "halia",
-    [
-      "姜",
-      "生姜"
-    ],
-    [
-      "ginger"
-    ],
-    [
-      "halia"
-    ]
-  ],
-  [
-    "cili",
-    [
-      "辣椒"
-    ],
-    [
-      "chili",
-      "chilli"
-    ],
-    [
-      "cili"
-    ]
-  ],
-  [
-    "tomato",
-    [
-      "番茄",
-      "西红柿"
-    ],
-    [
-      "tomato"
-    ],
-    [
-      "tomato"
-    ]
-  ],
-  [
-    "timun",
-    [
-      "黄瓜",
-      "青瓜"
-    ],
-    [
-      "cucumber"
-    ],
-    [
-      "timun"
-    ]
-  ],
-  [
-    "kobis",
-    [
-      "包菜",
-      "卷心菜"
-    ],
-    [
-      "cabbage"
-    ],
-    [
-      "kobis"
-    ]
-  ],
-  [
-    "sawi",
-    [
-      "芥菜",
-      "小白菜"
-    ],
-    [
-      "mustard greens"
-    ],
-    [
-      "sawi"
-    ]
-  ],
-  [
-    "bayam",
-    [
-      "苋菜"
-    ],
-    [
-      "amaranth leaves"
-    ],
-    [
-      "bayam"
-    ]
-  ],
-  [
-    "kangkung",
-    [
-      "空心菜",
-      "通菜"
-    ],
-    [
-      "water spinach"
-    ],
-    [
-      "kangkung"
-    ]
-  ],
-  [
-    "lobak merah",
-    [
-      "胡萝卜",
-      "红萝卜"
-    ],
-    [
-      "carrot"
-    ],
-    [
-      "lobak merah"
-    ]
-  ],
-  [
-    "ubi kentang",
-    [
-      "土豆",
-      "马铃薯"
-    ],
-    [
-      "potato"
-    ],
-    [
-      "ubi kentang",
-      "kentang"
-    ]
-  ],
-  [
-    "kentang",
-    [
-      "土豆",
-      "马铃薯"
-    ],
-    [
-      "potato"
-    ],
-    [
-      "kentang"
-    ]
-  ],
-  [
-    "terung",
-    [
-      "茄子"
-    ],
-    [
-      "eggplant",
-      "aubergine"
-    ],
-    [
-      "terung"
-    ]
-  ],
-  [
-    "bendi",
-    [
-      "秋葵"
-    ],
-    [
-      "okra"
-    ],
-    [
-      "bendi"
-    ]
-  ],
-  [
-    "brokoli",
-    [
-      "西兰花"
-    ],
-    [
-      "broccoli"
-    ],
-    [
-      "brokoli"
-    ]
-  ],
-  [
-    "cendawan",
-    [
-      "蘑菇"
-    ],
-    [
-      "mushroom"
-    ],
-    [
-      "cendawan"
-    ]
-  ],
-  [
-    "tauhu",
-    [
-      "豆腐"
-    ],
-    [
-      "tofu"
-    ],
-    [
-      "tauhu"
-    ]
-  ],
-  [
-    "tempe",
-    [
-      "天贝"
-    ],
-    [
-      "tempeh"
-    ],
-    [
-      "tempe"
-    ]
-  ],
-  [
-    "ikan",
-    [
-      "鱼"
-    ],
-    [
-      "fish"
-    ],
-    [
-      "ikan"
-    ]
-  ],
-  [
-    "udang",
-    [
-      "虾"
-    ],
-    [
-      "prawn",
-      "shrimp"
-    ],
-    [
-      "udang"
-    ]
-  ],
-  [
-    "sotong",
-    [
-      "鱿鱼"
-    ],
-    [
-      "squid"
-    ],
-    [
-      "sotong"
-    ]
-  ],
-  [
-    "daging lembu",
-    [
-      "牛肉"
-    ],
-    [
-      "beef"
-    ],
-    [
-      "daging lembu"
-    ]
-  ],
-  [
-    "daging kambing",
-    [
-      "羊肉"
-    ],
-    [
-      "goat meat"
-    ],
-    [
-      "daging kambing"
-    ]
-  ],
-  [
-    "daging babi",
-    [
-      "猪肉"
-    ],
-    [
-      "pork"
-    ],
-    [
-      "daging babi"
-    ]
-  ],
-  [
-    "susu segar",
-    [
-      "鲜奶",
-      "牛奶"
-    ],
-    [
-      "fresh milk",
-      "milk"
-    ],
-    [
-      "susu segar"
-    ]
-  ],
-  [
-    "minyak masak",
-    [
-      "食用油",
-      "炒菜油"
-    ],
-    [
-      "cooking oil"
-    ],
-    [
-      "minyak masak"
-    ]
-  ],
-  [
-    "tepung gandum",
-    [
-      "小麦面粉",
-      "面粉"
-    ],
-    [
-      "wheat flour",
-      "flour"
-    ],
-    [
-      "tepung gandum"
-    ]
-  ],
-  [
-    "gula pasir",
-    [
-      "砂糖",
-      "白糖"
-    ],
-    [
-      "granulated sugar",
-      "sugar"
-    ],
-    [
-      "gula pasir"
-    ]
-  ],
-  [
-    "pisang",
-    [
-      "香蕉"
-    ],
-    [
-      "banana"
-    ],
-    [
-      "pisang"
-    ]
-  ],
-  [
-    "epal",
-    [
-      "苹果"
-    ],
-    [
-      "apple"
-    ],
-    [
-      "epal"
-    ]
-  ],
-  [
-    "tembikai",
-    [
-      "西瓜"
-    ],
-    [
-      "watermelon"
-    ],
-    [
-      "tembikai"
-    ]
-  ],
-  [
-    "betik",
-    [
-      "木瓜"
-    ],
-    [
-      "papaya"
-    ],
-    [
-      "betik"
-    ]
-  ],
-  [
-    "nanas",
-    [
-      "菠萝",
-      "凤梨"
-    ],
-    [
-      "pineapple"
-    ],
-    [
-      "nanas"
-    ]
-  ],
-  [
-    "limau",
-    [
-      "柑橘"
-    ],
-    [
-      "citrus"
-    ],
-    [
-      "limau"
-    ]
-  ],
-  [
-    "kelapa",
-    [
-      "椰子"
-    ],
-    [
-      "coconut"
-    ],
-    [
-      "kelapa"
-    ]
-  ]
+  ["番茄|西红柿", "tomato|tomatoes", "tomato", "tomato"],
+  ["鸡蛋|蛋", "egg|eggs|chicken eggs", "telur ayam|telur", "telur ayam"],
+  ["大米|米", "rice|white rice", "beras", "beras"],
+  ["小葱|香葱", "spring onion|scallion", "daun bawang", ""],
+  ["食用油|炒菜油", "cooking oil", "minyak masak", "minyak masak"],
+  ["盐|食盐|精盐", "salt|table salt|fine salt", "garam|garam halus", "garam halus"],
+  ["鸡胸肉|鸡胸", "chicken breast", "dada ayam", "dada ayam"],
+  ["西兰花|花椰菜绿|青花菜", "broccoli", "brokoli", "brokoli"],
+  ["大蒜|蒜|蒜头", "garlic", "bawang putih", "bawang putih"],
+  ["生抽|淡酱油", "light soy sauce", "kicap cair", ""],
+  ["黑胡椒", "black pepper", "lada hitam", "lada hitam"],
+  ["牛肉", "beef", "daging lembu", "daging lembu"],
+  ["彩椒|甜椒", "bell pepper|capsicum", "lada benggala", "lada benggala"],
+  ["面条", "noodles|wheat noodles", "mi|mee", "mee kuning basah"],
+  ["洋葱", "onion", "bawang besar", "bawang besar"],
+  ["北豆腐|硬豆腐|老豆腐", "firm tofu", "tauhu keras", "tauhu jenis keras"],
+  ["鲜香菇", "fresh shiitake|shiitake mushroom", "cendawan shiitake segar", ""],
+  ["胡萝卜|红萝卜", "carrot", "lobak merah", "lobak merah"],
+  ["虾仁", "peeled shrimp|peeled prawns", "isi udang", ""],
+  ["西葫芦", "zucchini|courgette", "zukini", ""],
+  ["姜|生姜", "ginger", "halia", "halia basah"],
+  ["熟鹰嘴豆", "cooked chickpeas", "kacang kuda masak", ""],
+  ["意大利面|意面", "pasta|spaghetti", "pasta", ""],
+  ["猪瘦肉", "lean pork", "isi daging babi", "daging babi isi daging"],
+  ["卷心菜|包菜|高丽菜", "cabbage", "kubis bulat|kobis", "kubis bulat"],
+  ["南瓜", "pumpkin", "labu", ""],
+  ["红扁豆", "red lentils", "kacang dal merah", ""],
+  ["三文鱼|鲑鱼", "salmon", "ikan salmon", ""],
+  ["养殖三文鱼|養殖三文魚", "farmed salmon", "ikan salmon ternak", ""],
+  ["全脂牛奶", "whole milk|full cream milk", "susu penuh krim", "dutch lady uht full cream"],
+  ["橄榄油|橄欖油", "olive oil", "minyak zaitun", ""],
+  ["菠菜", "spinach", "bayam inggeris", ""],
+  ["柠檬", "lemon", "lemon", ""],
+  ["土豆|马铃薯", "potato|potatoes", "kentang|ubi kentang", "ubi kentang"],
+  ["纯植物咖喱粉", "plant based curry powder", "serbuk kari berasaskan tumbuhan", ""],
+  ["全麦卷饼", "whole wheat tortilla|wholemeal wrap", "tortila gandum penuh", ""],
+  ["熟玉米粒", "cooked corn kernels", "biji jagung masak", ""],
+  ["生菜", "lettuce", "daun salad", ""],
+  ["黄瓜|青瓜", "cucumber", "timun", "timun"],
+  ["荞麦面", "soba|buckwheat noodles", "mi soba", ""],
+  ["芝麻油|香油", "sesame oil", "minyak bijan", ""],
+  ["熟黑豆", "cooked black beans", "kacang hitam masak", ""],
+  ["小白菜|青江菜", "bok choy|pak choi", "sawi pendek|pak choy", "sawi pendek"],
+  ["熟米饭|白饭", "cooked rice", "nasi putih", "nasi putih kosong"],
+  ["熟豌豆", "cooked peas", "kacang pis masak", ""],
+  ["即食燕麦", "instant oats", "oat segera", "quaker oats instant oatmeals"],
+  ["无糖豆浆", "unsweetened soy milk", "susu soya tanpa gula", ""],
+  ["香蕉", "banana", "pisang", "pisang"],
+  ["全麦面包", "whole wheat bread|wholemeal bread", "roti gandum penuh", "roti wholemeal|roti gardenia breakthru roti gandum penuh"],
+  ["小番茄|圣女果", "cherry tomato", "tomato ceri", ""],
+  ["原味希腊酸奶", "plain greek yogurt", "yogurt greek asli", ""],
+  ["苹果", "apple", "epal", "epal"],
+  ["纯花生酱", "pure peanut butter", "mentega kacang tulen", ""],
+  ["面粉|小麦面粉", "wheat flour|flour", "tepung gandum", "tepung gandum"],
+  ["小米", "millet", "sekoi", ""],
+  ["红薯|番薯|地瓜", "sweet potato", "ubi keledek", ""],
+  ["牛奶|鲜奶", "milk|fresh milk", "susu segar|susu", "susu segar dutch lady|susu segar farm fresh|desa fresh milk|dutch lady uht full cream"],
+  ["山药", "chinese yam", "ubi keladi cina", ""],
+  ["红枣", "red dates|jujube", "kurma merah", ""],
+  ["馒头", "steamed bun|mantou", "mantou", ""],
+  ["黑米", "black rice", "beras hitam", ""],
+  ["燕麦片", "rolled oats|oat flakes", "empingan oat", ""],
+  ["原味肠粉", "plain rice noodle rolls", "chee cheong fun kosong", ""],
+  ["梨", "pear", "buah pir|lai", "lai kuning"],
+  ["白芝麻", "white sesame seeds", "bijan putih", ""],
+  ["干紫菜", "dried laver|dried nori", "rumpai laut kering", ""],
+  ["鲜玉米", "fresh corn", "jagung segar", ""],
+  ["馄饨皮", "wonton wrappers", "kulit wantan", ""],
+  ["干莲子", "dried lotus seeds", "biji teratai kering", ""],
+  ["熟花生", "cooked peanuts", "kacang tanah masak", ""],
+  ["干辣椒", "dried chilli|dried chili", "cili kering", "cili kering"],
+  ["大葱", "welsh onion", "bawang daun besar", ""],
+  ["米醋", "rice vinegar", "cuka beras", ""],
+  ["白糖|砂糖", "sugar|white sugar|granulated sugar", "gula pasir|gula putih", "gula putih bertapis|gula halus castor"],
+  ["淀粉", "starch", "kanji", "tepung jagung pelbagai jenama"],
+  ["猪肉末", "minced pork|ground pork", "daging babi cincang", ""],
+  ["豆瓣酱", "chilli bean paste|doubanjiang", "pes kacang cili", ""],
+  ["花椒", "sichuan pepper", "lada sichuan", ""],
+  ["纯植物豆瓣酱", "plant based chilli bean paste", "pes kacang cili berasaskan tumbuhan", ""],
+  ["鲈鱼", "sea bass|seabass", "ikan siakap", "ikan siakap"],
+  ["牛腩", "beef brisket", "daging dada lembu", ""],
+  ["茄子", "eggplant|aubergine", "terung", "terung"],
+  ["鸡腿肉", "chicken thigh meat", "isi paha ayam", ""],
+  ["白菜|大白菜", "napa cabbage|chinese cabbage", "kubis panjang", "kubis panjang"],
+  ["干粉丝", "dry glass noodles", "suun kering", ""],
+  ["芹菜", "celery", "saderi", "saderi"],
+  ["猪排骨", "pork ribs", "tulang rusuk babi", "daging babi rusuk"],
+  ["莲藕", "lotus root", "akar teratai", ""],
+  ["青椒", "green bell pepper", "lada benggala hijau", "lada benggala hijau"],
+  ["丝瓜", "loofah|ridge gourd", "petola", ""],
+  ["鲜河粉", "fresh flat rice noodles", "kuetiau basah", "kuetiau basah"],
+  ["绿豆芽", "mung bean sprouts", "tauge kacang hijau", "tauge kacang hijau"],
+  ["鲫鱼", "crucian carp", "ikan kap krusian", ""],
+  ["豆豉", "fermented black beans", "kacang hitam diperam", ""],
+  ["羊肉", "mutton|goat meat|lamb", "daging kambing", "daging kambing|daging paha kambing"],
+  ["孜然粉", "ground cumin", "serbuk jintan putih", ""],
+  ["豆腐皮", "tofu skin|bean curd skin", "kulit tauhu", ""],
+  ["饺子皮", "dumpling wrappers", "kulit ladu", ""],
+  ["韭菜", "garlic chives", "kucai", ""],
+  ["白萝卜", "daikon|white radish", "lobak putih", "lobak putih"],
+  ["番茄酱", "ketchup|tomato sauce", "sos tomato", "sos tomato"],
+  ["豆腐干", "pressed tofu", "tauhu kering", ""],
+  ["青辣椒", "green chilli|green chili", "cili hijau", "cili hijau|cili api padi hijau|cili akar hijau"],
+  ["熟乌冬面", "cooked udon", "mi udon masak", ""],
+  ["干木耳", "dried wood ear", "cendawan telinga kering", ""],
+  ["米线", "rice vermicelli|rice noodles", "bihun", "bihun kering"],
+  ["冬瓜", "winter melon", "kundur", ""],
+  ["鸡腿", "chicken leg|chicken thigh|chicken drumstick", "paha ayam", "paha ayam|thigh ayam|whole leg ayam"],
+  ["辣椒油", "chilli oil|chili oil", "minyak cili", ""],
+  ["冷冻豌豆", "frozen peas", "kacang pis sejuk beku", ""],
+  ["熟腰果", "cooked cashews", "kacang gajus masak", ""],
+  ["去刺鱼片", "boneless fish fillet", "filet ikan tanpa tulang", ""],
+  ["平菇", "oyster mushroom", "cendawan tiram", ""],
+  ["切片年糕", "sliced rice cakes", "kek beras dihiris", ""],
+  ["芝麻酱", "sesame paste|tahini", "pes bijan", ""],
+  ["鸡肉|整鸡|白条鸡", "chicken|whole chicken", "ayam|ayam bersih", "ayam bersih|dada ayam|paha ayam|thigh ayam|whole leg ayam|kepak ayam"],
+  ["鸭蛋", "duck egg|duck eggs", "telur itik", "telur itik"],
+  ["红葱头|红洋葱", "shallot|red onion", "bawang merah", "bawang kecil merah"],
+  ["辣椒", "chili|chilli", "cili", "cili merah|cili hijau|cili api|cili akar"],
+  ["芥菜", "mustard greens", "sawi", "sawi hijau"],
+  ["苋菜", "amaranth leaves", "bayam", "bayam"],
+  ["空心菜|通菜", "water spinach", "kangkung", "kangkung"],
+  ["秋葵", "okra", "bendi", "kacang bendi"],
+  ["蘑菇", "mushroom", "cendawan", ""],
+  ["豆腐", "tofu", "tauhu", "tauhu"],
+  ["天贝", "tempeh", "tempe", "tempe"],
+  ["鱼", "fish", "ikan", "ikan"],
+  ["虾", "prawn|shrimp", "udang", "udang putih|udang harimau"],
+  ["鱿鱼", "squid", "sotong", "sotong antara"],
+  ["猪肉", "pork", "daging babi", "daging babi"],
+  ["西瓜", "watermelon", "tembikai", "tembikai merah"],
+  ["木瓜", "papaya", "betik", "betik"],
+  ["菠萝|凤梨", "pineapple", "nanas|nenas", "nenas"],
+  ["柑橘", "citrus", "limau", "limau nipis|limau kasturi|oren valencia"],
+  ["椰子", "coconut", "kelapa", "kelapa biji|kelapa parut"]
 ]

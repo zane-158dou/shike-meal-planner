@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, real, sqliteTable, text, uniqueIndex, primaryKey, foreignKey } from "drizzle-orm/sqlite-core";
+import { check, index, integer, real, sqliteTable, sqliteView, text, uniqueIndex, primaryKey, foreignKey } from "drizzle-orm/sqlite-core";
 
 export const aiUsage = sqliteTable("ai_usage", {
   id: text("id").primaryKey(),
@@ -68,6 +68,8 @@ export const accountProfiles = sqliteTable("account_profiles", {
   dietary: text("dietary"),
   mapMode: text('map_mode', { enum: ['auto', 'amap', 'google'] }),
   updatedAt: text("updated_at").notNull(),
+  // NULL: legacy snapshot fallback; '{}': explicitly deleted; otherwise validated live defaults.
+  fitnessDefaults: text('fitness_defaults'),
 });
 
 export const nutritionSnapshots = sqliteTable("nutrition_snapshots", {
@@ -79,6 +81,13 @@ export const nutritionSnapshots = sqliteTable("nutrition_snapshots", {
   input: text("input").notNull(),
   result: text("result").notNull(),
 }, t => [index("nutrition_history_idx").on(t.accountId, t.seq), index('nutrition_dated_start').on(t.accountId,sql`json_extract(${t.input}, '$.startDate')`)]);
+
+export const activeFitnessInputs = sqliteView('active_fitness_inputs', {
+  accountId: text('account_id').notNull(), input: text('input'),
+}).as(sql`SELECT a.id AS account_id, CASE WHEN p.fitness_defaults IS NULL THEN
+  (SELECT input FROM nutrition_snapshots n WHERE n.account_id=a.id ORDER BY seq DESC LIMIT 1)
+  ELSE json_extract(p.fitness_defaults,'$.input') END AS input
+  FROM auth_accounts a LEFT JOIN account_profiles p ON p.account_id=a.id`);
 
 const owner=()=>text('account_id').notNull().references(()=>accounts.id,{onDelete:'cascade'});
 export const mealHistory=sqliteTable('meal_history',{
