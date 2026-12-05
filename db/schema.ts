@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, uniqueIndex, primaryKey, foreignKey } from "drizzle-orm/sqlite-core";
+import { check, index, integer, real, sqliteTable, text, uniqueIndex, primaryKey, foreignKey } from "drizzle-orm/sqlite-core";
 
 export const aiUsage = sqliteTable("ai_usage", {
   id: text("id").primaryKey(),
@@ -86,7 +86,10 @@ export const mealHistory=sqliteTable('meal_history',{
 },t=>[primaryKey({columns:[t.accountId,t.id]}),index('meal_history_order').on(t.accountId,t.createdAt,t.id)]);
 export const mealVersions=sqliteTable('meal_versions',{
   accountId:text('account_id').notNull(),planId:text('plan_id').notNull(),version:integer('version').notNull(),snapshot:text('snapshot').notNull(),createdAt:text('created_at').notNull(),
-},t=>[primaryKey({columns:[t.accountId,t.planId,t.version]}),foreignKey({columns:[t.accountId,t.planId],foreignColumns:[mealHistory.accountId,mealHistory.id]}).onDelete('cascade')]);
+},t=>[primaryKey({columns:[t.accountId,t.planId,t.version]}),foreignKey({columns:[t.accountId,t.planId],foreignColumns:[mealHistory.accountId,mealHistory.id]}).onDelete('cascade'),index('meal_versions_insights_start').on(t.accountId,sql`json_extract(${t.snapshot}, '$.data.startDate')`)]);
+export const weightRecords=sqliteTable('weight_records',{
+  accountId:owner(),date:text('date').notNull(),value:real('value').notNull(),unit:text('unit',{enum:['kg','lb']}).notNull(),note:text('note').notNull().default(''),revision:text('revision').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[primaryKey({columns:[t.accountId,t.date]}),check('weight_bounds',sql`${t.value}>0 AND ${t.value}<=1500`),check('weight_unit',sql`${t.unit} IN ('kg','lb')`),check('weight_note',sql`length(${t.note})<=200`)]);
 export const cloudFavorites=sqliteTable('cloud_favorites',{
   accountId:owner(),id:text('id').notNull(),kind:text('kind').notNull(),title:text('title').notNull(),payload:text('payload').notNull(),updatedAt:text('updated_at').notNull(),
 },t=>[primaryKey({columns:[t.accountId,t.id]}),index('favorites_order').on(t.accountId,t.updatedAt,t.id)]);

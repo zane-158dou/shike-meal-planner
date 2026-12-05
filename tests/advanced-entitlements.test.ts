@@ -65,6 +65,16 @@ test('strict size, shape and confirmed profile; no client targets or baseline ac
   await expectError(post(body(),'a',{},AbortSignal.abort()),408);assert.equal(count('weekly_compute_usage'),0);
 });
 
+test('priced Developer preview rejects duplicate ingredient aliases before admission, then deduplicates a valid retry',async()=>{
+  sql.exec("INSERT INTO account_capability_grants VALUES('a','developer_access',0,NULL,NULL)");
+  const p={...body(),pricing:{region:{country:'CN',maxAgeDays:14},budgetMinor:10000,mode:'soft',adjustments:[{name:'番茄'},{name:'西红柿'}]}};
+  await expectError(post(p),422,'DUPLICATE_REFERENCE');assert.equal(count('weekly_compute_usage'),0);
+  p.pricing.adjustments.pop();const r=await post(p);assert.equal(r.status,200,await r.clone().text());
+  assert.equal((await r.json() as ReturnType<typeof optimizeWeek>).weeklyReport.pricing?.currency,'CNY');
+  await expectError(post(p),409,'WEEKLY_DUPLICATE');assert.equal(count('weekly_compute_usage'),1);
+  assert.equal(sql.prepare('SELECT usage_pool FROM weekly_compute_usage').get()!.usage_pool,'developer');
+});
+
 test('duplicate race computes once; actual seven meals, reports, receipt, saved constraints and enabled confirmed memory',async(t)=>{
   grant();sql.prepare('INSERT INTO nutrition_snapshots(id,account_id,created_at,formula_version,input,result) VALUES(?,?,?,?,?,?)').run('snapshot','a','t','v',JSON.stringify({...fitness,allergies:['鱼']}),'{}');
   sql.exec("INSERT INTO account_memory_settings VALUES('a',1);INSERT INTO food_memory VALUES('a','番茄',1,0,0,'like','t');INSERT INTO food_memory VALUES('a','苹果',1,0,0,NULL,'t')");

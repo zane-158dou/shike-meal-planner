@@ -35,7 +35,14 @@ export function FitnessPanel({nextCycleRef,weekly,dietary,initialFitness:f,savin
  const heading=useRef<HTMLHeadingElement>(null);
  const profile:FitnessProfile={age:+age,heightCm:+height,weightKg:+weight,sex:sex as FitnessProfile['sex'],activity,goal,sessions,trainingDays:sessions.map(s=>s.weekday),trainingCalories:0,periodSupport:period,confirmed,startDate,allergies:split(allergies),exclusions:split(avoid),lactoseFree:lactose,dietaryPattern:pattern};
  let validation=''; const plan=(()=>{try{return buildFitnessPlan(profile,days,meals)}catch(e){validation=(e as Error).message;return null}})();
- function go(n:number){setStep(n);setIssue('');requestAnimationFrame(()=>heading.current?.focus())}
+ function go(n:number){
+   const trigger=document.activeElement;
+   setStep(n);setIssue('');
+   requestAnimationFrame(()=>{
+     // Announce the new step, but do not steal focus if the user already picked a field.
+     if(document.activeElement===trigger||document.activeElement===document.body)heading.current?.focus();
+   });
+ }
  function next(){try{if(step===0)buildFitnessPlan({...profile,goal:'maintain',sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===1)buildFitnessPlan({...profile,sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===2)buildFitnessPlan({...profile,confirmed:true},1,['晚餐']);else {if(!plan)throw Error(validation);if(!budget.trim()||!Number.isFinite(+budget)||+budget<0||+budget>10000)throw Error('请输入 0–10000 元的预算。');if([profile.allergies!,profile.exclusions!].some(a=>a.length>20||a.some(v=>v.length>40)))throw Error('每类限制最多 20 项，每项不超过 40 字。')}go(step+1)}catch(e){setIssue((e as Error).message)}}
  const first=plan?.days[0];
  return <section className="fit-panel" id="fitness" aria-labelledby="fit-title">

@@ -8,7 +8,7 @@
 
 ## 部署前（本 PR 不执行生产操作）
 
-1. 由 Sites 所有者核对实际 Worker、生产 D1 `DB` 绑定、备份恢复点和现有迁移。保留历史迁移，按顺序增量应用 `0015_weekly_pool_limits.sql`、`0016_weekly_timeout_reason.sql`，检查 `PRAGMA foreign_key_check` 与已有账本记录后再切换 Worker。模板无需迁移。
+1. 由 Sites 所有者核对实际 Worker、生产 D1 `DB` 绑定、备份恢复点和现有迁移。保留历史迁移，按顺序增量应用 `0015_weight_records.sql`、`0016_weekly_pool_limits.sql`、`0017_weekly_timeout_reason.sql`，检查 `PRAGMA foreign_key_check` 与已有账本记录后再切换 Worker。模板无需迁移。
 2. 核实供应商费率上界、最大 Token 预留及每日预算；核对服务端密钥是否存在，不复制或输出其值。保持 `AI_DEVELOPER_POOL_ENABLED=false` 直到获批，再显式开启。建议初值：`AI_DEVELOPER_DAILY_REQUEST_LIMIT=50`、`AI_DEVELOPER_CONCURRENT_LIMIT=3`、`AI_DAILY_REQUEST_LIMIT=100`、`AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT=150`。金额和费率变量见 [AI 配置与预算](developer-ai-quota.md)，不得照抄未经核价的数值。
 3. 按 [七天计算配置表](weekly-compute-config.md) 核对独立的 `WEEKLY_*` 限额、并发、租约和硬尝试上限。默认 Plus 滚动 12/小时、50/24 小时，账号并发 1；Developer 豁免个人产品次数，账号并发 2。两个逻辑池不等于物理 CPU 隔离，本地数据不能代表生产压力测试。
 4. 用获准的测试账号分别验证 Free、Plus、Developer、已撤权 Developer；检查本账号的状态、拒绝原因、双账本与预算熔断。预览不改原计划，只有确认才应用。生产模型验收可能产生费用，需另行授权。

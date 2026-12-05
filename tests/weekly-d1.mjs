@@ -12,14 +12,16 @@ const mf=new Miniflare({modules:true,script:built.outputFiles[0].text,compatibil
 try{
  const db=await mf.getD1Database('DB');
  for(const file of readdirSync('drizzle').filter(n=>/^\d+.*\.sql$/.test(n)).sort()){
-   // Seed an actual pre-upgrade row; migration must preserve the receipt and owner.
-   if(file.startsWith('0015_')){
+   // Seed the upstream weight-records schema before applying either weekly migration.
+   if(file==='0016_weekly_pool_limits.sql'){
      await db.prepare("INSERT INTO auth_accounts(id,issuer,subject,email,membership) VALUES('p','test','p','p@invalid','plus'),('d','test','d','d@invalid','free')").run();
      await db.prepare("INSERT INTO weekly_compute_usage(account_id,request_id,slot_count,started_at,lease_until,finished_at,status,report_digest) VALUES('p','legacy',7,0,1,1,'ok','legacy-receipt')").run();
+     await db.prepare("INSERT INTO weight_records(account_id,date,value,unit,note,revision,updated_at) VALUES('p','2025-01-01',72.5,'kg','baseline','r1','then')").run();
    }
    for(const statement of readFileSync('drizzle/'+file,'utf8').replace(/--[^\n]*/g,'').split(';').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run();
  }
  assert.deepEqual(await db.prepare("SELECT usage_pool,report_digest FROM weekly_compute_usage WHERE request_id='legacy'").first(),{usage_pool:'plus',report_digest:'legacy-receipt'});
+ assert.deepEqual(await db.prepare('SELECT * FROM weight_records').first(),{account_id:'p',date:'2025-01-01',value:72.5,unit:'kg',note:'baseline',revision:'r1',updated_at:'then'});
  await db.prepare("INSERT INTO account_capability_grants VALUES('d','developer_access',0,NULL,NULL)").run();
  const call=async(owner,id,end)=>{const r=await mf.dispatchFetch('http://local.test/',{method:'POST',body:JSON.stringify({owner,id,end})});return await r.text()};
  const repeats=await Promise.all(Array.from({length:8},()=>call('p','same')));assert.equal(repeats.filter(v=>v==='accepted').length,1);assert.equal(repeats.filter(v=>v==='WEEKLY_DUPLICATE').length,7);

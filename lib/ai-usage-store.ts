@@ -1,11 +1,11 @@
 import { PLAN_TOKEN_LIMITS, type TokenUsage } from '@/lib/ai-usage';
-import { EFFECTIVE_TIER_SQL, NOW_MS_SQL as now, PLAN_LIMITS } from '@/lib/entitlements';
+import { EFFECTIVE_PLUS_SQL,EFFECTIVE_TIER_SQL, NOW_MS_SQL as now, PLAN_LIMITS } from '@/lib/entitlements';
 import { DEVELOPER_ACTIVE_SQL } from '@/lib/authorization';
 import { getDeveloperPoolPolicy } from '@/lib/ai-pool-policy';
 import { ApiError } from '@/lib/server-helpers';
 import { commercialGuards, commercialArguments, commercialReasons } from './commercial-admission';
 
-type UsageContext = { accountId: string; provider: 'deepseek' | 'qwen'; model: string; tokens: number; planId?: string; requestId?: string; operation?: 'generate' | 'replace' };
+type UsageContext = { accountId: string; provider: 'deepseek' | 'qwen'; model: string; tokens: number; planId?: string; requestId?: string; operation?: 'generate' | 'replace'; plusOnly?:boolean };
 type UsageEntry = { db: D1Database; id: string; startedMs: number; rate: number | null };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const MAX_CALLS_PER_PLAN = 4;
@@ -69,7 +69,7 @@ export async function reserveSharedCall(context: UsageContext): Promise<UsageEnt
       SELECT ?, ?, ?, ${day}, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, 'pending', owner_id, ?, tier,
         ${month}, 'reserved', ${now} + ${leaseMs}, ?, ?, CASE WHEN dev THEN 'developer' ELSE 'consumer' END,
         CASE WHEN dev THEN 'developer_access' ELSE 'subscription' END, dev FROM decision
-      WHERE reason IS NULL AND tier IN ('free','plus') ON CONFLICT(id) DO NOTHING
+      WHERE reason IS NULL AND tier IN ('free','plus') ${context.plusOnly?`AND EXISTS (SELECT 1 FROM auth_accounts a WHERE a.id=owner_id AND ${EFFECTIVE_PLUS_SQL})`:''} ON CONFLICT(id) DO NOTHING
     `).bind(...args, id, planId, operation, model, provider, tokens, exposure).run();
     if (saved.meta.changes !== 1) {
       const row = await env.DB.prepare(`${decision} SELECT reason FROM decision`).bind(...args).first<{reason:string|null}>();
@@ -85,7 +85,7 @@ export async function reserveSharedCall(context: UsageContext): Promise<UsageEnt
   return { db: env.DB, id, startedMs, rate };
 }
 
-type Measurement = {feature:'plan'|'fitness'; dispatched:boolean; estimate:{estimatedCostCnyE8:number|null; pricingVersion:string|null}|null};
+type Measurement = {feature:'plan'|'fitness'|'insights'; dispatched:boolean; estimate:{estimatedCostCnyE8:number|null; pricingVersion:string|null}|null};
 export async function settleSharedCall(entry: UsageEntry, result: Record<string, unknown> | undefined, usage: TokenUsage | null, status: string, measurement?: Measurement) {
   const total = usage?.totalTokens ?? (usage && usage.inputTokens !== null && usage.outputTokens !== null ? usage.inputTokens + usage.outputTokens : null);
   const exposure = total === 0 ? 0 : total !== null && entry.rate !== null ? total * entry.rate : null;

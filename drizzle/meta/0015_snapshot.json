@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "94b4f788-0547-426a-8919-ad162755cc86",
+  "id": "84ef419f-80a2-4aa8-a584-d87084199073",
   "prevId": "213681d2-0458-42d5-827e-ca328111f7aa",
   "tables": {
     "account_imports": {
@@ -1437,7 +1437,16 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "meal_versions_insights_start": {
+          "name": "meal_versions_insights_start",
+          "columns": [
+            "account_id",
+            "json_extract(\"snapshot\", '$.data.startDate')"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
         "meal_versions_account_id_plan_id_meal_history_account_id_id_fk": {
           "name": "meal_versions_account_id_plan_id_meal_history_account_id_id_fk",
@@ -2250,14 +2259,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "usage_pool": {
-          "name": "usage_pool",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'plus'"
         }
       },
       "indexes": {
@@ -2274,21 +2275,6 @@
           "columns": [
             "account_id",
             "report_digest"
-          ],
-          "isUnique": false
-        },
-        "weekly_attempt_time": {
-          "name": "weekly_attempt_time",
-          "columns": [
-            "started_at"
-          ],
-          "isUnique": false
-        },
-        "weekly_pool_attempt_time": {
-          "name": "weekly_pool_attempt_time",
-          "columns": [
-            "usage_pool",
-            "started_at"
           ],
           "isUnique": false
         },
@@ -2336,6 +2322,101 @@
           "value": "(\"weekly_compute_usage\".\"finished_at\" IS NULL AND \"weekly_compute_usage\".\"status\"='running') OR (\"weekly_compute_usage\".\"finished_at\" IS NOT NULL AND \"weekly_compute_usage\".\"status\" IN ('ok','failed','cancelled','timeout'))"
         }
       }
+    },
+    "weight_records": {
+      "name": "weight_records",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "weight_records_account_id_auth_accounts_id_fk": {
+          "name": "weight_records_account_id_auth_accounts_id_fk",
+          "tableFrom": "weight_records",
+          "tableTo": "auth_accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "weight_records_account_id_date_pk": {
+          "columns": [
+            "account_id",
+            "date"
+          ],
+          "name": "weight_records_account_id_date_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "weight_bounds": {
+          "name": "weight_bounds",
+          "value": "\"weight_records\".\"value\">0 AND \"weight_records\".\"value\"<=1500"
+        },
+        "weight_unit": {
+          "name": "weight_unit",
+          "value": "\"weight_records\".\"unit\" IN ('kg','lb')"
+        },
+        "weight_note": {
+          "name": "weight_note",
+          "value": "length(\"weight_records\".\"note\")<=200"
+        }
+      }
     }
   },
   "views": {},
@@ -2347,6 +2428,13 @@
   },
   "internal": {
     "indexes": {
+      "meal_versions_insights_start": {
+        "columns": {
+          "json_extract(\"snapshot\", '$.data.startDate')": {
+            "isExpression": true
+          }
+        }
+      },
       "nutrition_dated_start": {
         "columns": {
           "json_extract(\"input\", '$.startDate')": {

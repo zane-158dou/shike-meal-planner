@@ -690,7 +690,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <p className="planner-note">{planning?"正在生成新菜单，当前计划仍可查看。":"使用 AI 时会将用餐需求与偏好发送给所选模型。"}</p>
             {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
           </section>
-          <DietLogPanel account={member} startDate={startDate} slots={orderedSlots}/>
+          <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} history={sync==='synced'&&active?.track.version?{id:active.track.id,version:active.track.version}:undefined}/>
           <InsightsPanel key={member??'guest'} account={member} onNextCycle={(days,end)=>nextCycleRef.current?.(days,end)}/>
           <section className="menu-section" aria-labelledby="menu-heading">
             <div className="section-heading">
@@ -748,7 +748,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               <button className="secondary" onClick={()=>download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet))}><Download size={17}/>下载</button>
             </div>
           </section>
-          <PriceSnapshotPanel key={JSON.stringify([member,ingredients.map(i=>[i.id,i.quantity]),checked])} account={member} lines={ingredients.filter(i=>!checkedSet.has(i.id)).map(({name,unit,quantity})=>({name,unit,quantity}))}/>
+          <PriceSnapshotPanel key={JSON.stringify([member,ingredients.map(i=>[i.id,i.name,i.unit,i.quantity]),checked,preferences.avoid,slots.map(s=>s.recipe.id)])} account={member} menu={{minutes:slots.reduce((n,s)=>n+s.recipe.minutes,0),repeats:slots.length-new Set(slots.map(s=>s.recipe.title)).size,restricted:!!preferences.avoid.length||!!fitnessApplied}} lines={ingredients.filter(i=>!checkedSet.has(i.id)).map(({name,unit,quantity})=>({name,unit,quantity}))}/>
           <div className="shopping-layout">
             <section className="shopping-progress" aria-label="采购进度">
               <div className="progress-info"><strong>{remaining} 项待买</strong><span>已买 {completed} / {ingredients.length} 项</span></div>

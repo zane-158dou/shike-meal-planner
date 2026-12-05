@@ -1,0 +1,8 @@
+import type {InsightsReport} from './diet-insights.ts';
+export const show=(n:number|null|undefined)=>n==null?'未知':String(Number(n.toFixed(1)));
+// Positive allowlist shared by the preview, local files, print, and native share.
+export function exportLines(r:InsightsReport,includeNutrition=false){return ['SHIKE Insights · 饮食记录摘要',`周期 ${r.window.length} 天 · 有打卡 ${r.recordedDays} 天`,`有历史目标 ${r.targetDays} 天 · 可比较 ${r.comparableDays} 天`,...(includeNutrition?[`日均已知热量 ${show(r.metrics.kcal.knownMean)} kcal（${r.metrics.kcal.count} 天）`,`日均已知蛋白质 ${show(r.metrics.protein.knownMean)} g（${r.metrics.protein.count} 天）`]:[]),'未记录不等于零。已知摄入不代表全天摄入。'];}
+export function weeklyFacts(r:InsightsReport){return {coverage:`7 天中有 ${r.recordedDays} 天打卡；没有记录的日期不能视为零摄入。`,target:`有 ${r.comparableDays} 天具备完整核算和历史目标，其余日期不评价目标达成。`,protein:r.metrics.protein.count?`蛋白质的已知日均小计为 ${show(r.metrics.protein.knownMean)} g（${r.metrics.protein.count} 天），不代表全天的实际摄入。`:'没有已知蛋白质小计，无法比较。'};}
+export function renderWeekly(content:unknown,facts:ReturnType<typeof weeklyFacts>){if(typeof content!=='string'||content.length>256)throw Error('invalid model output');const keys:unknown=JSON.parse(content).focus;if(!Array.isArray(keys)||keys.length<1||keys.length>3||new Set(keys).size!==keys.length||!keys.every(k=>typeof k==='string'&&Object.hasOwn(facts,k)))throw Error('invalid evidence');return keys.map(k=>facts[k as keyof typeof facts]).join('\n');}
+// Not an authorization token: the server derives this key independently before metering.
+export function weeklyVersion(r:InsightsReport){return JSON.stringify([1,r.window.end,r.window.zone,r.recordedDays,r.comparableDays,r.metrics.protein.count,show(r.metrics.protein.knownMean)]);}

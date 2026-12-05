@@ -27,7 +27,7 @@
 ## 复现与发布
 
 - 在 Node 24 上执行 `npm run install:ci`、`npm test`、`npm run typecheck`、`npm run lint`、`npm run build`、`npx --no-install drizzle-kit check`。用 `python tests/run-account-release.py` 跑隔离本地 Worker、D1、临时账号的 Chrome 验收；`--weekly-bench` 在独立新库上测 API，不污染账号或耗尽浏览器测试的额度。需 Python 3.11+、Playwright，可设 `SHIKE_BROWSER_CHANNEL=chrome`。
-- **迁移先于 Worker。** 已到 `0014` 的数据库追加 `0015_weekly_pool_limits.sql`（原记录默认标记为 Plus 池，不推断历史授权），再追加 `0016_weekly_timeout_reason.sql`（新增可空超时原因）。空库从 `0000` 顺序升级。先在隔离库演练，验证旧回执、原账本、外键及旧版显式列插入兼容；禁止按本地占位 ID 执行远程迁移。
+- **迁移先于 Worker。** 已到 `0015_weight_records.sql` 的数据库追加 `0016_weekly_pool_limits.sql`（原记录默认标记为 Plus 池，不推断历史授权），再追加 `0017_weekly_timeout_reason.sql`（新增可空超时原因）。空库从 `0000` 顺序升级。先在隔离库演练，验证体重记录、旧回执、原账本、外键及旧版显式列插入兼容；禁止按本地占位 ID 执行远程迁移。
 - 本阶段隔离验证：`node --experimental-strip-types --test tests/advanced-entitlements.test.ts tests/weekly-optimizer.test.ts`（真实 SQLite SQL、权限、滚动窗口、硬限制、失败与回执）及 `node tests/weekly-d1.mjs`（临时 workerd/D1、增量迁移、重复/不同 ID 并发、租约与 AI 账本隔离）。下文截图与 CPU 耗时属于原版本证据，非本次生产验证。
 - 已审查且 CI 通过后，按项目既有发布流程构建并发布到**原有 Site**；GitHub 合并不等于部署。用获授权的 Free、有效 Plus 和过期测试账号分别验证：登录、普通规划和打卡、七天预览/取消/应用、采购、历史恢复，及现有地图、分享功能。真实模型、真实支付和生产计费指标与离线验收分开报告。
 - 回滚：暂停高级计算并回退到上一个通过验收的 Worker 版本，保留增量表和历史，不删库、不改真实订阅、不回退已有饮食记录。回滚演练应检查旧版本能继续读基本历史；回滚期间不保证旧 UI 可显示或保留新周报告。重新开放前核对配额、账本和账号隔离。

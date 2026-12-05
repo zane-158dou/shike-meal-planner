@@ -77,7 +77,14 @@ with sync_playwright() as pl:
     with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as saved: btn(f,'确认并应用餐单').click()
     assert saved.value.ok,saved.value.text();id=saved.value.json()['id'];applied=region(p,'已应用的七天优化报告');expect(applied).to_be_visible();expect(p.get_by_label('当前菜单人数')).to_be_disabled();assert snapshot(p,0,id)['weeklyReport']==result['weeklyReport']
     denied=free.request.post(url,headers={'Origin':base,'X-Shike-Expected-Account':users[1][0]},data={**body,'requestId':str(uuid.uuid4())});assert denied.status==403,denied.text()
-    btn(p,'查看清单').click();expect(p.locator('.ingredient-row').first).to_be_visible();p.evaluate("location.hash='plan'");expect(btn(p,'计划历史与收藏')).to_be_enabled()
+    btn(p,'查看清单').click();expect(p.locator('.ingredient-row').first).to_be_visible()
+    p.get_by_text('Plus · 采购价格快照',exact=True).click();pp=p.locator('details').filter(has=p.get_by_text('Plus · 采购价格快照',exact=True)).first;pp.get_by_role('combobox').first.select_option('CN')
+    with p.expect_response(base+'/api/procurement/snapshot') as priced:btn(pp,'确认地区，按清单重新核价').click()
+    assert priced.value.ok,priced.value.text();weekly_rows=priced.value.json()['rows'];assert {r['line']['name'] for r in weekly_rows}==set(p.locator('.ingredient-row:not(.done) .ingredient-copy b').all_text_contents())
+    p.get_by_text('高级采购 · 库存与方案比较',exact=True).click()
+    with p.expect_response(base+'/api/procurement/advanced') as compared:btn(pp,'按当前快照比较方案').click()
+    report=compared.value.json();assert compared.value.ok and report['strategies'][0]['plan']['total']==len(weekly_rows) and report['baseline'] is None,report
+    p.evaluate("location.hash='plan'");expect(btn(p,'计划历史与收藏')).to_be_enabled()
     assert free.request.get(base+'/api/history?id='+id,headers={'X-Shike-Expected-Account':users[1][0]}).status==404
     # Navigate by hash (no reload) so the active draft is still in memory for an edit.
     day=p.get_by_label('计划开始日期');newday=(date.fromisoformat(body['fitness']['startDate'])+timedelta(days=1)).isoformat()

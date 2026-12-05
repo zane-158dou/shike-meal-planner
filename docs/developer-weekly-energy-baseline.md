@@ -13,7 +13,7 @@
 
 ## 部署核对（不涉及生产写操作）
 
-- 仓库基线迁移到 `0014_diet_insights.sql`。这是源代码的版本，不是生产 D1 已执行版本。
+- 合并后的上游仓库基线迁移到 `0015_weight_records.sql`。这是源代码的版本，不是生产 D1 已执行版本。
 - `.openai/hosting.json` 声明 Sites 项目和逻辑 D1 绑定 `DB`。它不是运行实例的变量清单，也不能证明生产 Secrets、物理库、供应商余额或每日预算有效。
 - 公开站点首页返回 HTTP 200。未发现可核对提交的响应头，GitHub Deployments 查询也没有返回部署记录。生产 Worker 版本、已执行迁移、目标账号授权、池开关及预算均未验证。
 - 由具备权限的 Sites 所有者在目标项目的部署与绑定管理入口核对 Worker 版本、迁移记录、绑定目标和服务端变量。若界面不提供绑定编辑或迁移记录，依现有 `docs/developer-d1-operations.md` 通过 Sites 托管方核实；不要向本地占位 Wrangler 配置执行远程命令，也不要导出密钥。
@@ -22,6 +22,6 @@
 ## 前三阶段本地验证结果
 
 - 在独立源码快照上运行原 `main` 测试：207/207。最终工作树：`npm run install:ci`、`npm test`（217/217，零跳过）、`npm run typecheck`、`npm run lint`、`npm run build`、`npx --no-install drizzle-kit check` 通过。
-- 本次新增 `0015`（七天资源池及索引）和 `0016`（超时原因）；先按序迁移，再发布依赖这些字段的 Worker。内存数据库验证维护旧账户、订阅、AI 账本、打卡和七天收据，原字段逐项不变，外键检查通过。未改写历史迁移。
+- 本次新增 `0016`（七天资源池及索引）和 `0017`（超时原因）；先按序迁移，再发布依赖这些字段的 Worker。内存数据库验证旧账户、订阅、AI 账本、打卡、体重记录和七天收据的原字段逐项不变，外键检查通过。未改写历史迁移。
 - 本地 Chrome + Worker + 临时 D1：`tests/run-developer-release.py` 与 `tests/run-account-release.py` 通过。Free 本地基础计划和 Developer 七天 HTTP 预览对同一混合周均得到 92 / 350 kcal；客户端夹带的自动估算值不影响结果。另验证实际界面模式切换、预览不保存、确认应用后购物与历史、撤权、账户隔离及打卡。
 - 配置参考：`docs/developer-ai-quota.md`、`docs/weekly-compute-config.md`；双模式 API 和权威活动来源见 `docs/fitness-api.md`。七天资源池是逻辑隔离，本地结果不代表线上 Worker 容量。生产费率、预算、配置、迁移与真实账号均仍待授权核验；本批不提交 PR 或部署。
