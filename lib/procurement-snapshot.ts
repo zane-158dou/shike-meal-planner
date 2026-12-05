@@ -49,14 +49,14 @@ export class UserReferencePriceProvider implements ProcurementPriceProvider {
 export type ReadPublic=(resource:string,search:string)=>Promise<Response>;
 const cachesByReader=new WeakMap<ReadPublic,Map<string,{expires:number,data:unknown}>>();
 class Limit extends Error {}
-function publicReader(read:ReadPublic){
+function publicReader(read:ReadPublic,onRead?:()=>void){
   const pageCache=cachesByReader.get(read)??new Map<string,{expires:number,data:unknown}>();cachesByReader.set(read,pageCache);
   const pending=new Map<string,Promise<unknown>>();let reads=0;const deadline=Date.now()+10000;
   return (resource:string,params:Record<string,string>)=>{
     const search=new URLSearchParams(params).toString(), key=resource+'?'+search,cached=pageCache.get(key);
     if(cached&&cached.expires>Date.now())return Promise.resolve(cached.data);
     const prior=pending.get(key);if(prior)return prior;
-    if(reads>=21||Date.now()>deadline)throw new Limit();reads++;
+    if(reads>=21||Date.now()>deadline)throw new Limit();reads++;onRead?.();
     const next=(async()=>{const res=await read(resource,search);if(!res.ok)throw Error('Catalogue unavailable');
       const data:unknown=await res.json();if(pageCache.size>=128)pageCache.delete(pageCache.keys().next().value!);
       pageCache.set(key,{expires:Date.now()+30000,data});return data;})();
@@ -99,8 +99,9 @@ function freezeSnapshot<T>(value:T):T {
   }
   return value;
 }
-export async function buildPriceSnapshot(input:Basket,read:ReadPublic,now=Date.now(),generatedAt=new Date(now).toISOString(),account=''){
-  const {region,lines}=basketSchema.parse(input),get=publicReader(read),manual=new UserReferencePriceProvider(region,now);
+export async function buildPriceSnapshot(input:Basket,read:ReadPublic,now=Date.now(),options:{generatedAt?:string;account?:string;onRead?:()=>void}={}){
+  const {generatedAt=new Date(now).toISOString(),account='',onRead}=options;
+  const {region,lines}=basketSchema.parse(input),get=publicReader(read,onRead),manual=new UserReferencePriceProvider(region,now);
   let dataVersion:string|null=null;
   if(region.country==='MY'&&lines.some(l=>!l.reference&&identify(l.name).q))try{
     dataVersion=z.object({version}).parse(await get('status',{})).version;

@@ -40,7 +40,7 @@ test('bounded strategies price same set only; no fictional single store; balance
 });
 test('96 × 8 quote rows: capped 36 subsets, no private upstream values, owner hashes differ',async(t)=>{
   const b={region:my,lines:Array.from({length:96},(_,i)=>lines[i%2])};const read=official(true),stamp=new Date(now).toISOString();
-  const s=await buildPriceSnapshot(b,read,now,stamp,'ownerA');assert.notEqual(s.snapshotId,(await buildPriceSnapshot(b,read,now,stamp,'ownerB')).snapshotId);
+  const s=await buildPriceSnapshot(b,read,now,{generatedAt:stamp,account:'ownerA'});assert.notEqual(s.snapshotId,(await buildPriceSnapshot(b,read,now,{generatedAt:stamp,account:'ownerB'})).snapshotId);
   const timings:number[]=[];for(let k=0;k<12;k++){const start=performance.now(),a=await optimizeProcurement(s,input(b),false,now);timings.push(performance.now()-start);assert.equal(a.examined,36);assert.equal(a.strategies[0].plan.coverage,96);}timings.sort((a,b)=>a-b);t.diagnostic(`Node CPU+allocation wall time: 96 rows × 8 quotes, 36 subsets, 12 runs: median ${timings[6].toFixed(2)} ms, max ${timings[11].toFixed(2)} ms (excludes snapshot I/O)`);
 });
 test('plan and extra demand merge before pack rounding, not across volume or manual pricing; area is checked on every offer',async()=>{

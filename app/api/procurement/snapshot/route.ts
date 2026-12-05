@@ -14,6 +14,6 @@ export async function POST(request:Request){
       throw new ApiError('采购价格快照需要有效的 Plus 权益。基础清单可继续使用。',403,'PLUS_REQUIRED');
     const parsed=basketSchema.safeParse(await cloudBody(request,32768));
     if(!parsed.success)throw new ApiError('请核对清单、地区、币种、采价日期和计价规格。',400,'INVALID_BASKET');
-    return jsonResponse(await buildPriceSnapshot(parsed.data,readOwnedProcurement,Date.now(),undefined,owner.id));
+    return jsonResponse(await buildPriceSnapshot(parsed.data,readOwnedProcurement,Date.now(),{account:owner.id}));
   }catch(error){return errorResponse(error);}
 }

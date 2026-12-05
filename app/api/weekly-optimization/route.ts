@@ -6,7 +6,10 @@ import { constraintSchema, preferencesSchema } from '@/lib/fitness-planning-sche
 import { planningOwner, checkProfileRecipes } from '@/lib/profile-planning';
 import { weeklyOptionsSchema } from '@/lib/weekly-options';
 import { weeklyDigest } from '@/lib/weekly-proof';
-import { optimizeWeek, weeklyLimits as searchLimits } from '@/lib/weekly-optimizer';
+import { optimizeWeek, weeklyPriceNames, weeklyLimits as searchLimits } from '@/lib/weekly-optimizer';
+import {prepareWeeklyCost} from '@/lib/weekly-cost';
+import {weeklyCostInput} from '@/lib/weekly-cost-input';
+import {readOwnedProcurement} from '@/lib/owned-procurement';
 import { finishWeekly, requireWeeklyPlus, reserveWeekly, weeklyUnavailable, type WeeklyOutcome } from '@/lib/weekly-usage';
 import { ApiError, errorResponse, jsonResponse } from '@/lib/server-helpers';
 
@@ -19,7 +22,7 @@ const fitnessSchema=z.object({
   ...constraintSchema.shape,
 }).strict();
 const inputSchema=z.object({requestId:z.string().uuid().transform(s=>s.toLowerCase()),
-  preferences:preferencesSchema.extend({days:z.literal(7),people:z.literal(1)}).strict(),fitness:fitnessSchema,options:weeklyOptionsSchema}).strict();
+  preferences:preferencesSchema.extend({days:z.literal(7),people:z.literal(1)}).strict(),fitness:fitnessSchema,options:weeklyOptionsSchema,pricing:weeklyCostInput.optional()}).strict();
 const cancelled=()=>new ApiError('高级优化已取消。',408,'WEEKLY_CANCELLED');
 const timeout=()=>new ApiError('高级优化超时，请减少餐次或调整限制重试。',503,'WEEKLY_TIMEOUT');
 const unique=(a:string[])=>[...new Set(a)];
@@ -43,15 +46,18 @@ export async function POST(request:Request){
     await reserveWeekly(db,account.id,requestId,preferences.meals.length*7);
     let digest:string|null=null;
     let outcome:WeeklyOutcome='failed';
-    const start=performance.now();
+    let start=performance.now();
     try {
       if(request.signal.aborted)throw cancelled();
-      const result=await optimizeWeek(preferences,fitness,merged,dietary,request.signal);
+      const pricing=parsed.data.pricing?await prepareWeeklyCost(weeklyPriceNames(preferences,fitness,dietary),parsed.data.pricing,merged.pantry,readOwnedProcurement):undefined;
+      start=performance.now(); // Bounded network prefetch is independent of the CPU search deadline.
+      const result=optimizeWeek(preferences,fitness,merged,dietary,request.signal,pricing);
       if(request.signal.aborted)throw cancelled();
       if(performance.now()-start>searchLimits.deadlineMs)throw timeout();
       const {slots,fitnessPlan,nutritionReports,weeklyReport}=result;
       for(const {recipe} of slots)assertAllowed(recipe,preferences,context.constraints);
       checkProfileRecipes(slots.map(s=>s.recipe),preferences,dietary);
+      if(pricing)await requireWeeklyPlus(db,account.id); // Recheck after potentially slow regional lookups.
       digest=await weeklyDigest(preferences,slots,fitnessPlan,weeklyReport);
       if(request.signal.aborted)throw cancelled();
       const response=jsonResponse({slots,fitnessPlan,nutritionReports,weeklyReport});

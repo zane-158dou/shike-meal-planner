@@ -17,7 +17,7 @@ export async function POST(request:Request){
     const v=parsed.data,now=Date.now(),age=now-Date.parse(v.generatedAt);
     const stale=()=>new ApiError('清单或报价已变更，请重新核价。',409,'STALE_SNAPSHOT');
     if(age<0||age>1800000)throw stale();
-    const s=await buildPriceSnapshot(v.basket,readOwnedProcurement,now,v.generatedAt,owner.id);
+    const s=await buildPriceSnapshot(v.basket,readOwnedProcurement,now,{generatedAt:v.generatedAt,account:owner.id});
     if(v.id!==s.snapshotId)throw stale();
     let blocked=true;
     if(v.sideDish!==undefined){const [p,f]=await Promise.all([getDietaryForAccount(owner.id),getSavedFitnessConstraints(owner.id)]);
