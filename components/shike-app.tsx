@@ -748,7 +748,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               <button className="secondary" onClick={()=>download("食刻-采购清单.txt",shoppingText(ingredients,checkedSet))}><Download size={17}/>下载</button>
             </div>
           </section>
-          <PriceSnapshotPanel key={JSON.stringify([member,ingredients.map(i=>[i.id,i.quantity]),checked])} account={member} lines={ingredients.filter(i=>!checkedSet.has(i.id)).map(({name,unit,quantity})=>({name,unit,quantity}))}/>
+          <PriceSnapshotPanel key={JSON.stringify([member,ingredients.map(i=>[i.id,i.name,i.unit,i.quantity]),checked,preferences.avoid,slots.map(s=>s.recipe.id)])} account={member} menu={{minutes:slots.reduce((n,s)=>n+s.recipe.minutes,0),repeats:slots.length-new Set(slots.map(s=>s.recipe.title)).size,restricted:!!preferences.avoid.length||!!fitnessApplied}} lines={ingredients.filter(i=>!checkedSet.has(i.id)).map(({name,unit,quantity})=>({name,unit,quantity}))}/>
           <div className="shopping-layout">
             <section className="shopping-progress" aria-label="采购进度">
               <div className="progress-info"><strong>{remaining} 项待买</strong><span>已买 {completed} / {ingredients.length} 项</span></div>

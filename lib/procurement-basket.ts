@@ -12,11 +12,11 @@ export const regionSchema = z.object({country:z.enum(['MY','CN']), state:text.op
   maxAgeDays:z.number().int().min(1).max(62)}).strict().refine(r=>r.country==='CN'?(!r.area&&!r.premise&&!r.brand):
   (!r.state||malaysiaStates.includes(r.state))&&(!r.district||!!r.state&&malaysiaDistricts(r.state).includes(r.district))&&
   (!r.brand||malaysiaBrands.some(b=>b.enabled&&b.id===r.brand)), 'Unknown public region filter');
-const line = z.object({name:text, unit:text, quantity:amount, ediblePercent:z.number().min(1).max(100).optional(),
+export const procurementLineSchema = z.object({name:text, unit:text, quantity:amount, ediblePercent:z.number().min(1).max(100).optional(),
   confirmation:z.object({code, version, mode:z.enum(['bulk','pack'])}).strict().optional(),
   reference:z.object({minor:z.number().int().positive().max(10_000_000), currency:z.enum(['MYR','CNY']),
     spec:text, mode:z.enum(['bulk','pack']), date:z.string().date()}).strict().optional()}).strict();
-export const basketSchema = z.object({region:regionSchema, lines:z.array(line).min(1).max(96)}).strict().refine(
+export const basketSchema = z.object({region:regionSchema, lines:z.array(procurementLineSchema).min(1).max(96)}).strict().refine(
   b=>b.lines.every(l=>!l.reference||l.reference.currency===currencyFor(b.region.country)), 'Currency mismatch');
 export type Basket = z.infer<typeof basketSchema>;
 export type Line = Basket['lines'][number];
@@ -29,6 +29,15 @@ export function measure(spec:string){
   const m=/^\s*(\d+(?:\.\d+)?)?\s*([\p{L}]+)\s*$/u.exec(spec.normalize('NFKC').toLowerCase());
   const unit=m&&Object.hasOwn(units,m[2])&&units[m[2]], n=Number(m?.[1]??1);
   return unit&&n>0&&n<=1e6?{unit:unit[0],size:n*unit[1]}:null;
+}
+/** Before matching products, combine identical raw names and compatible dimensions from plan + extras. Never merge confirmed quotes. */
+export function aggregateDemand(items:Line[]):Line[]{
+  const grouped=new Map<string,Line>(),result:Line[]=[];
+  for(const item of items){const m=measure(item.unit),key=JSON.stringify([item.name.normalize('NFKC').trim().toLowerCase(),m?.unit??item.unit]);
+    if(item.confirmation||item.reference||item.ediblePercent!==undefined){result.push({...item});continue;}
+    const prior=grouped.get(key);if(prior){prior.quantity+=item.quantity*(m?.size??1)/(measure(prior.unit)?.size??1);}
+    else{const copy={...item};grouped.set(key,copy);result.push(copy);}
+  }return result;
 }
 export function purchase(line:Line,spec:string,mode:'bulk'|'pack',minor:number){
   const consumed=measure(line.unit), priced=measure(spec);
