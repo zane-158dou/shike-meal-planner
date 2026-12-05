@@ -6,7 +6,7 @@ scratch = os.environ.get('PI_SCRATCH_DIR') or None
 artifacts = pathlib.Path(tempfile.mkdtemp(prefix='shike-release-evidence-', dir=scratch))
 print('Screenshots:', artifacts, flush=True)
 # Weekly tests need accounts whose dietary profile and history were not changed by older suites.
-users = [(str(uuid.uuid4()), secrets.token_hex(32)) for _ in range(4)]
+users = [(str(uuid.uuid4()), secrets.token_hex(32)) for _ in range(6)]
 now = int(time.time()*1000)
 env = {k:v for k,v in os.environ.items() if not k.startswith(('SUPABASE_', 'CLOUDFLARE_', 'AI_', 'DEEPSEEK_', 'DASHSCOPE_', 'AMAP_', 'AUTH_RATE_'))}
 env.update(WRANGLER_SEND_METRICS='false', CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV='false', PYTHONUTF8='1')
@@ -64,10 +64,11 @@ with disposable_state() as work:
                 subprocess.run([sys.executable,str(root/'tests/procurement-snapshot-browser.py')],env=env,cwd=root,check=True,timeout=240)
                 sys.exit(0)  # finally/disposable_state still stop the Worker and remove the fixture
             env['SHIKE_RELEASE_ARTIFACTS']=str(artifacts)
-            scripts=(['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
-                     ['account-release-browser.py','diet-log-browser.py','weekly-browser.py'])
+            scripts=(['insights-browser.py'] if '--insights-only' in sys.argv else ['weekly-worker-benchmark.py'] if '--weekly-bench' in sys.argv else ['weekly-browser.py'] if '--weekly-only' in sys.argv else
+                     ['account-release-browser.py','diet-log-browser.py','weekly-browser.py','insights-browser.py'])
             for script in scripts:
-                env['SHIKE_RELEASE_FIXTURE']=json.dumps([base,users[2:] if script.startswith('weekly-') else users[:2]])
+                pair=users[4:] if script=='insights-browser.py' else users[2:4] if script.startswith('weekly-') else users[:2]
+                env['SHIKE_RELEASE_FIXTURE']=json.dumps([base,pair])
                 subprocess.run([sys.executable,str(root/'tests'/script)],env=env,cwd=root,check=True,timeout=240)
         finally:
             if worker.poll() is None:

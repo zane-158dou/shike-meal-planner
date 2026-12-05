@@ -78,7 +78,7 @@ export const nutritionSnapshots = sqliteTable("nutrition_snapshots", {
   formulaVersion: text("formula_version").notNull(),
   input: text("input").notNull(),
   result: text("result").notNull(),
-}, t => [index("nutrition_history_idx").on(t.accountId, t.seq)]);
+}, t => [index("nutrition_history_idx").on(t.accountId, t.seq), index('nutrition_dated_start').on(t.accountId,sql`json_extract(${t.input}, '$.startDate')`)]);
 
 const owner=()=>text('account_id').notNull().references(()=>accounts.id,{onDelete:'cascade'});
 export const mealHistory=sqliteTable('meal_history',{

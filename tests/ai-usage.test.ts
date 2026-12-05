@@ -129,6 +129,11 @@ test('subscription precedence at admission: invalid, expired, future, cancelled,
     const e=await reserve(); assert.equal(db.prepare('SELECT subscription_tier AS tier FROM ai_usage WHERE id=?').get(e.id)?.tier,expected);
     await settle(e,undefined,null,'failure');
   }
+  db.exec("INSERT INTO payment_orders VALUES('fixture-paid','user','test','plus',1,'CNY','paid',1,2,NULL,1); UPDATE subscriptions SET source_order_id='fixture-paid' WHERE account_id='user'");
+  for(const [orderStatus,tier] of [['paid','plus'],['refunded','free']]){
+    db.prepare("UPDATE payment_orders SET status=? WHERE id='fixture-paid'").run(orderStatus);
+    const e=await reserve();assert.equal(db.prepare('SELECT subscription_tier AS tier FROM ai_usage WHERE id=?').get(e.id)?.tier,tier);await settle(e,undefined,null,'failure');
+  }
   db.exec('DELETE FROM subscriptions');
   const many=await Promise.allSettled(Array.from({length:4},()=>reserve()));
   assert.equal(many.filter(r=>r.status==='fulfilled').length,3);
@@ -263,4 +268,36 @@ test('impossible totals and unsafe measured spend never release money as zero',a
   await settle(await reserve(),undefined,readTokenUsage({total_tokens:Number.MAX_SAFE_INTEGER}),'AI_INVALID_PLAN');
   assert.equal(db.prepare('SELECT reserved_cost_e8 FROM ai_usage').get()?.reserved_cost_e8,null);
   await assert.rejects(reserve({tokens:1}),{code:'AI_COST_BUDGET_LIMIT'});
+});
+
+test('consumer floors protect Free and Plus in both directions without raising shared capacity',async t=>{
+ const {db,reserve,settle,close}=await fixture();t.after(close);
+ const config={AI_DAILY_REQUEST_LIMIT:'4',AI_FREE_RESERVED_DAILY_REQUESTS:'1',AI_PLUS_RESERVED_DAILY_REQUESTS:'1'};
+ Object.assign(process.env,config);t.after(()=>{for(const k of Object.keys(config))delete process.env[k]});
+ db.prepare("INSERT INTO subscriptions VALUES('other','plus','active',1,?,NULL,1)").run(Date.now()+3600000);
+ for(const [busy,protectedId] of [['other','user'],['user','other']]){
+   for(let i=0;i<3;i++)await settle(await reserve({accountId:busy}),undefined,null,'failed');
+   await assert.rejects(reserve({accountId:busy}),{code:'AI_TIER_CAPACITY_LIMIT'});
+   await settle(await reserve({accountId:protectedId}),undefined,null,'ok');
+   await assert.rejects(reserve({accountId:protectedId}),{code:'AI_CONSUMER_POOL_LIMIT'});
+   db.exec('DELETE FROM ai_usage');
+ }
+ // A cancelled subscription does not retain priority; a test Plus grant alone is not a paid tier either.
+ db.exec("UPDATE subscriptions SET status='cancelled';INSERT INTO account_capability_grants VALUES('other','plus_testing_access',0,NULL,NULL)");
+ for(let i=0;i<3;i++)await settle(await reserve(),undefined,null,'failed');
+ await assert.rejects(reserve({accountId:'other'}),{code:'AI_TIER_CAPACITY_LIMIT'});
+ assert.throws(()=>getDeveloperPoolPolicy({AI_DAILY_REQUEST_LIMIT:'3',AI_FREE_RESERVED_DAILY_REQUESTS:'3',AI_PLUS_RESERVED_DAILY_REQUESTS:'1'}),{code:'AI_USAGE_UNAVAILABLE'});
+});
+
+test('platform concurrency spans pools and providers, expires with lease; per-provider cap permits manual fallback',async t=>{
+ const {db,reserve,settle,close}=await fixture();t.after(close);
+ const config={AI_DEVELOPER_POOL_ENABLED:'true',AI_GLOBAL_CONCURRENT_LIMIT:'1',AI_DEEPSEEK_DAILY_REQUEST_LIMIT:'1'};
+ Object.assign(process.env,config);t.after(()=>{for(const k of Object.keys(config))delete process.env[k]});
+ grant(db,'other');await reserve();
+ await assert.rejects(reserve({accountId:'other',provider:'qwen'}),{code:'AI_GLOBAL_CONCURRENT_LIMIT'});
+ db.exec('UPDATE ai_usage SET lease_until=0');
+ await assert.rejects(reserve({accountId:'other'}),{code:'AI_PROVIDER_POOL_LIMIT'});
+ await settle(await reserve({accountId:'other',provider:'qwen'}),undefined,null,'ok');
+ process.env.AI_GLOBAL_CONCURRENT_LIMIT='0';await assert.rejects(reserve({provider:'qwen'}),{code:'AI_GLOBAL_CONCURRENT_LIMIT'});
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM ai_usage').get()?.n,2);
 });

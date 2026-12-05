@@ -6,10 +6,11 @@ export const PLAN_LIMITS={free:{daily:3,monthly:10,concurrent:1},plus:{daily:20,
 export type Tier=keyof typeof PLAN_LIMITS;
 export const NOW_MS_SQL="CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)";
 // Commercial truth: a subscription supersedes the legacy/manual grant, even after expiration/refund.
-export const EFFECTIVE_TIER_SQL=`COALESCE((SELECT CASE WHEN s.tier='plus' AND s.status IN ('active','trialing') AND s.starts_at<=${NOW_MS_SQL} AND s.ends_at>${NOW_MS_SQL} THEN 'plus' ELSE 'free' END FROM subscriptions s WHERE s.account_id=a.id),CASE WHEN a.membership='plus' THEN 'plus' ELSE 'free' END)`;
-const paidPlus=`(${EFFECTIVE_TIER_SQL}='plus' AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.account_id=a.id AND s.source_order_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_orders o WHERE o.id=s.source_order_id AND o.account_id=a.id AND o.status='paid')))`;
+export const EFFECTIVE_TIER_SQL=`COALESCE((SELECT CASE WHEN s.tier='plus' AND s.status IN ('active','trialing') AND s.starts_at<=${NOW_MS_SQL} AND s.ends_at>${NOW_MS_SQL}
+  AND (s.source_order_id IS NULL OR EXISTS (SELECT 1 FROM payment_orders o WHERE o.id=s.source_order_id AND o.account_id=a.id AND o.status='paid'))
+  THEN 'plus' ELSE 'free' END FROM subscriptions s WHERE s.account_id=a.id),CASE WHEN a.membership='plus' THEN 'plus' ELSE 'free' END)`;
 // For Plus-only product gates, not AI quota tier or billing. Alias the verified owner as `a`.
-export const EFFECTIVE_PLUS_SQL=`(${paidPlus} OR ${PLUS_TEST_ACTIVE_SQL})`;
+export const EFFECTIVE_PLUS_SQL=`(${EFFECTIVE_TIER_SQL}='plus' OR ${PLUS_TEST_ACTIVE_SQL})`;
 
 type PoolPolicy=ReturnType<typeof getDeveloperPoolPolicy>;
 const quotaDay = "date('now','+8 hours')";
@@ -43,9 +44,10 @@ export async function membershipView(db:D1Database,id:string,pool:PoolPolicy){
     SELECT o.*,coalesce(c.used,0) commercialUsed,coalesce(c.reserved,0) commercialReserved,
       coalesce(p.used,0) used,coalesce(p.dayUsed,0) dayUsed,coalesce(p.reserved,0) reserved,coalesce(p.dayReserved,0) dayReserved,(SELECT coalesce(sum(concurrent),0) FROM counts) concurrent,(SELECT min(lease) FROM counts) lease,
       coalesce(p.attempts,0) attempts,p.knownTokens,coalesce(p.unknownTokens,0) unknownTokens,
-      CASE WHEN o.dev THEN pool.devRequests ELSE (SELECT count(*) FROM ai_usage WHERE day=${quotaDay} AND usage_pool='consumer') END poolRequests,
+      CASE WHEN o.dev THEN pool.devRequests ELSE (SELECT count(*) + max(0, (CASE o.tier WHEN 'plus' THEN ? ELSE ? END) -
+        count(*) FILTER(WHERE subscription_tier=(CASE o.tier WHEN 'plus' THEN 'free' ELSE 'plus' END))) FROM ai_usage WHERE day=${quotaDay} AND usage_pool='consumer') END poolRequests,
       pool.*
-    FROM owner o CROSS JOIN pool LEFT JOIN counts c ON c.usage_pool='consumer' LEFT JOIN counts p ON p.usage_pool=CASE WHEN o.dev THEN 'developer' ELSE 'consumer' END`).bind(id).first<{
+    FROM owner o CROSS JOIN pool LEFT JOIN counts c ON c.usage_pool='consumer' LEFT JOIN counts p ON p.usage_pool=CASE WHEN o.dev THEN 'developer' ELSE 'consumer' END`).bind(id,pool.freeReserve,pool.plusReserve).first<{
     role:'user'|'admin';tier:Tier;state:string|null;starts:number|null;ends:number|null;grantExpiry:number|null;dev:number;test:number;plus:number;now:number;transition:number|null;lease:number|null;commercialUsed:number;commercialReserved:number;used:number;reserved:number;dayUsed:number;dayReserved:number;concurrent:number;poolRequests:number; attempts:number;knownTokens:number|null;unknownTokens:number;
     globalRequests:number;globalKnown:number;globalExposure:number;devRequests:number;devKnown:number;devExposure:number}>();
   if(!row)throw new Error('Membership unavailable');

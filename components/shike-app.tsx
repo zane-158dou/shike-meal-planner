@@ -22,6 +22,7 @@ import { FitnessPanel } from "./fitness-panel";
 import { AppearanceSettings } from "./appearance-settings";
 import { WeeklyResults,weeklyDataValid,type WeeklyResult,type WeeklyReport } from './weekly-results';
 import { DietLogPanel } from './diet-log-panel';
+import { InsightsPanel } from './insights-panel';
 import { buildFitnessPlan, type FitnessProfile, type FitnessPlan } from "@/lib/fitness";
 import { FitnessResults, ReportDetails, PortionEditor, type Reports } from './fitness-results';
 import type { TokenUsage } from "@/lib/ai-usage";
@@ -688,6 +689,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
           </section>
           <DietLogPanel account={member} startDate={startDate} slots={orderedSlots}/>
+          <InsightsPanel key={member??'guest'} account={member}/>
           <section className="menu-section" aria-labelledby="menu-heading">
             <div className="section-heading">
               <div><h2 id="menu-heading" ref={menuHeading} tabIndex={-1}>我的菜单</h2><p>{preferences.people} 人 · {preferences.days} 天 · {slots.length} 餐</p></div>
