@@ -30,6 +30,15 @@ export function measure(spec:string){
   const unit=m&&Object.hasOwn(units,m[2])&&units[m[2]], n=Number(m?.[1]??1);
   return unit&&n>0&&n<=1e6?{unit:unit[0],size:n*unit[1]}:null;
 }
+/** Before matching products, combine identical raw names and compatible dimensions from plan + extras. Never merge confirmed quotes. */
+export function aggregateDemand(items:Line[]):Line[]{
+  const grouped=new Map<string,Line>(),result:Line[]=[];
+  for(const item of items){const m=measure(item.unit),key=JSON.stringify([item.name.normalize('NFKC').trim().toLowerCase(),m?.unit??item.unit]);
+    if(item.confirmation||item.reference||item.ediblePercent!==undefined){result.push({...item});continue;}
+    const prior=grouped.get(key);if(prior){prior.quantity+=item.quantity*(m?.size??1)/(measure(prior.unit)?.size??1);}
+    else{const copy={...item};grouped.set(key,copy);result.push(copy);}
+  }return result;
+}
 export function purchase(line:Line,spec:string,mode:'bulk'|'pack',minor:number){
   const consumed=measure(line.unit), priced=measure(spec);
   if(!consumed||!priced||consumed.unit!==priced.unit||(line.ediblePercent!==undefined&&consumed.unit!=='g'))return null;
