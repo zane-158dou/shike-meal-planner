@@ -6,6 +6,7 @@ import { preferencesSchema, recipeSchema, mealName } from '@/lib/fitness-plannin
 import { optimizeRecipe } from '@/lib/nutrition-optimizer';
 import { DEFAULT_DEEPSEEK_MODEL, planTokenBudget, readTokenUsage, type TokenUsage } from "@/lib/ai-usage";
 import { reserveSharedCall, settleSharedCall } from "@/lib/ai-usage-store";
+import { measuredEstimate, modelRateSnapshot } from '@/lib/ai-model-cost';
 import {confirmedMemory} from '@/lib/food-memory';
 import { fetchPlanProvider } from '@/lib/ai-usage-provider';
 import { ApiError, errorResponse, jsonResponse, readJson, runtimeSecret, stringField } from "@/lib/server-helpers";
@@ -26,6 +27,9 @@ export async function POST(request: Request) {
   let providerResult: Record<string, unknown> | undefined;
   let usage: TokenUsage | null = null;
   let outcome = "UPSTREAM_UNAVAILABLE";
+  let cards: ReturnType<typeof modelRateSnapshot> = [];
+  let dispatchMs: number | null = null;
+  let audit: {provider: 'deepseek' | 'qwen'; feature: 'plan' | 'fitness'} | undefined;
   async function planResponse() {
     const body = await readJson(request);
     const preferenceResult = preferencesSchema.safeParse(body.preferences);
@@ -77,6 +81,10 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     if (!budget) throw new ApiError('规划输入过长，请精简备注或减少餐次。', 413, 'AI_INPUT_BUDGET');
     if (sharedCredential) usageEntry = await reserveSharedCall({ accountId: account!.id, model, provider, tokens: budget.inputAllowance + budget.maxOutputTokens,
       requestId: body.requestId === undefined ? undefined : stringField(body.requestId,36), planId: body.planId === undefined ? undefined : stringField(body.planId,36) });
+    if (usageEntry) {
+      audit = {provider, feature: fitnessPlan ? 'fitness' : 'plan'};
+      cards = modelRateSnapshot(await runtimeSecret('AI_MODEL_RATE_CARDS_JSON'));
+    }
     providerResult = await fetchPlanProvider(provider,endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -91,7 +99,7 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     }, failure => {
       providerResult = failure;
       usage = readTokenUsage(failure.usage);
-    });
+    }, () => { dispatchMs = Date.now(); });
     usage = readTokenUsage(providerResult.usage);
     const choices = Array.isArray(providerResult.choices) ? providerResult.choices : [];
     const choice = choices[0] as { message?: { content?: unknown }; finish_reason?: string } | undefined;
@@ -159,7 +167,10 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     response = errorResponse(error);
   }
   if (usageEntry) {
-    try { await settleSharedCall(usageEntry, providerResult, usage, outcome); }
+    try {
+      const estimate = audit && dispatchMs !== null ? measuredEstimate(cards, audit.provider, providerResult?.model, dispatchMs, usage) : null;
+      await settleSharedCall(usageEntry, providerResult, usage, outcome, audit && {feature:audit.feature, dispatched:dispatchMs !== null, estimate});
+    }
     catch { return errorResponse(new ApiError('AI 规划暂不可用，可先使用本地菜谱。',503,'AI_USAGE_UNAVAILABLE')); }
   }
   return response;

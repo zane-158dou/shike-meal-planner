@@ -21,6 +21,11 @@ export function getDeveloperPoolPolicy(bindings: object) {
   const concurrent = integer(bindings,'AI_DEVELOPER_CONCURRENT_LIMIT') ?? 5;
   const daily = integer(bindings,'AI_DEVELOPER_DAILY_REQUEST_LIMIT') ?? 50;
   const consumer = integer(bindings,'AI_DAILY_REQUEST_LIMIT') ?? 100;
+  const plusReserve=integer(bindings,'AI_PLUS_RESERVED_DAILY_REQUESTS') ?? 0;
+  const freeReserve=integer(bindings,'AI_FREE_RESERVED_DAILY_REQUESTS') ?? 0;
+  if(plusReserve>consumer || freeReserve>consumer-plusReserve)throw invalid();
+  const globalConcurrent=integer(bindings,'AI_GLOBAL_CONCURRENT_LIMIT');
+  const providerDaily={deepseek:integer(bindings,'AI_DEEPSEEK_DAILY_REQUEST_LIMIT'),qwen:integer(bindings,'AI_QWEN_DAILY_REQUEST_LIMIT')};
   const combined = consumer + (enabled ? daily : 0);
   if (!Number.isSafeInteger(combined)) throw invalid();
   const global = integer(bindings,'AI_GLOBAL_HARD_DAILY_REQUEST_LIMIT') ?? combined;
@@ -32,5 +37,5 @@ export function getDeveloperPoolPolicy(bindings: object) {
     const perCall = rate * PLAN_TOKEN_LIMITS.total;
     if (!Number.isSafeInteger(perCall) || !Number.isSafeInteger(perCall * Math.min(global,combined))) throw invalid();
   }
-  return {enabled, concurrent, daily, consumer, global, budget, developerBudget, rate};
+  return {enabled, concurrent, daily, consumer, global, budget, developerBudget, rate, plusReserve, freeReserve, globalConcurrent, providerDaily};
 }
