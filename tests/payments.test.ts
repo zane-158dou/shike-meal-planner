@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createPendingOrder, paymentCatalog, settleNotification, type PaymentAdapter } from '../lib/payments.ts';
+import { createPendingOrder, paymentCatalog, settleNotification, type ProviderRecord, type PaymentAdapter } from '../lib/payments.ts';
 import { POST as orders } from '../app/api/payments/orders/route.ts';
 import { POST as webhook } from '../app/api/payments/webhook/route.ts';
 
@@ -21,7 +21,7 @@ function fixture(t: {after(fn: () => void): void}) {
   const raw = new Uint8Array([1,2,3]), headers = new Headers();
   let calls = 0;
   const notice = {eventId:'event', orderId:'', transactionId:'txn'};
-  const record: Awaited<ReturnType<PaymentAdapter['lookupOrder']>> = {orderId:'', transactionId:'txn', appId:'app',merchantId:'merchant', productId:product.id, amountMinor:123, currency:'CNY',status:'paid', paidAt:null};
+  const record: ProviderRecord = {orderId:'', transactionId:'txn', appId:'app',merchantId:'merchant', productId:product.id, amountMinor:123, currency:'CNY',status:'paid', paidAt:null};
   const adapter:PaymentAdapter = {provider:'test', merchantId:'merchant', appId:'app',
     async createCheckout() { throw new Error('Checkout is not part of settlement'); },
     async verifyNotification(bytes,h) {if (bytes !== raw || h !== headers) throw new Error('Invalid signature'); return notice;},
@@ -36,9 +36,9 @@ function fixture(t: {after(fn: () => void): void}) {
     order:(id=notice.orderId) => sql.prepare('SELECT * FROM payment_orders WHERE id=?').get(id)!};
 }
 
-test('both public POSTs fail closed without an adapter or prices', async () => {
-  assert.equal(paymentCatalog.length,0);
-  for (const post of [orders,webhook]) {const res = await post(); assert.equal(res.status,503);
+test('both public POSTs fail closed without configured credentials', async () => {
+  assert.equal(paymentCatalog[0].amountMinor,799);
+  for (const post of [orders,webhook]) {const res = await post(new Request("https://shike.example", {method:"POST"})); assert.equal(res.status,503);
     assert.equal(((await res.json()) as {code:string}).code,'PAYMENTS_UNCONFIGURED'); assert.equal(res.headers.get('Cache-Control'),'no-store');}
 });
 
@@ -85,4 +85,33 @@ test('same event cannot pay another order; unique transaction conflict rolls bac
   assert.equal(await f.settle(),'ignored'); f.notice.eventId='another'; await assert.rejects(f.settle(), /UNIQUE/);
   assert.equal(f.order().status,'pending'); assert.equal(f.sql.prepare("SELECT * FROM subscriptions WHERE account_id='b'").get(),undefined);
   assert.equal(f.sql.prepare('SELECT * FROM payment_events').all().length,1);
+});
+
+test('a delayed signed lookup can grant once without using optional seller payout time', async t => {
+  const f = fixture(t);
+  await f.create();
+  f.sql.exec('UPDATE payment_orders SET expires_at=0');
+  f.record.paidAt=null;
+  assert.equal(await f.settle(),'recorded');
+  assert.equal(f.order().status,'paid');
+  const sub=f.sub()!;
+  assert.equal(Number(sub.ends_at)-Number(sub.starts_at),product.periodMs);
+  f.record.status='closed';
+  f.notice.eventId='closed';
+  assert.equal(await f.settle(),'recorded');
+  assert.equal(f.order().status,'refunded');
+  assert.equal(f.sub()!.status,'cancelled');
+});
+
+test('simultaneous checkout requests reuse a pending order and honor active membership', async t => {
+  const f=fixture(t);
+  const {reservePlusOrder}=await import('../lib/payments.ts');
+  const [first,second]=await Promise.all([reservePlusOrder(f.db,'alipay-vibe-sandbox','a'),reservePlusOrder(f.db,'alipay-vibe-sandbox','a')]);
+  assert.ok(first);
+  assert.equal(first.id,second?.id);
+  assert.equal(first.amount_minor,799);
+  f.sql.exec("INSERT INTO subscriptions VALUES ('a','plus','active',0,9999999999999,NULL,0)");
+  assert.equal(await reservePlusOrder(f.db,'alipay-vibe-sandbox','a'),undefined);
+  f.sql.exec("UPDATE subscriptions SET status='expired'");
+  assert.equal((await reservePlusOrder(f.db,'alipay-vibe-sandbox','a'))?.id,first.id);
 });

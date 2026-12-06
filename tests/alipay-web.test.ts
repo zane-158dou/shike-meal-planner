@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign, verify } from 'node:crypto';
+import test from 'node:test';
+import { AlipayWeb } from '../lib/alipay-web.ts';
+import { shikePlus } from '../lib/payments.ts';
+
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const client = new AlipayWeb({
+  mode: 'sandbox', appId: '2026000000000001', merchantId: '2088000000000001',
+  privateKey: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
+  publicKey: publicKey.export({ format: 'pem', type: 'spki' }).toString(),
+  origin: 'http://127.0.0.1:3000',
+});
+
+test('PC and H5 use the signed Alipay web product and the fixed Plus price', async () => {
+  const order = { id: 'shike-test-order', productId: shikePlus.id, amountMinor: shikePlus.amountMinor, currency: shikePlus.currency, expiresAt: Date.now() + 900_000 };
+  assert.equal(order.amountMinor, 799);
+  assert.equal(shikePlus.periodMs, 30 * 86400_000);
+  for (const device of ['desktop', 'mobile'] as const) {
+    const checkout = new URL((await client.createCheckout(order, device)).checkoutUrl);
+    assert.equal(checkout.hostname, 'openapi-sandbox.dl.alipaydev.com');
+    assert.equal(checkout.searchParams.get('method'), 'alipay.trade.page.pay');
+    const biz = JSON.parse(checkout.searchParams.get('biz_content')!);
+    assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
+    assert.equal(biz.total_amount, '7.99');
+    assert.equal(biz.out_trade_no, order.id);
+    assert.equal(checkout.searchParams.get('notify_url'), null);
+    const signature = checkout.searchParams.get('sign')!;
+    checkout.searchParams.delete('sign');
+    const payload = Array.from(checkout.searchParams).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => k + '=' + v).join('&');
+    assert.equal(verify('RSA-SHA256', Buffer.from(payload), publicKey, Buffer.from(signature, 'base64')), true);
+  }
+});
+
+test('verifies the exact signed query JSON, and accepts a successful result without seller payout time', async t => {
+  const response = '{ "code":"10000", "out_trade_no":"shike-test-order","trade_no":"2026000000123","trade_status":"TRADE_SUCCESS","total_amount":"7.99" }';
+  const signature = sign('RSA-SHA256', Buffer.from(response), privateKey).toString('base64');
+  const envelope = '{"alipay_trade_query_response":' + response + ',"sign":"' + signature + '"}';
+  const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(envelope));
+  const result = await client.lookupOrder('shike-test-order');
+  assert.equal(result.status, 'paid');
+  assert.equal(result.paidAt, null);
+  upstream.mock.mockImplementation(async () => new Response(envelope.replace('7.99', '0.01')));
+  await assert.rejects(client.lookupOrder('shike-test-order'), /signature/);
+});
+
+test('requires authentic Alipay webhook fields and the configured seller identity', async () => {
+  const form = { app_id: client.appId, seller_id: client.merchantId, out_trade_no: 'test-order', trade_no: '2026000000123',
+    total_amount: '7.99', notify_type: 'trade_status_sync', notify_id: 'test-notice', trade_status: 'TRADE_SUCCESS' };
+  function notice(fields: typeof form) {
+    const values = Object.entries(fields).sort(([a],[b])=>a<b?-1:1).map(([k,v])=>k+'='+v).join('&');
+    const signature = sign('RSA-SHA256', Buffer.from(values), privateKey).toString('base64');
+    return new URLSearchParams({ ...fields, sign_type: 'RSA2', sign: signature });
+  }
+  const headers = new Headers({ 'Content-Type':'application/x-www-form-urlencoded' });
+  const verifyNotice = (params: URLSearchParams) => client.verifyNotification(new TextEncoder().encode(params.toString()), headers);
+  const signed = notice(form);
+  assert.equal((await verifyNotice(signed)).amountMinor, 799);
+  signed.append('total_amount', '0.01');
+  await assert.rejects(verifyNotice(signed), /Duplicate/);
+  await assert.rejects(verifyNotice(notice({ ...form, seller_id:'2088000000000002' })), /Unrecognized/);
+});

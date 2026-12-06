@@ -48,3 +48,5 @@ yarn-error.log*
 # Dedicated procurement local state and Python bytecode
 /procurement/.wrangler/
 /procurement/__pycache__/
+/.alipay-sandbox.json
+/.alipay-sandbox.*

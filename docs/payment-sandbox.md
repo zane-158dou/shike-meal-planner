@@ -1,6 +1,8 @@
-# Payment readiness: local simulation only
+# Historical local payment simulation
 
-**Decision: no real checkout.** Neither a successful redirect nor a fixture can write a Sites membership. The deployed orders and webhook handlers still unconditionally return `503 PAYMENTS_UNCONFIGURED`; the production catalog is empty. No environment value installs a production adapter.
+For the official Vibe Pay integration and onboarding, see [Alipay web checkout](alipay-web-pay.md). This page records the earlier isolated fixture release.
+
+**Decision at that release: no real checkout.** Neither a successful redirect nor a fixture can write a Sites membership. The deployed orders and webhook handlers still unconditionally return `503 PAYMENTS_UNCONFIGURED`; the production catalog is empty. No environment value installs a production adapter.
 
 ## Public documentation verified for this review
 
