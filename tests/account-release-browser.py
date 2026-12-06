@@ -85,15 +85,16 @@ with sync_playwright() as pl:
  test('ordinary local generation autosaves',generation)
  def check():
   btn(p,'查看清单').click();cb=p.locator('.ingredient-row input').first
-  with p.expect_response(lambda r:'/api/history' in r.url and r.request.method=='POST') as pending: cb.check()
+  with p.expect_response(lambda r:'/api/history' in r.url and r.request.method=='POST') as pending: cb.click()
   assert pending.value.ok;rows=api(p,0,'history')['items'];assert len(rows)==1 and rows[0]['version']>=2;assert len(api(p,0,'history?id='+rows[0]['id'])['snapshot']['checked'])==1
  def fav():
+  btn(p,'管理菜单').click()
   with p.expect_response(lambda r:'/api/history' in r.url and r.request.method=='POST') as rr:btn(p,'收藏菜谱组合').click()
   assert rr.value.ok;assert len(api(mobile,0,'history?favorites=1')['items'])==1 and not api(q,1,'history?favorites=1')['items']
  test('combo favorite synced and isolated',fav)
  test('checked item persists as version',check)
  def restore():
-  btn(mobile,'计划历史与收藏').click();btn(mobile,'最新详情').click();expect(mobile.get_by_role('region',name='版本详情')).to_be_visible();layout(mobile);snap(mobile,'390-history');btn(mobile,'恢复此版本').click();expect(mobile.get_by_text('已同步',exact=True)).to_be_visible();r=api(mobile,0,'history')['items'];assert len(r)==2;assert api(mobile,0,'history?id='+r[0]['id'])['snapshot']['checked']==api(mobile,0,'history?id='+r[1]['id'])['snapshot']['checked'];btn(mobile,'查看清单').click();mobile.get_by_label('显示已买到').check();expect(mobile.locator('.ingredient-row.done')).to_have_count(1)
+  btn(mobile,'计划历史与收藏').click();btn(mobile,'最新详情').click();expect(mobile.get_by_role('region',name='版本详情')).to_be_visible();layout(mobile);snap(mobile,'390-history');btn(mobile,'恢复此版本').click();expect(mobile.get_by_text('已同步',exact=True)).to_be_visible();r=api(mobile,0,'history')['items'];assert len(r)==2;assert api(mobile,0,'history?id='+r[0]['id'])['snapshot']['checked']==api(mobile,0,'history?id='+r[1]['id'])['snapshot']['checked'];btn(mobile,'查看清单').click();btn(mobile,'已买').click();expect(mobile.locator('.ingredient-row.done')).to_have_count(1)
  test('fresh device restore and checked UI',restore)
  def isolation():
   assert api(q,1,'history')['items']==[];a=api(p,0,'history')['items'][0]['id'];r=q.request.get(base+'/api/history?id='+a,headers={'X-Shike-Expected-Account':users[1][0]}); assert r.status==404,r.status;b=btn(q,'计划历史与收藏');b.focus();b.press('Enter');expect(q.get_by_text('没有符合条件的记录。')).to_be_visible();snap(q,'320-history');layout(q);q.keyboard.press('Escape');expect(b).to_be_focused()
@@ -133,6 +134,26 @@ with sync_playwright() as pl:
   with g.expect_response(lambda r:r.url.endswith('/api/account-data') and r.request.method=='POST') as rr:agree.click()
   assert rr.value.ok and rr.value.json()['status']=='complete';g.reload();expect(btn(g,'查看导入预览')).to_be_visible();assert len(posts)==1 and len(api(g,0,'history')['items'])==before+1;c.close()
  test('guest plan and shopping without account',guest)
+ def first_meal_from_library():
+  first=page(0,390)
+  nav=first.get_by_role('navigation',name='手机导航')
+  btn(nav,'食谱').click()
+  btn(first,'番茄鸡蛋盖饭').click()
+  dialog=first.get_by_role('dialog')
+  btn(dialog,'加入计划').click()
+  day=dialog.get_by_label('用餐日期').input_value()
+  dialog.get_by_label('餐次',exact=True).select_option('午餐')
+  with first.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST' and r.request.post_data_json['action']=='save') as saved:
+   btn(dialog,'加入这餐').click()
+   first.wait_for_function("() => !document.querySelector('dialog[open]') || document.querySelector('dialog[open] [role=alert]')")
+   assert not dialog.get_by_role('alert').count(),dialog.get_by_role('alert').all_text_contents()
+  assert saved.value.ok,saved.value.text()
+  expect(first).to_have_url(re.compile('#plan$'))
+  snapshot=api(first,0,'history?id='+saved.value.json()['id'])['snapshot']
+  assert snapshot['startDate']==day and snapshot['preferences']['meals']==['午餐'] and len(snapshot['slots'])==1
+  assert snapshot['slots'][0]['recipe']['title']=='番茄鸡蛋盖饭' and snapshot['shopping']
+  first.context.close()
+ test('first recipe creates and syncs a single meal for the chosen date',first_meal_from_library)
  fp=page(0,1366);btn(fp,'账户').click()
  def setnum(name,value):fp.locator('[name="'+name+'"]:visible').fill(str(value))
  def diet():
@@ -143,6 +164,18 @@ with sync_playwright() as pl:
   with fp.expect_response(lambda r:r.url.endswith('/api/profile') and r.request.method=='PUT') as rr:btn(fp,'保存饮食档案').click()
   assert rr.value.ok and api(mobile,0,'profile')['dietary']['hard']['allergies']==['花生'];assert not api(q,1,'profile')['dietary']
  test('dietary hard limits saved on device A read on device B',diet)
+ def first_meal_respects_allergies():
+  fresh=page(0,390)
+  history=api(fresh,0,'history')['items']
+  btn(fresh.get_by_role('navigation',name='手机导航'),'食谱').click()
+  btn(fresh,'花生酱香蕉吐司').click()
+  dialog=fresh.get_by_role('dialog')
+  btn(dialog,'加入计划').click()
+  btn(dialog,'加入这餐').click()
+  expect(dialog.get_by_role('alert')).to_contain_text('不符合饮食限制')
+  assert api(fresh,0,'history')['items']==history
+  fresh.context.close()
+ test('a conflicting meal shows an error and leaves account history intact',first_meal_respects_allergies)
  def fitness():
   import datetime
   btn(fp,'健身档案').click()

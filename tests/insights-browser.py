@@ -42,5 +42,5 @@ with sync_playwright() as pl:
     p.route('**/api/diet-insights?*',lambda r:r.abort(),times=1);region.get_by_role('button',name='刷新洞察').click();expect(region).to_contain_text('暂时无法读取');region.get_by_role('button',name='刷新洞察').click();expect(region).to_contain_text('打卡 2/30 天')
     switch(1);p.evaluate("new BroadcastChannel('shike:session-changed').postMessage('changed')");p.evaluate("window.dispatchEvent(new Event('focus'))");expect(entry).to_have_attribute('aria-expanded','false');entry.click();expect(region).to_contain_text('原始打卡与导出仍可使用');expect(region.get_by_role('table')).to_have_count(0)
     p.set_viewport_size({'width':390,'height':844});region.screenshot(path=str(out/'insights-free-switch.png'));assert ctx.request.get(base+'/api/diet-logs?date='+today,headers={'X-Shike-Expected-Account':users[1][0]}).json()=={'records':[]}
-    assert ctx.request.get(base+'/api/weight-records?end='+today,headers={'X-Shike-Expected-Account':users[1][0]}).json()=={'records':[]}
+    assert ctx.request.get(base+'/api/weight-records?zone=Asia%2FTokyo&end='+today,headers={'X-Shike-Expected-Account':users[1][0]}).json()=={'records':[]}
     browser.close();print('PASS real Worker: 7/30/90, oldest boundary, weight entry, redacted download, mobile/desktop, retry, account switch and Free isolation')

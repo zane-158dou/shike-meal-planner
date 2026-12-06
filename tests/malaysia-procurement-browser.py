@@ -218,7 +218,7 @@ class ProcurementBrowser(unittest.TestCase):
         p=self.open();self.malaysia(p)
         p.get_by_role('button',name=re.compile(r'^\d+ 项待买$')).click()
         pending=p.locator('.ingredient-row input:not(:checked)')
-        for _ in range(pending.count()): pending.first.check()
+        for _ in range(pending.count()): pending.first.click()
         expect(pending).to_have_count(0)
         button(p,'添加食材').click();p.get_by_label('食材',exact=True).fill('菠菜');button(p,'添加').click()
         button(p,'查找适合的采购门店').click()

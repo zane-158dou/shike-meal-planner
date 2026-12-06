@@ -75,7 +75,7 @@ with sync_playwright() as pl:
     for width,height in [(320,568),(375,812),(390,844),(430,932),(768,1024),(1280,800),(1440,900),(1920,1080)]:
         screenshot(p,'weekly-preview-'+str(width)+'.png',width,height,preview_region.get_by_text('基础规划 VS 高级优化',exact=True))
     with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as saved: btn(f,'确认并应用餐单').click()
-    assert saved.value.ok,saved.value.text();id=saved.value.json()['id'];applied=region(p,'已应用的七天优化报告');expect(applied).to_be_visible();expect(p.get_by_label('当前菜单人数')).to_be_disabled();assert snapshot(p,0,id)['weeklyReport']==result['weeklyReport']
+    assert saved.value.ok,saved.value.text();id=saved.value.json()['id'];applied=region(p,'已应用的七天优化报告');expect(applied).to_be_visible();btn(p,'管理菜单').click();expect(p.get_by_label('当前菜单人数')).to_be_disabled();assert snapshot(p,0,id)['weeklyReport']==result['weeklyReport']
     denied=free.request.post(url,headers={'Origin':base,'X-Shike-Expected-Account':users[1][0]},data={**body,'requestId':str(uuid.uuid4())});assert denied.status==403,denied.text()
     btn(p,'查看清单').click();expect(p.locator('.ingredient-row').first).to_be_visible()
     p.get_by_text('Plus · 采购价格快照',exact=True).click();pp=p.locator('details').filter(has=p.get_by_text('Plus · 采购价格快照',exact=True)).first;pp.get_by_role('combobox').first.select_option('CN')

@@ -43,7 +43,7 @@ with sync_playwright() as pw:
         for w,h in [(390,844),(1280,900)]:
             p.set_viewport_size({'width':w,'height':h});section.scroll_into_view_if_needed();assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');p.screenshot(path=str(art/f'advanced-basket-{w}.png'))
         # Only these two user-added rows remain to buy. Exercise a real two-step substitution, not client mocks.
-        for _ in range(p.locator('.ingredient-row input:not(:checked)').count()):p.locator('.ingredient-row input:not(:checked)').first.check()
+        for _ in range(p.locator('.ingredient-row input:not(:checked)').count()):p.locator('.ingredient-row input:not(:checked)').first.click()
         for name,quantity in [('西兰花','500'),('胡萝卜','50')]:
             p.get_by_role('button',name='添加食材',exact=True).click();form=p.locator('.add-item-form');form.get_by_label('食材').fill(name);form.get_by_label('数量').fill(quantity);form.get_by_label('单位').fill('g');form.get_by_role('button',name='添加',exact=True).click()
         p.get_by_text('Plus · 采购价格快照',exact=True).click();panel.get_by_role('combobox').first.select_option('CN')

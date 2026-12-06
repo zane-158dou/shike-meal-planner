@@ -27,6 +27,7 @@ class SharingTests(unittest.TestCase):
                     p.add_init_script('if (!localStorage.getItem("shike.workspace.v1")) localStorage.setItem("shike.workspace.v1",' + json.dumps(json.dumps(fixture)) + ');')
                     p.goto(BASE)
                     expect(p.locator('.save-status')).to_have_text('计划保存在此设备')
+                    p.get_by_role('button', name='管理菜单', exact=True).click()
                     p.get_by_role('button', name='保存与分享', exact=True).click()
                     d = p.get_by_role('dialog')
                     def click(name): d.get_by_role('button', name=name, exact=True).click()
