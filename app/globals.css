@@ -295,12 +295,6 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .shopping-layout, .map-layout { display: grid; gap: var(--space-lg); align-items: start; }
 .shopping-heading { margin-bottom: 12px; }
 .shopping-heading p { margin-top: 2px; }
-@media (max-width: 767px) and (max-height: 700px) {
-  .view-shopping .workspace main { padding-block-start: 12px; }
-  .view-shopping .module-nav { margin-bottom: 6px; padding-bottom: 0; border-bottom: 0; }
-  .view-shopping .shopping-heading { margin-bottom: 6px; }
-  .view-shopping .shopping-heading h1 { font-size: 1.25rem; }
-}
 .shopping-summary { margin-block-end: 10px; }
 .shopping-summary progress { height: 5px; margin: 5px 0 0; background: var(--rule); }
 .shopping-summary progress::-webkit-progress-bar { background: var(--rule); }
@@ -319,6 +313,15 @@ progress::-webkit-progress-bar { background: var(--surface); }
 progress::-webkit-progress-value { background: var(--primary); }
 progress::-moz-progress-bar { background: var(--primary); }
 .shopping-toolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-sm); }
+@media (max-width: 767px) and (max-height: 700px) {
+  .view-shopping .workspace main { padding-block-start: 6px; }
+  .view-shopping .module-nav { margin-bottom: 6px; padding-bottom: 0; border-bottom: 0; }
+  .view-shopping .shopping-heading { margin-bottom: 6px; }
+  .view-shopping .shopping-summary { margin-block-end: 4px; }
+  .view-shopping .shopping-summary progress { margin-block-start: 2px; }
+  .view-shopping .shopping-toolbar { margin-bottom: 4px; }
+  .view-shopping .shopping-heading h1 { font-size: 1.25rem; }
+}
 .check-label { display: inline-flex; align-items: center; gap: var(--space-sm); min-height: var(--tap); cursor: pointer; font-size: .875rem; }
 .ingredient-group + .ingredient-group { margin-top: var(--space-lg); }
 .ingredient-group h2 {
