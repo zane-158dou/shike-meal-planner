@@ -15,6 +15,10 @@ weekly = '/api/weekly-optimization'
 spoof = {'role':'admin','isDeveloper':True,'membership':'plus','capabilities':['developer_access','plus_testing_access','ai_quota_exempt']}
 
 def btn(p, text): return p.get_by_role('button',name=text,exact=True)
+
+def open_planner(p):
+    btn(p.get_by_role('navigation',name='手机导航',exact=True),'规划').click()
+
 def select_user(c, name):
     c.clear_cookies()
     if name:
@@ -132,6 +136,9 @@ with sync_playwright() as pw:
     with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as base_saved:
         btn(f,'本地生成并替换当前计划').click()
     assert base_saved.value.ok,base_saved.value.text();initial_history=ok(api(p,'dev','/api/history'))['items'];assert initial_history
+    expect(p.get_by_role('heading',name='健身菜单',exact=True)).to_be_visible()
+    open_planner(p)
+    btn(p.get_by_role('navigation',name='规划功能',exact=True),'健身饮食').click()
     btn(f,'高级营养优化 · PLUS').click()
     with p.expect_response(lambda r:r.url==base+weekly) as result:btn(f,'生成七天优化预览').click()
     preview=ok([result.value.status,result.value.json()]);body=result.value.request.post_data_json
@@ -166,7 +173,11 @@ with sync_playwright() as pw:
     membership(p,'dev',False,False,'free');denied(compute(p,'dev'),403,'PLUS_REQUIRED')
     m=membership(paid,'paid',False,True,'plus');assert m['status']=='active' and m['source']=='subscription';assert len(ok(compute(paid,'paid'))['slots'])==7
     # Same browser storage, different genuine session. Verify both DOM and owner-bound data.
-    select_user(both.context,'ordinary');both.goto(base);expect(both.locator('[aria-label="托管 AI 额度"]:visible').first).to_contain_text('今日剩余 AI 次数：0 / 3');expect(badge(both)).to_have_count(0)
+    select_user(both.context,'ordinary')
+    both.goto(base)
+    open_planner(both)
+    expect(both.locator('[aria-label="托管 AI 额度"]:visible').first).to_contain_text('今日剩余 AI 次数：0 / 3')
+    expect(badge(both)).to_have_count(0)
     assert ok(api(both,'ordinary','/api/history'))['items']==[];assert api(both,'ordinary','/api/history?id='+record)[0]==404
     denied(api(both,'both','/api/membership'),401,'AUTH_REQUIRED')
     assert sql('SELECT count(*) n FROM ai_usage')[0]['n']==3, 'Unexpected admitted upstream attempt'
