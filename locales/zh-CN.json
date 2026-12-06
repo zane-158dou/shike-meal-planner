@@ -1,0 +1,20 @@
+{
+  "common": {"language":"语言","retry":"重试","skip":"跳到主要内容","home":"食刻首页","brand":"食刻","cancel":"取消","save":"保存","close":"关闭"},
+  "navigation": {"primary":"主要导航","mobile":"手机导航","plan":"今日","planner":"规划","shopping":"采购","records":"记录","mine":"我的","plannerTools":"规划功能","shoppingTools":"采购功能","recordsTools":"记录功能","routine":"日常排餐","fit":"健身饮食","recipes":"菜谱库","list":"采购清单","map":"附近门店","dietLog":"饮食打卡","insights":"饮食洞察"},
+  "authentication": {"expired":"登录已过期，请重新登录。"},
+  "mealPlanner": {"fitnessMenu":"健身菜单","todayMenu":"今天的菜单","myMenu":"我的菜单","intro":"安排用餐","introDetail":"选好人数和餐次，就能一起生成菜单与采购清单。","explanation":"搭配思路","preferences":"用餐偏好","closePreferences":"关闭用餐偏好","breakfast":"早餐","lunch":"午餐","dinner":"晚餐","balanced":"家常均衡","protein":"高蛋白","vegetarian":"素食","quick":"快捷省时"},
+  "plannerControls": {"meals":"餐次","diet":"饮食偏好","summary":"{people} 人 · {days} 天 · {meals} 餐","manage":"管理菜单","startDate":"开始日期","menuPeople":"当前菜单人数","people":"{count} 人","share":"保存与分享","favorite":"收藏菜谱组合","remaining":"{count} 项待买","allReady":"食材已备齐","viewList":"查看清单","newMenu":"安排新菜单","replan":"重新排餐","log":"记饮食","loadingFitness":"正在读取健身档案…","aiRequest":"AI 用餐需求","aiExample":"例如：这周做三顿清淡晚餐，少洗锅，食材尽量复用。","planning":"正在规划…","generateAI":"AI 定制计划","generateLocal":"本地菜谱规划","pending":"正在生成新菜单，当前计划仍可查看。","privacy":"使用 AI 时会将用餐需求与偏好发送给所选模型。","optimizationReport":"已应用的七天优化报告"},
+  "shellCopy": {"startDate":"计划开始日期","closeSettings":"关闭设置","account":"账户与偏好","signIn":"登录食刻","localFavorites":"本机收藏","backups":"设置与备份","listFile":"食刻-采购清单.txt","listCopied":"采购清单已复制。","listDownloaded":"已改为下载清单文件。","mapSearch":"采购搜索","chooseLocation":"选择采购位置","sampleLocation":"示例位置 · 点此更换","chooseLocationHelp":"定位或手动选择","useLocation":"用当前位置","locating":"定位中…","currentLocation":"当前位置","keyword":"门店关键词","keywordExample":"超市、市场或门店名","radius":"搜索半径","range":"搜索范围","withinKm":"{km} 公里内","search":"搜索","searchIn":"在{provider}搜索","storeTypes":"门店类型","mapDisclaimer":"门店信息来自地图服务，具体商品库存与价格以实际门店为准。分类建议不代表食品认证。","findingStores":"正在查找门店…","findHelp":"点击搜索或选择门店类型，查看附近门店。","noStores":"没有找到「{keyword}」门店。试试扩大范围或换个关键词。","travelMode":"出行方式","walk":"步行","car":"驾车","bus":"公交","ride":"骑行","directions":"导航","directionsTo":"导航到{name}","viewMap":"在地图查看","externalMap":"可通过外部地图查看位置。"},
+  "recipes": {"title":"我的食谱","counts":"{count} 道家常菜","personalCount":"{count} 份个人菜谱","empty":"没有找到食谱","searchTip":"试试其他菜名、食材或分类。","clear":"清除筛选"},
+  "grocery": {"list":"采购清单"},
+  "maps": {"nearby":"附近门店","nearbyProvider":"{provider}附近门店","hide":"收起地图","show":"查看嵌入地图","fullscreen":"全屏查看地图","exitFullscreen":"退出全屏","malaysia":"马来西亚采购","local":"附近采购","malaysiaDetail":"按地区查门店，按地址导航","localDetail":"按采购位置选择地图服务","live":"地图实时搜索","location":"设置采购位置","closeLocation":"关闭位置设置","stores":"{count} 家","keywords":["超市","生鲜超市","菜市场","果蔬店"]},
+  "fitness": {},
+  "nutrition": {},
+  "foodLog": {},
+  "insights": {},
+  "subscription": {},
+  "payment": {"resultTitle":"支付宝付款结果","loading":"正在查询订单状态…","reference":"订单号 {order}","retry":"重新查询","back":"返回食刻","startInShike":"请从食刻的会员页面发起付款或查看最近订单。","pending":"支付宝尚未确认付款。付款后可以重新查询。","paid":"付款已确认，Plus 会员已开通。","cancelled":"支付宝已关闭这笔订单。","expired":"这笔订单已过期。","failed":"这笔付款需要人工核对，请保留订单号。","refunded":"这笔订单已全额退款。","signIn":"请先返回食刻并登录购买时使用的账号，再查询订单。","notFound":"当前账户下未找到此订单。","checking":"订单正在核对中。","unavailable":"暂时无法核对订单，请稍后重新查询。"},
+  "profile": {"title":"我的食刻","description":"管理档案、收藏和账户权益。"},
+  "settings": {"title":"高级设置","appearance":"外观","ai":"AI 规划","map":"地图服务","data":"计划备份","metaTitle":"食刻 · 好好吃饭，顺路采购","metaDescription":"用中式家常菜谱或 AI 安排用餐计划，汇总采购清单，再按采购地点用高德或 Google Maps 查找附近门店。"},
+  "errors": {"profile":"无法读取账户偏好，暂不能规划。","localeSave":"已切换此设备的语言，但未能保存到账户。","request":"请求失败，请重试。"}
+}

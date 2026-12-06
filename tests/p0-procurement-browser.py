@@ -8,7 +8,7 @@ base, _ = json.loads(os.environ['SHIKE_RELEASE_FIXTURE']); assert re.fullmatch(r
 out=Path(os.environ['SHIKE_RELEASE_ARTIFACTS'])
 with sync_playwright() as pw:
     b=pw.chromium.launch(channel=os.environ.get('SHIKE_BROWSER_CHANNEL') or None)
-    ctx=b.new_context(viewport={'width':390,'height':844},service_workers='block');p=ctx.new_page()
+    ctx=b.new_context(locale='zh-CN', viewport={'width':390,'height':844},service_workers='block');p=ctx.new_page()
     quoted=[]; failing=[False]
     def route(r):
         u=urlsplit(r.request.url)

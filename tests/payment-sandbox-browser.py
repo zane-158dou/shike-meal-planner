@@ -19,7 +19,7 @@ with subprocess.Popen(['node', 'payment-sandbox/server.mjs'], cwd=root, stdout=s
         assert origin.startswith('http://127.0.0.1:')
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=args.chromium)
-            page = browser.new_page(viewport={'width': 390, 'height': 844}, service_workers='block')
+            page = browser.new_page(locale='zh-CN', viewport={'width': 390, 'height': 844}, service_workers='block')
             page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
             page.goto(origin)
             page.get_by_label('本地终端一次性登录码').fill(token)

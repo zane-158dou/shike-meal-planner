@@ -134,6 +134,13 @@
       "when": 1796472601145,
       "tag": "0018_fitness_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796561451810,
+      "tag": "0019_account_locales",
+      "breakpoints": true
     }
   ]
 }

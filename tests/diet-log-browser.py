@@ -29,7 +29,7 @@ def open_panel(p):
 with sync_playwright() as pl:
     browser = pl.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None,args=['--disable-background-networking','--no-proxy-server'])
     def page(i=None,width=390):
-        c=browser.new_context(viewport={'width':width,'height':844},timezone_id='Asia/Tokyo',service_workers='block')
+        c=browser.new_context(locale='zh-CN',viewport={'width':width,'height':844},timezone_id='Asia/Tokyo',service_workers='block')
         c.route('**/*',lambda route:route.continue_() if route.request.url.startswith(base+'/') else route.abort())
         if i is not None:
             c.add_cookies([{'name':'__Host-shike_session','value':users[i][1],'domain':'127.0.0.1','path':'/','secure':True,'httpOnly':True,'sameSite':'Strict'}])

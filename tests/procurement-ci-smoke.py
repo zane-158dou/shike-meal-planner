@@ -7,7 +7,7 @@ static = '--static' in sys.argv[2:]
 base = f'http://127.0.0.1:{port}'
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-    ctx = browser.new_context(viewport={'width':375,'height':667}, service_workers='block')
+    ctx = browser.new_context(locale='zh-CN', viewport={'width':375,'height':667}, service_workers='block')
     forbidden = []
     def only_local(route):
         req = route.request

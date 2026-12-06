@@ -11,7 +11,7 @@ def btn(el, name): return el.get_by_role('button', name=name, exact=True)
 
 with sync_playwright() as pl:
     browser = pl.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None, args=['--disable-background-networking','--no-proxy-server'])
-    ctx=browser.new_context(viewport={'width':1280,'height':900},service_workers='block')
+    ctx=browser.new_context(locale='zh-CN', viewport={'width':1280,'height':900},service_workers='block')
     ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
     ctx.add_cookies([dict(name='__Host-shike_session',value=token,domain='127.0.0.1',path='/',secure=True,httpOnly=True,sameSite='Strict')])
     p=ctx.new_page();p.set_default_timeout(12000);p.goto(base)

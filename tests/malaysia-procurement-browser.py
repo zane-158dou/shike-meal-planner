@@ -27,7 +27,7 @@ class ProcurementBrowser(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
 
     def open(self, fragment='map', failure=None, denied=False):
-        ctx = self.browser.new_context(viewport={'width':390,'height':844}, device_scale_factor=1,
+        ctx = self.browser.new_context(locale='zh-CN', viewport={'width':390,'height':844}, device_scale_factor=1,
             service_workers='block', geolocation={'latitude':3.139,'longitude':101.687},
             permissions=[] if denied else ['geolocation'])
         self.addCleanup(ctx.close)

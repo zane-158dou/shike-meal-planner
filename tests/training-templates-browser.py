@@ -6,7 +6,7 @@ base, users = json.loads(os.environ['SHIKE_RELEASE_FIXTURE'])
 assert re.fullmatch(r'http://127\.0\.0\.1:\d+', base)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None, args=['--no-proxy-server'])
-    ctx = browser.new_context(service_workers='block', viewport={'width':390,'height':844})
+    ctx = browser.new_context(locale='zh-CN',service_workers='block', viewport={'width':390,'height':844})
     ctx.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base+'/') else route.abort())
     p = ctx.new_page(); p.set_default_timeout(20000)
     writes = []; p.on('request', lambda r: writes.append(r.url) if r.method not in ('GET','HEAD','OPTIONS') else None)

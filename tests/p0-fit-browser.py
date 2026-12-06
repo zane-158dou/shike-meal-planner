@@ -31,7 +31,7 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None,args=['--no-proxy-server'])
     prohibited=[]; writes=[]
     def device(width):
-        c=browser.new_context(viewport={'width':width,'height':844},service_workers='block')
+        c=browser.new_context(locale='zh-CN', viewport={'width':width,'height':844},service_workers='block')
         c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
         p=c.new_page();p.set_default_timeout(20000)
         def watch(r):

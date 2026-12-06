@@ -8,6 +8,7 @@ import {membershipSchema} from './membership-panel';
 import {WeeklyResults,type WeeklyResult} from './weekly-results';
 import {emptyCostDraft,parseCostDraft,WeeklyCostControls} from './weekly-cost-controls';
 import type {WeeklyCostInput} from '@/lib/weekly-cost-input';
+import {useI18n} from '@/components/i18n-provider';
 import s from './weekly.module.css';
 export type WeeklyBridge={account:string|null|undefined;current:()=>boolean;revision:number;apply:(r:WeeklyResult,p:Preferences,f:FitnessProfile,id:string,signal:AbortSignal)=>Promise<void>;validate:(r:WeeklyResult,p:Preferences)=>boolean};
 type Props=WeeklyBridge & {sourcePeriod?:{days:number;end:string};prefs:Preferences;fitness:FitnessProfile;ready:boolean;equipment:string;pantry:string;likes:string[];dislikes:string[]};
@@ -47,6 +48,7 @@ function WeeklyAccountPanel(props:Props){
  </div><WeeklyRequest key={JSON.stringify([account,revision,fitness,prefs,options,ready,access.plus,pricing!==null,pricing])} {...props} pricing={pricing??undefined} options={options} allowed={!!account&&access.plus&&ready&&pricing!==null}/></section>;
 }
 function WeeklyRequest({account,current,fitness,prefs,options,pricing,allowed,apply,validate}:Props & {options:WeeklyOptions|null;pricing?:WeeklyCostInput;allowed:boolean}){
+ const {locale}=useI18n();
  const flight=useRef<AbortController|null>(null),[pending,wait]=useState(false),[result,preview]=useState<WeeklyResult|null>(null),[error,fail]=useState('');
  useEffect(()=>()=>{flight.current?.abort()},[]);
  const requestId=useRef<string|null>(null);
@@ -55,18 +57,20 @@ function WeeklyRequest({account,current,fitness,prefs,options,pricing,allowed,ap
    const c=new AbortController();flight.current=c;wait(true);preview(null);fail('');
    const live=()=>flight.current===c&&!c.signal.aborted&&current();
    try{
-     const res=await fetch('/api/weekly-optimization',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json','X-Shike-Expected-Account':account},signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),body:JSON.stringify({requestId:requestId.current??=crypto.randomUUID(),preferences:prefs,fitness,options,pricing})});
+     const res=await fetch('/api/weekly-optimization',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json','X-Shike-Expected-Account':account,'X-Shike-Locale':locale},signal:AbortSignal.any([c.signal,AbortSignal.timeout(60000)]),body:JSON.stringify({requestId:requestId.current??=crypto.randomUUID(),preferences:prefs,fitness,options,pricing})});
      const d=await res.json().catch(()=>null) as (WeeklyResult & {error?:string;code?:string})|null;if(!live())return;
      if(!res.ok){
        // Keep the operation ID when settlement is uncertain. A definitive duplicate
        // ends recovery; only another deliberate click starts a new computation.
        if(typeof d?.code==='string' && d.code!=='WEEKLY_UNAVAILABLE')requestId.current=null;
        const seconds=res.headers.get('Retry-After');
-       throw Error((typeof d?.error==='string'?d.error:'无法生成餐单，请检查权益及约束。')+(seconds&&/^\d+$/.test(seconds)?` 请在 ${seconds} 秒后重试。`:''));
+       const fallback=locale==='en'?'Could not generate a plan. Check your membership and settings.':'无法生成餐单，请检查权益及约束。';
+       const retry=seconds&&/^\d+$/.test(seconds)?(locale==='en'?` Try again in ${seconds} seconds.`:` 请在 ${seconds} 秒后重试。`):'';
+       throw Error((typeof d?.error==='string'?d.error:fallback)+retry);
      }
-     if(!d||!validate(d,prefs))throw Error('优化结果不完整，未更改原计划。');
+     if(!d||!validate(d,prefs))throw Error(locale==='en'?'The result was incomplete. Your original plan was not changed.':'优化结果不完整，未更改原计划。');
      requestId.current=null;preview(d);
-   }catch(e){if(live())fail(e instanceof TypeError?'网络中断，请重试。':(e as Error).message)}
+   }catch(e){if(live())fail(e instanceof TypeError?(locale==='en'?'The network connection was interrupted. Try again.':'网络中断，请重试。'):(e as Error).message)}
    finally{if(live())wait(false);if(flight.current===c)flight.current=null}
  }
  const applyId=useRef<string|null>(null);
