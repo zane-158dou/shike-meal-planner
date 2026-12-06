@@ -1,4 +1,5 @@
 import { CHINESE_RECIPES } from "./chinese-recipes.ts";
+import { categoryLabel, englishUnit, groceryMessages, type DisplayLocale } from "../locales/grocery/messages.ts";
 
 /**
  * 食刻的可审阅本地菜谱规划器。
@@ -432,11 +433,12 @@ export function mergeShoppingItems(items:ShoppingItem[]):ShoppingItem[]{
   return groupShoppingRows(items,new Set()).map(({id,name,quantity,unit,category,recipes})=>({id,name,quantity,unit,category,recipes}));
 }
 
-export function formatQuantity(quantity: number, unit: string): string {
-  if (!Number.isFinite(quantity)) return "待确认";
+export function formatQuantity(quantity: number, unit: string, locale: DisplayLocale = "zh-CN"): string {
+  if (!Number.isFinite(quantity)) return groceryMessages[locale].unknownQuantity;
   if (unit === "g" && quantity >= 1000) return `${rounded(quantity / 1000)} kg`;
   if (unit === "ml" && quantity >= 1000) return `${rounded(quantity / 1000)} L`;
   const normalized = rounded(quantity);
+  if (locale === "en") return unit ? `${normalized} ${englishUnit(unit, normalized)}` : String(normalized);
   return `${normalized}${["g", "ml", "kg", "L"].includes(unit) ? " " : ""}${unit}`;
 }
 
@@ -456,13 +458,14 @@ export function reconcileShoppingChecks(previous: ShoppingItem[], next: Shopping
   return { retained, increased, removed };
 }
 
-export function shoppingText(items: ShoppingItem[], checked: Set<string> = new Set()): string {
-  const lines = ["食刻 · 食材采购清单", "用量为菜谱备料量，请按实际包装和家中余量调整。", ""];
+export function shoppingText(items: ShoppingItem[], checked: Set<string> = new Set(), locale: DisplayLocale = "zh-CN"): string {
+  const { textTitle, textNote } = groceryMessages[locale];
+  const lines = [textTitle, textNote, ""];
   for (const category of CATEGORIES) {
     const group = items.filter((item) => item.category === category);
     if (!group.length) continue;
-    lines.push(category);
-    group.forEach((item) => lines.push(`${checked.has(item.id) ? "[x]" : "[ ]"} ${item.name} · ${formatQuantity(item.quantity, item.unit)}`));
+    lines.push(categoryLabel(category, locale));
+    group.forEach((item) => lines.push(`${checked.has(item.id) ? "[x]" : "[ ]"} ${item.name} · ${formatQuantity(item.quantity, item.unit, locale)}`));
     lines.push("");
   }
   return lines.join("\n");

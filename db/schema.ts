@@ -50,6 +50,11 @@ export const accounts = sqliteTable("auth_accounts", {
   check("auth_membership", sql`${t.membership} in ('free','plus')`),
 ]);
 
+export const accountLocales = sqliteTable('account_locales', {
+  accountId: text('account_id').notNull().primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  locale: text('locale', { enum: ['en', 'zh-CN'] }).notNull(),
+}, t => [check('account_locale_supported', sql`${t.locale} IN ('en','zh-CN')`)]);
+
 export const sessions = sqliteTable("auth_sessions", {
   tokenHash: text("token_hash").primaryKey(),
   accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),

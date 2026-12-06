@@ -74,7 +74,7 @@ def main():
                     except OSError:time.sleep(.25)
                 else:raise RuntimeError('Local Worker unavailable')
                 with sync_playwright() as pw:
-                    browser=pw.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL','chrome'),args=['--disable-background-networking','--no-proxy-server']);ctx=browser.new_context(timezone_id='Asia/Kuala_Lumpur',service_workers='block')
+                    browser=pw.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL','chrome'),args=['--disable-background-networking','--no-proxy-server']);ctx=browser.new_context(locale='zh-CN', timezone_id='Asia/Kuala_Lumpur',service_workers='block')
                     blocked=[]
                     def local_only(r):
                         if r.request.url.startswith(base+'/'):r.continue_()

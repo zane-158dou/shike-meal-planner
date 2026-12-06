@@ -72,5 +72,5 @@ if __name__ == '__main__':
     url=os.environ['SHIKE_E2E_URL'];assert urlsplit(url).hostname in ('localhost','127.0.0.1','::1')
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None,args=['--disable-background-networking','--no-proxy-server'])
-        ctx=browser.new_context(service_workers='block',has_touch=True);ctx.route('**/*',lambda r:r.continue_() if urlsplit(r.request.url).netloc==urlsplit(url).netloc else r.abort())
+        ctx=browser.new_context(locale='zh-CN',service_workers='block',has_touch=True);ctx.route('**/*',lambda r:r.continue_() if urlsplit(r.request.url).netloc==urlsplit(url).netloc else r.abort())
         page=ctx.new_page();page.goto(url);run(page);browser.close()

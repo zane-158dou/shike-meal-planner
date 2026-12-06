@@ -11,7 +11,8 @@ import {costName,prepareWeeklyCost} from '@/lib/weekly-cost';
 import {weeklyCostInput} from '@/lib/weekly-cost-input';
 import {readOwnedProcurement} from '@/lib/owned-procurement';
 import { finishWeekly, requireWeeklyPlus, reserveWeekly, weeklyUnavailable, WeeklyLimitError, type WeeklyOutcome } from '@/lib/weekly-usage';
-import { ApiError, errorResponse, jsonResponse } from '@/lib/server-helpers';
+import { ApiError, jsonResponse } from '@/lib/server-helpers';
+import { aiErrorResponse, aiRequestLocale, type AiLocale } from '@/lib/ai-locale-server';
 
 export const dynamic='force-dynamic';
 const fitnessSchema=z.object({
@@ -29,7 +30,9 @@ const timeout=()=>new ApiError('高级优化超时，请减少餐次或调整限
 const unique=(a:string[])=>[...new Set(a)];
 
 export async function POST(request:Request){
+  let locale: AiLocale = 'zh-CN';
   try {
+    locale=aiRequestLocale(request);
     const account=await cloudAccount(request);
     if(request.headers.get('x-shike-expected-account')!==account.id)throw new ApiError('账号已切换，请刷新后重试。',401,'AUTH_REQUIRED');
     const db=await cloudDb();await requireWeeklyPlus(db,account.id);
@@ -73,8 +76,8 @@ export async function POST(request:Request){
       throw e;
     }finally{await finishWeekly(db,account.id,requestId,outcome,digest);}
   }catch(e){
-    if(e instanceof ApiError && e.code==='AUTH_REQUIRED')return errorResponse(new ApiError('请登录后使用高级营养优化。',401,'AUTH_REQUIRED'));
-    const response=errorResponse(e instanceof ApiError?e:weeklyUnavailable());
+    if(e instanceof ApiError && e.code==='AUTH_REQUIRED')return aiErrorResponse(new ApiError('请登录后使用高级营养优化。',401,'AUTH_REQUIRED'),locale);
+    const response=aiErrorResponse(e instanceof ApiError?e:weeklyUnavailable(),locale);
     if(e instanceof WeeklyLimitError && e.retryAfter!==null)response.headers.set('Retry-After',String(e.retryAfter));
     return response;
   }

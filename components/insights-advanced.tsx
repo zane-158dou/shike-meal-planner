@@ -2,6 +2,7 @@
 import {createContext,useContext,useState,type ReactNode} from 'react';
 import type {InsightsReport} from '@/lib/diet-insights';
 import {exportLines,show,weeklyVersion} from '@/lib/insights-presentation';
+import {useI18n} from '@/components/i18n-provider';
 const macros=['kcal','protein','carbs','fat'] as const;
 function Share({r}:{r:InsightsReport}){const [nutrition,setNutrition]=useState(false),[consent,confirm]=useState(false),[msg,setMsg]=useState('');const lines=exportLines(r,nutrition);
  function download(url:string,file:string){const a=document.createElement('a');a.href=url;a.download='SHIKE-Insights.'+file;a.click();}
@@ -17,10 +18,33 @@ export function WeeklyCacheScope({children}:{children:ReactNode}){
  function save(key:string,value:string){set(old=>new Map([...old,[key,value] as const].slice(-8)));}
  return <Cache.Provider value={{entries,save}}>{children}</Cache.Provider>;
 }
-function Weekly({account,r}:{account:string;r:InsightsReport}){const [consent,set]=useState(false),[err,error]=useState(''),[busy,wait]=useState(false);
- const cache=useContext(Cache)!,version=weeklyVersion(r),text=cache.entries.get(version);
- async function run(){if(!consent||busy||text)return;wait(true);try{const res=await fetch('/api/diet-insights/explain',{method:'POST',headers:{'Content-Type':'application/json','X-Shike-Expected-Account':account},body:JSON.stringify({consent:true,version,requestId:crypto.randomUUID(),end:r.window.end,zone:r.window.zone}),signal:AbortSignal.timeout(70000)});const v=await res.json() as {explanation:string;error?:string};if(!res.ok)throw Error(v.error);cache.save(version,v.explanation);error('');}catch(e){error(e instanceof Error?e.message:'AI 暂不可用。');}finally{wait(false);}}
- return <details><summary>可选 AI 周报</summary><label><input type="checkbox" checked={consent} onChange={e=>set(e.target.checked)}/>我同意将本周记录天数、可比较天数及蛋白质均值发送给 DeepSeek；按账号 AI 次数及 Token 记账。</label><button type="button" disabled={!consent||busy||!!text||!r.recordedDays} onClick={()=>void run()}>生成 AI 饮食洞察</button><p role="status">{busy?'正在读取周报…':text||err}</p></details>;}
+function Weekly(props:{account:string;r:InsightsReport}){
+ const {locale}=useI18n();
+ return <WeeklyExplanation key={JSON.stringify([props.account,locale])} {...props} locale={locale}/>;
+}
+function WeeklyExplanation({account,r,locale}:{account:string;r:InsightsReport;locale:'zh-CN'|'en'}){
+ const [consent,set]=useState(false),[err,error]=useState(''),[busy,wait]=useState(false);
+ const cache=useContext(Cache)!,version=weeklyVersion(r),cacheKey=JSON.stringify([account,version,locale]),text=cache.entries.get(cacheKey);
+ const copy=locale==='en' ? {
+   title:'Optional AI weekly summary',consent:'I agree to send this week’s recorded days, comparable days, and average protein to DeepSeek. This counts toward my account’s AI request and token usage.',
+   generate:'Generate AI food insights',pending:'Generating the weekly summary…',unavailable:'AI is temporarily unavailable.',
+ } : {
+   title:'可选 AI 周报',consent:'我同意将本周记录天数、可比较天数及蛋白质均值发送给 DeepSeek；按账号 AI 次数及 Token 记账。',
+   generate:'生成 AI 饮食洞察',pending:'正在读取周报…',unavailable:'AI 暂不可用。',
+ };
+ async function run(){
+   if(!consent||busy||text)return;
+   wait(true);error('');
+   try {
+     const res=await fetch('/api/diet-insights/explain',{method:'POST',headers:{'Content-Type':'application/json','X-Shike-Expected-Account':account,'X-Shike-Locale':locale},body:JSON.stringify({consent:true,version,requestId:crypto.randomUUID(),end:r.window.end,zone:r.window.zone}),signal:AbortSignal.timeout(70000)});
+     const v=await res.json() as {explanation:string;error?:string};
+     if(!res.ok){error(v.error||copy.unavailable);return;}
+     cache.save(cacheKey,v.explanation);
+   } catch {error(copy.unavailable);}
+   finally {wait(false);}
+ }
+ return <details><summary>{copy.title}</summary><label><input type="checkbox" checked={consent} onChange={e=>set(e.target.checked)}/>{copy.consent}</label><button type="button" disabled={!consent||busy||!!text||!r.recordedDays} onClick={()=>void run()}>{copy.generate}</button><p role="status">{busy?copy.pending:text||err}</p></details>;
+}
 function WeightTrend({r}:{r:InsightsReport}){
  const days=r.days.slice(-30),values=days.flatMap(d=>[d.weight.kg,d.weight.sevenDayMean].filter((v):v is number=>v!==null));
  if(!values.length)return <p>最近 {days.length} 天没有可显示的体重测量；不使用身体档案补值。</p>;

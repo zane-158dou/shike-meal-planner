@@ -21,3 +21,17 @@ test('简洁版保留步骤，健身版优先显示实际营养',()=>{
   assert.ok(simple.includes(RECIPES[0].steps[0]));assert.ok(!simple.includes('【分类采购清单】'));
   assert.ok(fitness.indexOf('能量 未知')<fitness.indexOf('食材：'));
 });
+
+test('favorites retain their original export language, IDs, and offline text on backup restore',()=>{
+  const storage=memoryStorage();
+  const checkedId=model.shopping[0].items[0].id, checkKey='a-b';
+  restoreShareArchive(storage,{favorites:[{id:'legacy',model,style:'classic'},
+    {id:'english',model,style:'warm',locale:'en',offlineText:'Saved snapshot: '+model.meals[0].title}],checks:{[checkKey]:[checkedId]}});
+  const archive=readShareArchive(storage);
+  assert.equal(archive.favorites[0].locale,undefined);
+  assert.match(archive.favorites[0].offlineText!,/多日饮食计划/);
+  assert.equal(archive.favorites[1].locale,'en');
+  assert.equal(archive.favorites[1].offlineText,'Saved snapshot: '+model.meals[0].title);
+  assert.deepEqual(archive.favorites.map(f=>f.id),['legacy','english']);
+  assert.deepEqual(archive.checks,{[checkKey]:[checkedId]});
+});

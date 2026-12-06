@@ -7,7 +7,7 @@ art=pathlib.Path(os.environ['SHIKE_RELEASE_ARTIFACTS']); url=base+'/api/procurem
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None,args=['--disable-background-networking','--no-proxy-server'])
     for i in (1,0):
-        ctx=browser.new_context(viewport={'width':390,'height':844},service_workers='block');ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
+        ctx=browser.new_context(locale='zh-CN',viewport={'width':390,'height':844},service_workers='block');ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
         ctx.add_cookies([dict(name='__Host-shike_session',value=users[i][1],domain='127.0.0.1',path='/',secure=True,httpOnly=True,sameSite='Strict')])
         p=ctx.new_page();p.goto(base);p.set_default_timeout(20000)
         if i==1:

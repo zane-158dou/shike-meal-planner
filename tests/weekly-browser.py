@@ -37,7 +37,7 @@ def screenshot(p,name,width,height,anchor):
 with sync_playwright() as pl:
     browser=pl.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None,args=['--disable-background-networking','--no-proxy-server'])
     def page(i,width):
-        c=browser.new_context(viewport={'width':width,'height':844},service_workers='block');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
+        c=browser.new_context(locale='zh-CN', viewport={'width':width,'height':844},service_workers='block');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
         c.add_cookies([{'name':'__Host-shike_session','value':users[i][1],'domain':'127.0.0.1','path':'/','secure':True,'httpOnly':True,'sameSite':'Strict'}])
         p=c.new_page();p.on('dialog',lambda d:d.accept());p.set_default_timeout(15000);p.goto(base);expect(btn(p,'计划历史与收藏')).to_be_enabled();return p
     free=page(1,320);f=wizard(free,1);btn(f,'经济实惠').click();expect(btn(f,'生成七天优化预览')).to_be_disabled()

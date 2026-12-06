@@ -3,36 +3,34 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { useI18n } from '@/components/i18n-provider';
 import s from '../../../components/membership-panel.module.css';
 
-const statusMessages: Record<string, string> = {
-  pending: '支付宝尚未确认付款。付款后可以重新查询。',
-  paid: '付款已确认，Plus 会员已开通。',
-  cancelled: '支付宝已关闭这笔订单。',
-  expired: '这笔订单已过期。',
-  failed: '这笔付款需要人工核对，请保留订单号。',
-  refunded: '这笔订单已全额退款。',
-};
-const loadingMessage = '正在查询订单状态…';
+const statuses = ['pending', 'paid', 'cancelled', 'expired', 'failed', 'refunded'] as const;
+type OrderMessage = typeof statuses[number] | 'signIn' | 'notFound' | 'checking' | 'unavailable';
+function knownStatus(status: string): status is typeof statuses[number] {
+  return statuses.some(value => value === status);
+}
 
-async function readOrderStatus(order: string, signal: AbortSignal) {
+async function readOrderStatus(order: string, signal: AbortSignal): Promise<OrderMessage> {
   try {
     const endpoint = '/api/payments/orders?' + new URLSearchParams({ order });
     const response = await fetch(endpoint, { cache: 'no-store', signal });
-    if (response.status === 401) return '请先返回食刻并登录购买时使用的账号，再查询订单。';
-    if (response.status === 404) return '当前账户下未找到此订单。';
+    if (response.status === 401) return 'signIn';
+    if (response.status === 404) return 'notFound';
     if (response.ok) {
       const { order: current } = await response.json() as { order?: { status: string } };
-      return statusMessages[current?.status ?? ''] ?? '订单正在核对中。';
+      return current && knownStatus(current.status) ? current.status : 'checking';
     }
   } catch {
     // The caller discards the result of an aborted request.
   }
-  return '暂时无法核对订单，请稍后重新查询。';
+  return 'unavailable';
 }
 
 function OrderStatus({ order }: { order: string }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const { t } = useI18n();
+  const [message, setMessage] = useState<OrderMessage | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -49,26 +47,28 @@ function OrderStatus({ order }: { order: string }) {
   }
 
   return <>
-    <p role="status">{message ?? loadingMessage}</p>
-    <p className={s.orderReference}>订单号 {order}</p>
-    <button type="button" className="secondary" disabled={message === null} onClick={retry}>重新查询</button>
+    <p role="status">{t(`payment.${message ?? 'loading'}`)}</p>
+    <p className={s.orderReference}>{t('payment.reference', { order })}</p>
+    <button type="button" className="secondary" disabled={message === null} onClick={retry}>{t('payment.retry')}</button>
   </>;
 }
 
 function PaymentOrderResult() {
+  const { t } = useI18n();
   const order = useSearchParams()?.get('order');
   if (!order || !/^[0-9a-f]{32}$/.test(order)) {
-    return <p role="status">请从食刻的会员页面发起付款或查看最近订单。</p>;
+    return <p role="status">{t('payment.startInShike')}</p>;
   }
   return <OrderStatus key={order} order={order} />;
 }
 
 export default function PaymentResult() {
+  const { t } = useI18n();
   const router = useRouter();
   return <main className={s.paymentResult}>
     <section className={s.card}>
-      <h1>支付宝付款结果</h1>
-      <Suspense fallback={<p role="status">{loadingMessage}</p>}>
+      <h1>{t('payment.resultTitle')}</h1>
+      <Suspense fallback={<p role="status">{t('payment.loading')}</p>}>
         <PaymentOrderResult />
       </Suspense>
       <div className={s.paymentActions}>
@@ -76,7 +76,7 @@ export default function PaymentResult() {
           // Use the mounted app router instead of Vinext's lazy Link navigation.
           event.preventDefault();
           router.push('/');
-        }}>返回食刻</Link>
+        }}>{t('payment.back')}</Link>
       </div>
     </section>
   </main>;

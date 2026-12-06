@@ -67,7 +67,7 @@ class ShikeBrowserTests(unittest.TestCase):
 
     def open_app(self, *, width=390, legacy=False):
         settings = dict(self.mobile) if width < 768 else {}
-        settings.update(viewport={"width": width, "height": 844}, device_scale_factor=1)
+        settings.update(locale='zh-CN', viewport={"width": width, "height": 844}, device_scale_factor=1)
         context = self.browser.new_context(**settings)
         self.addCleanup(context.close)
         page = context.new_page()

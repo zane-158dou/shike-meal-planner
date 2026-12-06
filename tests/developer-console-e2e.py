@@ -78,7 +78,7 @@ def weekly_wizard(p):
 with sync_playwright() as pw:
     br=pw.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None,args=['--disable-background-networking','--no-proxy-server'])
     def page(name):
-        c=br.new_context(viewport={'width':390,'height':844},service_workers='block');select_user(c,name)
+        c=br.new_context(locale='zh-CN', viewport={'width':390,'height':844},service_workers='block');select_user(c,name)
         c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
         p=c.new_page();p.set_default_timeout(15000);p.on('dialog',lambda d:d.accept());p.goto(base);return p
     # A guest and a real Free user send the same synthetic privileges through browser storage,

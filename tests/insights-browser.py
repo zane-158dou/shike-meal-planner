@@ -7,7 +7,7 @@ assert re.fullmatch(r'http://127\.0\.0\.1:\d+',base) and len(users)==2
 out=pathlib.Path(os.environ['SHIKE_RELEASE_ARTIFACTS'])
 with sync_playwright() as pl:
     browser=pl.chromium.launch(channel=os.getenv('SHIKE_BROWSER_CHANNEL') or None,args=['--disable-background-networking','--no-proxy-server'])
-    ctx=browser.new_context(viewport={'width':320,'height':844},timezone_id='Asia/Tokyo',service_workers='block')
+    ctx=browser.new_context(locale='zh-CN',viewport={'width':320,'height':844},timezone_id='Asia/Tokyo',service_workers='block')
     ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
     def switch(i):
         ctx.add_cookies([{'name':'__Host-shike_session','value':users[i][1],'domain':'127.0.0.1','path':'/','secure':True,'httpOnly':True,'sameSite':'Strict'}])
