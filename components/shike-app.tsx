@@ -4,7 +4,7 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import type { ProfileData, DietaryProfile } from '@/lib/profile-types';
 import { recipeAllowedByProfile } from '@/lib/profile-policy';
 import Image from "next/image";
-import { BookOpen, CalendarDays, ShoppingBasket, MapPin, Settings2, Sparkles, Plus, Minus, Check, ChevronDown, Clock3, Search, LocateFixed, ExternalLink, Download, Upload, X, Navigation, SlidersHorizontal, Store, CircleHelp, ChevronRight, LoaderCircle, KeyRound, CookingPot, Car, Footprints, Bus, SunMoon, History, Egg, Leaf, Timer } from "lucide-react";
+import { BookOpen, CalendarDays, ShoppingBasket, MapPin, Settings2, Sparkles, Plus, Minus, Check, ChevronDown, Clock3, Search, LocateFixed, ExternalLink, Download, Upload, X, Navigation, SlidersHorizontal, Store, CircleHelp, ChevronRight, LoaderCircle, KeyRound, CookingPot, Car, Footprints, Bus, SunMoon, History, Egg, Leaf, Timer, ClipboardList, CircleUserRound } from "lucide-react";
 import { RECIPES, generatePlan, swapRecipe, aggregateIngredients, reconcileShoppingChecks, shoppingText, validatePreferences, containsAvoided, type Preferences, type Recipe, type MealSlot, type ShoppingItem } from "@/lib/meal-engine";
 import { PRESET_LOCATIONS, validCoordinate } from "@/lib/amap";
 import { procurementAdapter } from '@/lib/procurement-adapters';
@@ -37,18 +37,52 @@ import { ShoppingList } from "./shopping-list";
 import { defaultMenuDay, localDay, menuDayOffset } from "@/lib/menu-calendar";
 import { groupShoppingRows } from '@/lib/meal-engine';
 
-type View = "plan" | "shopping" | "map" | "recipes";
+const VIEW_MODULE = {
+  plan: "plan",
+  planner: "planner", fit: "planner", recipes: "planner",
+  shopping: "shopping", map: "shopping",
+  records: "records", insights: "records",
+  mine: "mine",
+} as const;
+type View = keyof typeof VIEW_MODULE;
+type Module = typeof VIEW_MODULE[View];
+
+const NAV = [
+  {id:"plan", label:"今日", Icon:CalendarDays},
+  {id:"planner", label:"规划", Icon:CookingPot},
+  {id:"shopping", label:"采购", Icon:ShoppingBasket},
+  {id:"records", label:"记录", Icon:ClipboardList},
+  {id:"mine", label:"我的", Icon:CircleUserRound},
+] as const;
+const MODULE_NAV: Partial<Record<Module, {label: string; pages: {id: View; label: string}[]}>> = {
+  planner: {label:"规划功能", pages:[{id:"planner",label:"日常排餐"},{id:"fit",label:"健身饮食"},{id:"recipes",label:"菜谱库"}]},
+  shopping: {label:"采购功能", pages:[{id:"shopping",label:"采购清单"},{id:"map",label:"附近门店"}]},
+  records: {label:"记录功能", pages:[{id:"records",label:"饮食打卡"},{id:"insights",label:"饮食洞察"}]},
+};
+
+function getView(): View {
+  const hash = window.location.hash.slice(1);
+  return Object.hasOwn(VIEW_MODULE, hash) ? hash as View : "plan";
+}
+
+function PrimaryNavigation({mobile, view, navigate}:{mobile?:boolean; view:View; navigate:(view:View)=>void}) {
+  return <nav className={mobile ? "mobile-nav" : "desktop-nav"} aria-label={mobile ? "手机导航" : "主要导航"}>
+    {NAV.map(({id,label,Icon}) => <button type="button" key={id} onClick={() => navigate(id)}
+      aria-current={VIEW_MODULE[view] === id ? (view === id ? "page" : "true") : undefined}>
+      <Icon size={mobile ? 21 : 18} aria-hidden="true"/><span>{label}</span>
+    </button>)}
+  </nav>;
+}
 type Flight = {key:string; controller:AbortController};
 type PlaceSearch = {scope:object; keyword:string; places:MapPlace[]; error:string};
 type Config = {deepseek:boolean;qwen:boolean;amap:boolean;googleServer?:boolean;embedKey?:string};
 const regions:Record<string,string>={CN:'中国大陆',HK:'中国香港',MO:'中国澳门',TW:'中国台湾',MY:'马来西亚',SG:'新加坡',GB:'英国',US:'美国',JP:'日本',AU:'澳大利亚'};
 type Provider = "deepseek" | "qwen";
 type SettingsTab = "appearance" | "ai" | "map" | "data";
-const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [{id:"appearance",label:"外观"},{id:"ai",label:"AI 规划"},{id:"map",label:"高德地图"},{id:"data",label:"计划备份"}];
+const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [{id:"appearance",label:"外观"},{id:"ai",label:"AI 规划"},{id:"map",label:"地图服务"},{id:"data",label:"计划备份"}];
 const DEFAULTS: Preferences = { people:2, days:3, meals:["晚餐"], diet:"balanced", avoid:[], maxMinutes:30, budget:120 };
 const MEALS = ["早餐","午餐","晚餐"];
 const DIETS = [{id:"balanced",name:"家常均衡",Icon:CookingPot},{id:"protein",name:"高蛋白",Icon:Egg},{id:"vegetarian",name:"素食",Icon:Leaf},{id:"quick",name:"快捷省时",Icon:Timer}];
-const NAV = [{id:"plan" as View,label:"计划",Icon:CalendarDays},{id:"shopping" as View,label:"清单",Icon:ShoppingBasket},{id:"map" as View,label:"采购",Icon:MapPin},{id:"recipes" as View,label:"食谱",Icon:BookOpen}];
 const STORAGE = "shike.workspace.v1";
 const PERSONAL_RECIPES = "个人菜谱";
 function offlineGuest(){try{return !navigator.onLine&&!sessionStorage.getItem('shike.session-known');}catch{return false;}}
@@ -97,7 +131,7 @@ type Resume = {p:Preferences; note:string; fitness?:FitnessProfile};
 function softPrompt(s:DietaryProfile['soft']) {
   return ([['喜欢',s.liked],['不喜欢',s.disliked],['已有食材',s.pantry],['菜系',s.cuisines],['设备',s.equipment],['做法',s.methods],['口味',s.flavors],['厨艺',[s.skill]]] as [string,string[]][]).filter(([,v])=>v.some(Boolean)).map(([k,v])=>`${k}：${v.join('、')}`).join('；');
 }
-type WorkspaceActions = {settings:()=>void; resume:(input:Resume)=>void};
+type WorkspaceActions = {resume:(input:Resume)=>void};
 export default function ShikeApp() {
   const [member,setMember]=useState<string|null|undefined>(undefined), identity=useRef<string|null|undefined>(undefined);
   const epoch=useRef(0),[version,setVersion]=useState(0);
@@ -107,6 +141,23 @@ export default function ShikeApp() {
   const [accountRetry,setAccountRetry]=useState<AccountRetry|null>(null), [accountKey,setAccountKey]=useState(0);
   const [message,notify]=useState(''), actions=useRef<WorkspaceActions>(null);
   const [view,setView]=useState<View>('plan');
+  const accountTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const update = () => setView(getView());
+    update();
+    window.addEventListener("hashchange", update);
+    window.addEventListener("popstate", update);
+    return () => {
+      window.removeEventListener("hashchange", update);
+      window.removeEventListener("popstate", update);
+    };
+  }, []);
+  const navigate = useCallback((next:View) => {
+    if (getView() !== next) window.history.pushState(null, "", `#${next}`);
+    setView(next);
+    window.scrollTo({top:0});
+  }, []);
+  const openAccount = () => accountTrigger.current?.click();
   const onMemberChange=useCallback((id:string|null)=>{
     if(identity.current===id)return;
     if(identity.current)setAccountRetry(null);
@@ -129,18 +180,16 @@ export default function ShikeApp() {
   },[member,reload,expire,onProfileChange]);
   useEffect(()=>{if(message){const t=setTimeout(()=>notify(''),4500);return()=>clearTimeout(t);}},[message]);
   const requireLogin=(label:string,input:Resume)=>{if(member){expire();return;}setAccountRetry({label,run:()=>actions.current?.resume(input)});setAccountKey(n=>n+1);};
-  function navigate(v:View){window.location.hash=v;setView(v);window.scrollTo({top:0});}
-  function openDietLog(){navigate('plan');requestAnimationFrame(()=>{const entry=document.getElementById('diet-log-entry');if(entry?.getAttribute('aria-expanded')==='false')entry.click();entry?.focus();entry?.scrollIntoView({block:'start'});});}
   return <><header className="topbar"><div className="topbar-inner">
-    <a className="skip-link" href="#workspace">跳到主要内容</a>
+    <a className="skip-link" href="#workspace" onClick={event=>{event.preventDefault();document.getElementById("workspace")?.focus();}}>跳到主要内容</a>
     <button className="brand" onClick={()=>navigate('plan')} aria-label="食刻首页"><Image src="/favicon.svg" width={34} height={34} alt="" unoptimized/><span className="wordmark">食刻 <small>SHIKE</small></span></button>
-    <nav className="desktop-nav" aria-label="主要导航"><button onClick={()=>{navigate('plan');requestAnimationFrame(()=>{const b=document.getElementById('fit-entry');if(b?.getAttribute('aria-expanded')==='false')b.click();b?.focus();b?.scrollIntoView({block:'start'})})}}><Sparkles size={18}/>健身饮食</button>{NAV.map(({id,label,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={view===id?'page':undefined}><Icon size={18}/>{label}</button>)}</nav>
-    <div style={{display:'flex',alignItems:'center',gap:8}}><AccountEntry key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={openDietLog}/><button className="icon-button settings-trigger" onClick={()=>actions.current?.settings()} aria-label="设置"><Settings2 size={22}/></button></div>
+    <PrimaryNavigation view={view} navigate={navigate}/>
+    <div className="topbar-actions"><AccountEntry trigger={accountTrigger} key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={()=>navigate('records')}/></div>
   </div></header>{message&&<div className="toast" role="status">{message}</div>}{profileError&&<p role="alert">{profileError}<button onClick={()=>setReload(n=>n+1)}>重试</button></p>}
-  <Workspace key={member?`account:${member}`:'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} setView={setView}/></>;
+  <Workspace key={member?`account:${member}`:'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} goTo={navigate} openAccount={openAccount}/></>;
 }
 
-function Workspace({member,profile,current,actions,requireLogin,expire,onProfileChange,view,setView}:{member:string|null|undefined; profile:ProfileData|null;current:()=>boolean;actions:Ref<WorkspaceActions>;requireLogin:(label:string,input:Resume)=>void;expire:()=>void;onProfileChange:(data:ProfileData)=>void;view:View;setView:(v:View)=>void}) {
+function Workspace({member,profile,current,actions,requireLogin,expire,onProfileChange,view,goTo,openAccount}:{member:string|null|undefined; profile:ProfileData|null;current:()=>boolean;actions:Ref<WorkspaceActions>;requireLogin:(label:string,input:Resume)=>void;expire:()=>void;onProfileChange:(data:ProfileData)=>void;view:View;goTo:(v:View)=>void;openAccount:()=>void}) {
   const [sharing,setSharing]=useState<"plan"|"favorites"|Recipe|null>(null);
   useEffect(() => {
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/recipe-offline-sw.js").catch(() => {});
@@ -322,17 +371,6 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     return () => window.clearTimeout(timer);
   },[ready,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation,member,current]);
   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(""),4200);return()=>clearTimeout(t);},[toast]);
-  useEffect(() => {
-    const updateView = () => {
-      const hash = window.location.hash.slice(1);
-      setView(NAV.find(item => item.id === hash)?.id ?? "plan");
-      setError("");
-      setDetail(null);
-    };
-    updateView();
-    window.addEventListener("hashchange", updateView);
-    return () => window.removeEventListener("hashchange", updateView);
-  }, [setView]);
 
   function clearSearch(){searchFlight.current?.controller.abort();searchFlight.current=null;setSearching(false);setPlaceResult(null);setSelectedPlace(undefined);setEmbedOpen(false);}
   function clearGeo(){geoFlight.current?.controller.abort();geoFlight.current=null;setGeocoding(false);setGeoCandidates([]);}
@@ -343,17 +381,14 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   },[scope,view]);
   const [mapSession,setMapSession]=useState({scope,view,mapId});
   if(mapSession.scope!==scope||mapSession.view!==view){
+    if (mapSession.view !== view) {
+      setError("");
+      setDetail(null);
+      if (view !== "map") setDirectoryIntent("");
+    }
     setMapSession({scope,view,mapId});setSearching(false);setGeocoding(false);setLocating(false);setGeoCandidates([]);setSelectedPlace(undefined);setEmbedOpen(false);
     if(mapSession.mapId!==mapId){setKeywordInput(null);setKeyword(null);setRouteMode('walk');setAddress('');}
   }
-  function navigate(next: View) {
-    if(next!=='map')setDirectoryIntent('');
-    if (view !== next) window.history.pushState(null, "", `#${next}`);
-    setView(next);
-    setError("");
-    window.scrollTo({ top: 0 });
-  }
-
   async function searchFor(value:string){
     const query=value.trim()||defaultKeyword, key=JSON.stringify([query,radius]);
     if(searchFlight.current?.key===key)return;
@@ -391,6 +426,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   function showMenu(choice: typeof dayChoice = null) {
     setDayChoice(choice);
     setManageMenu(false);
+    goTo("plan");
     requestAnimationFrame(() => {
       menuHeading.current?.focus({preventScroll: true});
       menuHeading.current?.scrollIntoView({block: "start"});
@@ -588,7 +624,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   }
   async function copyList(){try{await navigator.clipboard.writeText(shoppingText(ingredients,checkedSet));setToast('采购清单已复制。');}catch{if(!current())return;download('食刻-采购清单.txt',shoppingText(ingredients,checkedSet));setToast('已改为下载清单文件。');}}
   function exportBackup(){try {const share=member?null:readShareArchive(localStorage);download('shike-meal-plan.json',JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation,...(share&&(share.favorites.length||Object.keys(share.checks).length)?{share}:{})},null,2),'application/json');setToast('计划已导出。');} catch {setError('无法生成备份。');}}
-  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(member||!current())return;if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);if(s.share!==undefined)restoreShareArchive(localStorage,s.share);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setFitnessApplied(null);setReviewAmounts({});setPurchaseNotice("");setResetSnapshot(null);setSettings(false);navigate("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
+  async function restoreBackup(file?:File){if(!file)return;try{if(file.size>16*1024*1024)throw new Error("文件过大，请使用食刻导出的计划。");const s=JSON.parse(await file.text());if(member||!current())return;if(s.version!==1||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>21||!s.slots.every((v:MealSlot)=>safeRecipe(v.recipe)&&Number.isInteger(v.day)&&v.day>=0&&v.day<7&&["早餐","午餐","晚餐"].includes(v.meal)))throw new Error("不是有效的食刻计划备份。");validatePreferences(s.preferences);if(s.share!==undefined)restoreShareArchive(localStorage,s.share);setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join("、"));setSlots(s.slots);setChecked(Array.isArray(s.checked)?s.checked.filter((v:unknown)=>typeof v==="string"):[]);setExtras(Array.isArray(s.extras)?s.extras.filter((i:ShoppingItem)=>typeof i.id==="string"&&typeof i.name==="string"&&typeof i.unit==="string"&&typeof i.category==="string"&&Array.isArray(i.recipes)&&Number.isFinite(i.quantity)&&i.quantity>0).slice(0,100):[]);setCustomRecipes(Array.isArray(s.customRecipes)?s.customRecipes.filter(safeRecipe).slice(0,120):[]);if(typeof s.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s.startDate))setStartDate(s.startDate);setPlanSource(typeof s.planSource==="string"?s.planSource:"已恢复计划");setExplanation(typeof s.explanation==="string"?s.explanation:"");setAiUsage(null);setFitnessApplied(null);setReviewAmounts({});setPurchaseNotice("");setResetSnapshot(null);setSettings(false);goTo("plan");setToast("计划和采购进度已恢复。");}catch(e){setError((e as Error).message);}if(backupInput.current)backupInput.current.value="";}
   function locate() {
     if (locating) return;
     const epoch=++gpsEpoch.current;
@@ -674,7 +710,6 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       setAiUsage(null);
       setDetail(null);
       if (!detailSlotId) {
-        navigate("plan");
         showMenu({start: first?.date ?? startDate, day: target?.day ?? 0});
       }
     } catch (e) {
@@ -684,8 +719,8 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     }
   }
   const pendingResume=useRef<Resume|null>(null);
-  useImperativeHandle(actions,()=>({settings:()=>openSettings(),resume:(input:Resume)=>{
-    if(!member||!current())return;pendingResume.current=input;setToast('正在准备重新生成…');
+  useImperativeHandle(actions,()=>({resume:(input:Resume)=>{
+    if(!member||!current())return;goTo(input.fitness?"fit":"planner");pendingResume.current=input;setToast('正在准备重新生成…');
   }}));
   useEffect(()=>{
     const input=pendingResume.current;if(!input||!configReady||!accountReady||planning||!current())return;
@@ -707,8 +742,8 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     const s=reuseSnapshot(record.snapshot,options),source={method:s.method,model:s.model,nutritionSnapshotId:s.nutritionSnapshotId};
     const track=newTrack(record.title+'（恢复）'),snapshot={...source,preferences:s.preferences,slots:s.slots,startDate:s.startDate,checked:s.checked,extras:s.extras,explanation:s.explanation??'',mode:s.mode,fitnessPlan:s.fitnessPlan,reports:s.reports,weeklyReport:s.weeklyReport};
     if(!await confirmWeeklySave(track,snapshot)||!current())return;setActive({source,track});setSync('synced');
-    setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join('、'));setSlots(s.slots);setWeeklyReport(s.weeklyReport??null);setStartDate(s.startDate);setExtras(s.extras);setChecked(s.checked);setReports(s.reports??{});setFitnessApplied(s.fitnessPlan??null);setFitProfile(fitnessInput(s) ?? null);setExplanation(s.explanation??'');setPlanSource(s.mode==='fitness'?'历史健身规划':'历史菜单');setAiUsage(null);setReviewAmounts({});setPurchaseNotice('');setResetSnapshot(null);setHistoryOpen(false);navigate('plan');setToast('已恢复菜单与采购进度。');}
-  async function regenerateHistory({snapshot:s}:Saved){if(!member||!current()||planning||!accountReady)return;const p=s.preferences;setHistoryOpen(false);navigate('plan');setDraft(p);setAvoidText(p.avoid.join('、'));if(s.mode==='fitness'){const input=fitnessInput(s);if(!input){setToast('已载入用餐偏好，请重新确认健身目标后生成。');requestAnimationFrame(()=>{if(!current())return;const b=document.getElementById('fit-entry');if(b?.getAttribute('aria-expanded')==='false')b.click();b?.focus()});return}await generateFitnessAI(p,{...input,startDate:s.startDate},'')}else if(s.method==='ai')await generateAI({p,note:''});else await generate(p)}
+    setPreferences(s.preferences);setDraft(s.preferences);setAvoidText(s.preferences.avoid.join('、'));setSlots(s.slots);setWeeklyReport(s.weeklyReport??null);setStartDate(s.startDate);setExtras(s.extras);setChecked(s.checked);setReports(s.reports??{});setFitnessApplied(s.fitnessPlan??null);setFitProfile(fitnessInput(s) ?? null);setExplanation(s.explanation??'');setPlanSource(s.mode==='fitness'?'历史健身规划':'历史菜单');setAiUsage(null);setReviewAmounts({});setPurchaseNotice('');setResetSnapshot(null);setHistoryOpen(false);goTo('plan');setToast('已恢复菜单与采购进度。');}
+  async function regenerateHistory({snapshot:s}:Saved){if(!member||!current()||planning||!accountReady)return;const p=s.preferences;setHistoryOpen(false);goTo(s.mode==='fitness'?'fit':'planner');setDraft(p);setAvoidText(p.avoid.join('、'));if(s.mode==='fitness'){const input=fitnessInput(s);if(!input){setToast('已载入用餐偏好，请重新确认健身目标后生成。');return}await generateFitnessAI(p,{...input,startDate:s.startDate},'')}else if(s.method==='ai')await generateAI({p,note:''});else await generate(p)}
   function favoriteRecord(item:Favorite):Saved{
     const meal=preferences.meals[0],next=item.kind==='combo'?item.payload.slots:[{id:`0-${meal}`,day:0,meal,recipe:item.payload.recipe}];
     const p=validatePreferences({...preferences,days:1+Math.max(...next.map(s=>s.day)),meals:MEALS.filter(m=>next.some(s=>s.meal===m))});
@@ -727,7 +762,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       if(!current())return;if(saved.id!==track.id||saved.version!==track.version+1)throw Error('未收到采购导入确认，请刷新历史后重试。');
       setActive({source,track:{...track,version:saved.version,last:JSON.stringify(snapshot)}});
     }
-    setExtras(r.next);setChecked(retained);setResetSnapshot(null);setReviewAmounts({});setPurchaseNotice('已导入历史采购清单；新增用量待买，原有勾选已保留。');setHistoryOpen(false);navigate('shopping');setToast('已导入采购清单，当前菜单未更改。');
+    setExtras(r.next);setChecked(retained);setResetSnapshot(null);setReviewAmounts({});setPurchaseNotice('已导入历史采购清单；新增用量待买，原有勾选已保留。');setHistoryOpen(false);goTo('shopping');setToast('已导入采购清单，当前菜单未更改。');
   }
   const historyTools = member && (
     <div className="plan-toolbar history-tools">
@@ -738,7 +773,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     </div>
   );
   const isMalaysia=procurement.id==='malaysia';
-  function shopDirectory(){setDirectoryIntent(listIntent(ingredients.filter(i=>!checkedSet.has(i.id))));navigate('map');}
+  function shopDirectory(){setDirectoryIntent(listIntent(ingredients.filter(i=>!checkedSet.has(i.id))));goTo('map');}
   function chooseProcurementCountry(value:string) {
     clearSearch();
     clearGeo();
@@ -754,14 +789,18 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     {!country&&!isMalaysia&&<div className="map-region-shortcut"><button type="button" className="secondary" onClick={()=>chooseProcurementCountry('MY')}><Store size={17} aria-hidden="true"/>在马来西亚采购</button></div>}
     {member&&<><button type="button" className="secondary" disabled={!profile||mapSaving} onClick={()=>void saveMapMode()}>保存地图偏好到当前账户</button><p className="fine-print">只保存地图服务选项，不保存采购地区、地址或定位。</p></>}
     <p className="map-location-note" id="map-location-note">{!service?'请选择采购地区或定位。':`已为你选择${mapLabel}。${!compatible?'请定位或选择兼容的采购地址。':!service.nearby?'实时门店查询不可用，可在外部地图继续搜索。':''}`} 定位需授权；查找地址、实时门店或查看地图时，采购位置可能发送给所选地图服务商。<a href="/map-privacy.html" target="_blank" rel="noopener noreferrer">地图隐私与条款</a></p></>;
+  const moduleNav = MODULE_NAV[VIEW_MODULE[view]];
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
-        {view !== "plan" && view !== "shopping" && historyTools}
+        {moduleNav && <nav className="module-nav" aria-label={moduleNav.label}>
+          {moduleNav.pages.map(({id,label}) => <button type="button" key={id} onClick={() => goTo(id)}
+            aria-current={view === id ? "page" : undefined}>{label}</button>)}
+        </nav>}
         {member&&historyOpen&&<HistoryLibrary account={member} current={current} close={()=>setHistoryOpen(false)} restore={restoreHistory} regenerate={regenerateHistory} favoriteRecord={favoriteRecord} check={checkReuse} importList={importHistoryList} planned={plannedIngredients} extras={extras} updated={(id,expected,v,title,deleted)=>{if(active?.track.id!==id||active.track.version!==expected)return;if(deleted){setActive(null);setSync('idle')}else setActive({...active,track:{...active.track,version:v,title:title??active.track.title}})}}/>}
         {error&&!settings&&!detail&&!locationOpen&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{error}</span><button onClick={()=>setError("")} aria-label="关闭错误提示"><X size={17}/></button></div>}
         {saveFailed&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>此设备无法保存当前计划。</span><button className="subtle" onClick={exportBackup}>导出备份</button></div>}
-        {view==="plan"&&<>
+        <div hidden={view !== "plan"}>
           {slots.length > 0 ? <section className="menu-section menu-first" aria-labelledby="menu-heading">
             <div className="section-heading">
               <div>
@@ -782,7 +821,6 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               }}>{Array.from({length:8},(_,i)=><option key={i} value={i+1}>{i+1} 人</option>)}</select></label>
               <button className="secondary" onClick={()=>setSharing("plan")}><Download size={16}/>保存与分享</button>
               {member && active && <button className="secondary" disabled={favoriting} onClick={()=>void addFavorite()}>收藏菜谱组合</button>}
-              <button className="subtle" onClick={() => document.getElementById("ai-planner-title")?.focus()}>重新排餐</button>
               <small>{planSource}</small>
             </div>}
             {fitnessApplied ? <FitnessResults key={startDate} plan={fitnessApplied} slots={orderedSlots} reports={reports}
@@ -792,7 +830,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                   open={slot => openRecipe(slot.recipe, slot.id)} replace={slot => openRecipe(slot.recipe, slot.id, true)}/>}
             <div className="menu-to-list">
               <span><ShoppingBasket size={18} aria-hidden="true"/>{remaining ? `${remaining} 项待买` : "食材已备齐"}</span>
-              <button className="primary" onClick={() => navigate("shopping")}>查看清单<ChevronRight size={16} aria-hidden="true"/></button>
+              <button className="primary" onClick={() => goTo("shopping")}>查看清单</button>
             </div>
             {purchaseNotice && <p className="purchase-notice">{purchaseNotice}</p>}
             {weeklyReport&&fitnessApplied&&<WeeklyResults result={{slots,weeklyReport,fitnessPlan:fitnessApplied,nutritionReports:reports}} title="已应用的七天优化报告"/>}
@@ -814,7 +852,13 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <div className="plan-intro-copy"><h1 id="plan-title">安排用餐</h1><p>选好人数和餐次，就能一起生成菜单与采购清单。</p></div>
             <div className="plan-intro-image"><Image src="/editorial-kitchen.webp" alt="" width={1050} height={788} unoptimized/></div>
           </section>}
-          {historyTools}
+          <div className="module-actions">
+            <button className={slots.length ? "secondary" : "primary"} onClick={() => goTo("planner")}><CookingPot size={17} aria-hidden="true"/>{slots.length ? "重新排餐" : "安排新菜单"}</button>
+            <button className="secondary" onClick={() => goTo("records")}><ClipboardList size={17} aria-hidden="true"/>记饮食</button>
+          </div>
+        </div>
+        {view === "plan" && historyTools}
+        <div hidden={view !== "fit"}>
           <FitnessPanel
             nextCycleRef={nextCycleRef}
             sync={{initial:profile?.fitnessDefaults,version:profile?.updatedAt??'empty',current,write:async(value,version,signal)=>{
@@ -831,10 +875,11 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             startDate={startDate} busy={!!planning} generating={planning==="fitness"} ready={configReady&&ready&&accountReady&&member!==undefined}
             available={hasAI} error={fitnessError} onCancel={()=>fitAbort.current?.abort()} onSettings={()=>openSettings('ai')} onGenerate={generateFitnessAI}
           />
-          <section className="planner" aria-labelledby="ai-planner-title">
+        </div>
+        {view === "planner" && <section className="planner" aria-labelledby="ai-planner-title">
             <div className="planner-heading">
               <span className="planner-icon"><Sparkles size={22} aria-hidden="true"/></span>
-              <h2 id="ai-planner-title" tabIndex={-1}>{slots.length ? "重新排餐" : "生成菜单"}</h2>
+              <h1 id="ai-planner-title">日常排餐</h1>
             </div>
             <div className="planner-copy">
               <div className="planner-input">
@@ -855,19 +900,33 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                 </div>
               </div>
             </div>
-            {member&&<MembershipPanel key={member} compact accountId={member} isCurrent={current} onExpired={expire}/>}
+            {member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}/>}
             <p className="planner-note">{planning?"正在生成新菜单，当前计划仍可查看。":"使用 AI 时会将用餐需求与偏好发送给所选模型。"}</p>
             {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
-          </section>
-          <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} history={sync==='synced'&&active?.track.version?{id:active.track.id,version:active.track.version}:undefined}/>
-          <InsightsPanel key={member??'guest'} account={member} onNextCycle={(days,end)=>nextCycleRef.current?.(days,end)}/>
+        </section>}
+
+        {view === "records" && <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} onLogin={openAccount}
+          history={sync==='synced'&&active?.track.version?{id:active.track.id,version:active.track.version}:undefined}/>}
+        {view === "insights" && <InsightsPanel key={member??'guest'} account={member} onLogin={openAccount} onNextCycle={(days,end)=>{
+          goTo("fit");
+          nextCycleRef.current?.(days,end);
+        }}/>}
+        {view === "mine" && <>
+          <section className="page-heading"><div><h1>我的食刻</h1><p>管理档案、收藏和账户权益。</p></div></section>
+          <div className="module-actions">
+            <button className="primary" aria-haspopup="dialog" onClick={openAccount}><CircleUserRound size={18} aria-hidden="true"/>{member ? "账户与偏好" : "登录食刻"}</button>
+            {!member && <button className="secondary" onClick={() => setSharing("favorites")} aria-haspopup="dialog"><BookOpen size={17} aria-hidden="true"/>本机收藏</button>}
+            <button className="secondary" aria-haspopup="dialog" onClick={() => openSettings()}><Settings2 size={18} aria-hidden="true"/>设置与备份</button>
+          </div>
+          {historyTools}
+          {member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}/>}
         </>}
 
         {view === "shopping" && <ShoppingList items={ingredients} extraIds={extraIds} checked={checkedSet} review={reviewAmounts}
           addDraft={addDraft} setAddDraft={setAddDraft}
           subtitle={`${planSource.includes("健身") ? "健身餐单 · " : ""}${preferences.people} 人 · ${slots.length} 餐的备料量`}
           notice={purchaseNotice} shopLabel={isMalaysia ? "查找适合的采购门店" : "找附近超市"} onShop={shopDirectory}
-          onPlan={() => navigate("plan")} onToggle={toggleItem} onAdd={addItem} onCopy={copyList}
+          onPlan={() => goTo("plan")} onToggle={toggleItem} onAdd={addItem} onCopy={copyList}
           onDelete={ids => {
             setExtras(previous => previous.filter(item => !ids.includes(item.id)));
             setChecked(previous => previous.filter(id => !ids.includes(id)));
@@ -885,9 +944,9 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         {view==="map"&&<>
           <section className="page-heading nearby-heading">
             <div><h1 ref={procurementHeading} tabIndex={-1}>{isMalaysia?'马来西亚采购':'附近采购'}</h1><p>{isMalaysia?'按地区查门店，按地址导航':'按采购位置选择地图服务'}</p></div>
-            <button className="secondary" onClick={()=>navigate("shopping")}><ShoppingBasket size={17}/>{remaining} 项待买</button>
+            <button className="secondary" onClick={()=>goTo("shopping")}><ShoppingBasket size={17}/>{remaining} 项待买</button>
           </section>
-          {isMalaysia&&<MalaysiaDirectory initialIntent={directoryIntent} onAddIngredient={name=>{setAddDraft(name.slice(0,50));navigate('shopping');}}>{mapOptions}</MalaysiaDirectory>}
+          {isMalaysia&&<MalaysiaDirectory initialIntent={directoryIntent} onAddIngredient={name=>{setAddDraft(name.slice(0,50));goTo('shopping');}}>{mapOptions}</MalaysiaDirectory>}
           <div className="map-layout">
             <div className="map-main">
               <section className="map-panel" aria-label="采购搜索">
@@ -983,9 +1042,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         <footer className="page-footer">{view === 'recipes' && <a href="/recipe-images/credits.html">食谱图片来源</a>}<span className="save-status">{member?'账户计划仅在本次会话使用':ready?(saveFailed?'计划保存失败':'计划保存在此设备'):'正在准备'}</span><span>食刻 SHIKE</span></footer>
       </main>
     </div>
-    <nav className="mobile-nav" aria-label="手机导航">
-      {NAV.map(({id,label,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={view===id?"page":undefined}><Icon size={21}/><span>{label}</span></button>)}
-    </nav>
+    <PrimaryNavigation mobile view={view} navigate={goTo}/>
     {toast&&<div className="toast" role="status"><Check size={19}/>{toast}</div>}
 
     {sharing&&<RecipeShare exportOnly={member!==null&&!(member===undefined&&ready&&offlineGuest())} plan={{slots:sharedSlot?[sharedSlot]:slots,startDate,people:preferences.people,reports:fitnessApplied?reports:undefined}}
@@ -1027,7 +1084,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <a className="text-link" href="https://console.amap.com/dev/key/app" target="_blank" rel="noopener noreferrer">高德开放平台<ExternalLink size={16}/></a>
             <p className="key-note"><KeyRound size={16}/>此密钥只在当前页面会话使用。</p>
           </>}
-          <button className="primary full" onClick={()=>{if(!config.amap)setAmapKey(amapKeyDraft.trim());setSettings(false);navigate("map");}}>{config.amap?"返回采购":"应用并返回采购"}</button>
+          <button className="primary full" onClick={()=>{if(!config.amap)setAmapKey(amapKeyDraft.trim());setSettings(false);goTo("map");}}>{config.amap?"返回采购":"应用并返回采购"}</button>
         </div>}
         {settingsTab==="data"&&<div className="settings-content backup-settings">
           <p className="fine-print">将计划、个人菜谱、收藏和采购进度保存在一份食刻 JSON 备份中。</p>

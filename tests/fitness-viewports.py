@@ -11,7 +11,7 @@ with sync_playwright() as pw:
         page = browser.new_page(viewport={'width': w, 'height': h}, device_scale_factor=1)
         page.goto(os.environ.get('SHIKE_E2E_URL', 'http://127.0.0.1:8787'))
         page.locator('.save-status', has_text='计划保存在此设备').wait_for()
-        page.locator('#fit-entry').click()
+        page.evaluate("location.hash='fit'")
         panel = page.locator('.fit-panel')
         panel.get_by_label('年龄（岁）').wait_for()
         panel.evaluate("el=>el.scrollIntoView({block:'start'})")

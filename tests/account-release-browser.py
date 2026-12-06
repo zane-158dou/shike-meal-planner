@@ -21,29 +21,27 @@ with sync_playwright() as pl:
  p=page(0,1366,True); q=page(1,320); mobile=page(0,390)
  def featured_planning():
   for plan in (q,p):
-   fit=plan.locator('#fit-entry')
+   nav=plan.locator('.desktop-nav:visible, .mobile-nav:visible')
+   btn(nav,'规划').click()
    ai=btn(plan,'AI 定制计划')
-   assert fit.evaluate("(el) => !!(el.compareDocumentPosition(document.querySelector('#planner-input')) & Node.DOCUMENT_POSITION_FOLLOWING)")
-   assert fit.bounding_box()['y']<ai.bounding_box()['y']
    expect(ai).to_be_enabled()
-   assert ai.evaluate("(el) => getComputedStyle(el).backgroundColor")!='rgba(0, 0, 0, 0)', 'The AI gradient needs an opaque color during hover transitions'
+   assert ai.evaluate("(el) => getComputedStyle(el).backgroundColor")!='rgba(0, 0, 0, 0)'
+   fit=plan.get_by_role('navigation',name='规划功能').get_by_role('button',name='健身饮食',exact=True)
    assert fit.bounding_box()['height']>=44
-   assert fit.evaluate("(el) => getComputedStyle(el.querySelector('.fit-icon'),'::after').animationName")!='none'
+   fit.click()
+   expect(plan.get_by_label('年龄（岁）')).to_be_visible()
    layout(plan)
   snap(p,'desktop-featured-planning')
   q.emulate_media(reduced_motion='reduce')
   assert q.locator('.fit-icon').evaluate("(el) => getComputedStyle(el,'::after').animationName")=='none'
-  q.locator('#fit-entry').press('Enter')
-  expect(q.get_by_label('年龄（岁）')).to_be_visible()
-  layout(q)
-  q.locator('#fit-entry').click()
   q.emulate_media(reduced_motion='no-preference')
- test('Fit precedes AI on mobile and desktop, with reduced-motion support',featured_planning)
+ test('Planning modules are accessible on mobile and desktop with reduced-motion support',featured_planning)
  def appearance():
   html=q.locator('html')
   q.emulate_media(color_scheme='light')
   expect(html).to_have_attribute('data-theme','light',timeout=2500)
-  btn(q,'设置').click()
+  btn(q.locator('.mobile-nav'),'我的').click()
+  btn(q,'设置与备份').click()
   btn(q,'外观').click()
   daytime=q.get_by_role('radio',name='白天',exact=True)
   night=q.get_by_role('radio',name='夜晚',exact=True)
@@ -56,7 +54,8 @@ with sync_playwright() as pl:
   q.reload()
   expect(html).to_have_attribute('data-theme','dark')
   expect(btn(q,'计划历史与收藏')).to_be_enabled()
-  btn(q,'设置').click()
+  btn(q.locator('.mobile-nav'),'我的').click()
+  btn(q,'设置与备份').click()
   btn(q,'外观').click()
   expect(night).to_be_checked()
   q.get_by_text('白天',exact=True).click()
@@ -71,17 +70,18 @@ with sync_playwright() as pl:
   layout(q)
   snap(q,'320-featured-night')
   nav=q.get_by_role('navigation',name='手机导航')
-  for label in ('清单','采购','食谱','计划'):
+  for label in ('采购','记录','规划','今日','我的'):
    destination=btn(nav,label)
    destination.click()
    expect(destination).to_have_attribute('aria-current','page')
    expect(html).to_have_attribute('data-theme','dark')
    layout(q)
+  btn(nav,'今日').click()
   q.emulate_media(color_scheme='light')
   expect(html).to_have_attribute('data-theme','light')
  test('appearance persists and system theme follows live OS changes',appearance)
  def generation():
-  assert api(p,0,'history')['items']==[];btn(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible(); rows=api(p,0,'history')['items'];assert len(rows)==1 and rows[0]['method']=='local',rows;item=api(p,0,'history?id='+rows[0]['id']);assert item['snapshot']['slots'] and item['snapshot']['mode']=='ordinary';snap(p,'desktop-plan');layout(p)
+  assert api(p,0,'history')['items']==[];p.evaluate("location.hash='planner'");btn(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible(); rows=api(p,0,'history')['items'];assert len(rows)==1 and rows[0]['method']=='local',rows;item=api(p,0,'history?id='+rows[0]['id']);assert item['snapshot']['slots'] and item['snapshot']['mode']=='ordinary';snap(p,'desktop-plan');layout(p)
  test('ordinary local generation autosaves',generation)
  def check():
   btn(p,'查看清单').click();cb=p.locator('.ingredient-row input').first
@@ -103,11 +103,11 @@ with sync_playwright() as pl:
   mobile.keyboard.press('Escape');btn(mobile,'账户').click();btn(mobile,'记忆与隐私').click();btn(mobile,'同意并开启偏好学习').click();mobile.get_by_label('食材名称').fill('西兰花');btn(mobile,'记为喜欢').click();expect(mobile.get_by_text('你确认喜欢',exact=False)).to_be_visible();assert api(mobile,0,'memory')['items'][0]['confirmed']=='like'; assert api(q,1,'memory')['items']==[];snap(mobile,'390-memory');layout(mobile);mobile.set_viewport_size({'width':320,'height':860});snap(mobile,'320-memory');layout(mobile);btn(mobile,'忘记').click();expect(btn(mobile,'忘记')).to_have_count(0);btn(mobile,'关闭偏好学习').click();expect(btn(mobile,'同意并开启偏好学习')).to_be_visible();assert api(mobile,0,'memory')=={'enabled':False,'items':[]} or (not api(mobile,0,'memory')['enabled'] and api(mobile,0,'memory')['items']==[])
  test('memory enable confirm forget disable, isolation and layout',mem)
  def guest():
-  c=br.new_context(viewport={'width':390,'height':844},service_workers='block');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort());g=c.new_page();g.goto(base);btn(g,'本地菜谱规划').click();g.wait_for_function("JSON.parse(localStorage.getItem('shike.workspace.v1'))?.slots?.length > 0");btn(g,'查看清单').click();expect(g.locator('.ingredient-row').first).to_be_visible();snap(g,'guest');assert g.request.get(base+'/api/membership').status==401
+  c=br.new_context(viewport={'width':390,'height':844},service_workers='block');c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort());g=c.new_page();g.goto(base+'/#planner');btn(g,'本地菜谱规划').click();g.wait_for_function("JSON.parse(localStorage.getItem('shike.workspace.v1'))?.slots?.length > 0");btn(g,'查看清单').click();expect(g.locator('.ingredient-row').first).to_be_visible();snap(g,'guest');assert g.request.get(base+'/api/membership').status==401
   # Explicit guest consent uses A after fresh-device restore checks are complete.
   before=len(api(p,0,'history')['items']);posts=[];g.on('request',lambda r:posts.append(r.method) if r.url.endswith('/api/account-data') and r.method=='POST' else None);c.add_cookies([{'name':'__Host-shike_session','value':users[0][1],'domain':'127.0.0.1','path':'/','secure':True,'httpOnly':True,'sameSite':'Strict'}]);g.reload();agree=btn(g,'同意并导入到当前账号');expect(agree).to_have_count(1);assert not posts and len(api(g,0,'history')['items'])==before
   g.set_viewport_size({'width':320,'height':760})
-  btn(g.locator('.mobile-nav'),'计划').click()
+  btn(g.locator('.mobile-nav'),'今日').click()
   prompt=g.get_by_role('region',name='导入本机游客数据')
   later=btn(prompt,'稍后再说')
   skip=btn(prompt,'跳过导入')
@@ -116,7 +116,7 @@ with sync_playwright() as pl:
    assert float(action.evaluate("(el) => parseFloat(getComputedStyle(el).borderTopWidth)"))>=1
   assert agree.evaluate("(el) => getComputedStyle(el).backgroundColor")!=later.evaluate("(el) => getComputedStyle(el).backgroundColor")
   body_size=g.locator('body').evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)")
-  for description in (prompt.locator('p').last,g.locator('.plan-intro-copy > p'),g.locator('.planner-note')):
+  for description in (prompt.locator('p').last,g.locator('.plan-intro-copy > p')):
    assert 12<=description.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)",timeout=6500)<body_size
   prompt.locator('summary').click()
   expect(prompt.locator('details li').first).to_be_visible()
@@ -137,7 +137,8 @@ with sync_playwright() as pl:
  def first_meal_from_library():
   first=page(0,390)
   nav=first.get_by_role('navigation',name='手机导航')
-  btn(nav,'食谱').click()
+  btn(nav,'规划').click()
+  btn(first.get_by_role('navigation',name='规划功能'),'菜谱库').click()
   btn(first,'番茄鸡蛋盖饭').click()
   dialog=first.get_by_role('dialog')
   btn(dialog,'加入计划').click()
@@ -167,7 +168,8 @@ with sync_playwright() as pl:
  def first_meal_respects_allergies():
   fresh=page(0,390)
   history=api(fresh,0,'history')['items']
-  btn(fresh.get_by_role('navigation',name='手机导航'),'食谱').click()
+  btn(fresh.get_by_role('navigation',name='手机导航'),'规划').click()
+  btn(fresh.get_by_role('navigation',name='规划功能'),'菜谱库').click()
   btn(fresh,'花生酱香蕉吐司').click()
   dialog=fresh.get_by_role('dialog')
   btn(dialog,'加入计划').click()

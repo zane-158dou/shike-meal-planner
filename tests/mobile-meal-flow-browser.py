@@ -36,6 +36,37 @@ class MobileMealFlow(unittest.TestCase):
         dock = page.get_by_role("navigation", name="手机导航").bounding_box()
         return box is not None and box["y"] >= 0 and box["y"] + box["height"] <= dock["y"] + 1
 
+    def test_grouped_navigation_and_old_links(self):
+        for width in (320, 768, 1440):
+            with self.subTest(width=width):
+                page = self.open("plan", width)
+                label = "手机导航" if width < 768 else "主要导航"
+                nav = page.get_by_role("navigation", name=label)
+                expect(nav.get_by_role("button")).to_have_text(["今日", "规划", "采购", "记录", "我的"])
+                nav.get_by_role("button", name="规划", exact=True).click()
+                expect(page.get_by_role("heading", name="日常排餐")).to_be_visible()
+                planning = page.get_by_role("navigation", name="规划功能")
+                planning.get_by_role("button", name="健身饮食").click()
+                expect(page.get_by_role("heading", name="健身饮食规划")).to_be_visible()
+                page.get_by_label("年龄（岁）").fill("28")
+                planning.get_by_role("button", name="菜谱库").click()
+                expect(page).to_have_url(re.compile("#recipes$"))
+                expect(nav.get_by_role("button", name="规划")).to_have_attribute("aria-current", "true")
+                page.go_back()
+                expect(page.get_by_label("年龄（岁）")).to_have_value("28")
+                nav.get_by_role("button", name="采购", exact=True).click()
+                expect(page.get_by_role("heading", name="采购清单")).to_be_visible()
+                page.get_by_role("navigation", name="采购功能").get_by_role("button", name="附近门店").click()
+                expect(page).to_have_url(re.compile("#map$"))
+                nav.get_by_role("button", name="记录", exact=True).click()
+                expect(page.get_by_role("heading", name="饮食打卡")).to_be_visible()
+                page.get_by_role("navigation", name="记录功能").get_by_role("button", name="饮食洞察").click()
+                expect(page.get_by_role("heading", name="饮食洞察")).to_be_visible()
+                nav.get_by_role("button", name="我的", exact=True).click()
+                page.get_by_role("button", name="设置与备份").click()
+                expect(page.get_by_role("dialog", name="高级设置")).to_be_visible()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+
     def test_today_and_planned_replacement(self):
         page = self.open("plan")
         # Two different dates contain the very same recipe. Today is the second day.
@@ -91,7 +122,7 @@ class MobileMealFlow(unittest.TestCase):
         name = first.locator("b").inner_text()
         original_amount = first.locator("strong").inner_text()
         first.get_by_role("checkbox").click()
-        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="计划").click()
+        page.get_by_role("navigation", name="手机导航").get_by_role("button", name="今日", exact=True).click()
         page.get_by_role("button", name="管理菜单").click()
         page.get_by_label("当前菜单人数").select_option("4")
         page.get_by_role("button", name="查看清单").click()

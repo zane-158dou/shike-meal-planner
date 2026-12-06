@@ -10,7 +10,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SIZES=[(320,568),(375,812),(390,844),(430,932),(768,1024),(1280,800),(1440,900),(1920,1080)]
 
 def weekly_cost_probe(page,base,end,out):
-    page.locator('#fit-entry').click();f=page.locator('#fitness');btn=lambda s:f.get_by_role('button',name=s,exact=True)
+    page.evaluate("location.hash='fit'");f=page.locator('#fitness');btn=lambda s:f.get_by_role('button',name=s,exact=True)
     btn('高级营养优化 · PLUS').click();expect(f.get_by_text('Plus 权益已验证',exact=True)).to_be_visible()
     for field,value in [('age','25'),('height','175'),('weight','70')]:page.locator('#fit-'+field).fill(value)
     page.locator('#fit-sex').select_option('male');btn('继续').click();f.get_by_label('非训练日常活动').select_option('sedentary');btn('继续').click();btn('继续').click()
@@ -82,7 +82,7 @@ def main():
                     ctx.route('**/*',local_only);page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                     def login(i):
                         ctx.clear_cookies();ctx.add_cookies([dict(name='__Host-shike_session',value=accounts[i][1],domain='127.0.0.1',path='/',httpOnly=True,secure=True,sameSite='Strict')]);page.goto(base);expect(page.get_by_role('button',name='计划历史与收藏')).to_be_enabled()
-                    login(0);panel=page.get_by_role('region',name='饮食洞察',exact=True);panel.get_by_role('button',name='饮食洞察 · SHIKE Insights').click();expect(panel).to_contain_text('尚未打卡');end=date.fromisoformat(panel.get_by_label('截至日期').input_value());headers={'Origin':base,'X-Shike-Expected-Account':uid}
+                    login(0);page.evaluate("location.hash='insights'");panel=page.get_by_role('region',name='饮食洞察',exact=True);expect(panel).to_contain_text('尚未打卡');end=date.fromisoformat(panel.get_by_label('截至日期').input_value());headers={'Origin':base,'X-Shike-Expected-Account':uid}
                     for offset in [0,2,6]:
                         res=ctx.request.post(base+'/api/diet-logs',headers=headers,data={'action':'save','id':str(uuid.uuid4()),'expectedVersion':0,'date':str(end-timedelta(days=offset)),'meal':'午餐','timezoneOffsetMinutes':-480,'payload':{'title':'合成测试午餐','status':'consumed','source':'manual','ingredients':[{'name':'合成标签','quantity':100,'unit':'g','category':'主食杂粮','labelPer100g':{'kcal':220,'protein':10,'carbs':30,'fat':6}}]}});assert res.ok,(res.status,res.text())
                     panel.get_by_role('button',name='刷新洞察').click();expect(panel).to_contain_text('打卡 3/7 天')

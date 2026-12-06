@@ -12,7 +12,7 @@ def login(ctx, user):
     if user: ctx.add_cookies([dict(name='__Host-shike_session',value=user[1],domain='127.0.0.1',path='/',secure=True,httpOnly=True,sameSite='Strict')])
 
 def enter(p):
-    p.goto(base); p.locator('#fit-entry').click()
+    p.goto(base); p.evaluate("location.hash='fit'")
 
 def button(p, name): return p.locator('#fitness').get_by_role('button',name=name,exact=True)
 def profile(p): return p.evaluate("async()=>{const r=await fetch('/api/profile');if(!r.ok)throw Error('profile');return r.json()}")

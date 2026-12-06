@@ -49,7 +49,7 @@ def membership(p,name,dev,plus,tier):
     return m
 
 def weekly_wizard(p):
-    p.locator('#fit-entry').click();btn(p,'高级营养优化 · PLUS').click()
+    p.evaluate("location.hash='fit'");btn(p,'高级营养优化 · PLUS').click()
     for k,v in [('age','28'),('height','172'),('weight','65')]:p.locator('#fit-'+k).fill(v)
     p.locator('#fit-sex').select_option('male');f=p.locator('#fitness');btn(f,'继续').click()
     f.get_by_label('非训练日常活动').select_option('sedentary');btn(f,'继续').click()
@@ -88,6 +88,7 @@ with sync_playwright() as pw:
     denied(api(g,'dev','/api/membership'),401,'AUTH_REQUIRED')
     # Refresh after a real rejected AI generation. Exhaust a previously unused account only
     # AFTER its visible counter loads. A generic 429 or unchanged counter is not sufficient.
+    g.evaluate("location.hash='planner'")
     quota=g.locator('[aria-label="托管 AI 额度"]:visible').first
     expect(quota).to_contain_text('今日剩余 AI 次数：3 / 3')
     for _ in range(3):
@@ -98,7 +99,7 @@ with sync_playwright() as pw:
     expect(limit).to_be_visible();limit.scroll_into_view_if_needed();g.screenshot(path=str(art/'quota-error-390.png'))
     print('PASS anonymous and ordinary cannot self-grant; server denial refreshes generation quota',flush=True)
 
-    p=page('dev');membership(p,'dev',True,True,'free')
+    p=page('dev');membership(p,'dev',True,True,'free');p.evaluate("location.hash='planner'")
     def badge(pg):return pg.get_by_text('Developer · 开发者模式',exact=True).first
     expect(badge(p)).to_be_visible();expect(p.locator('[aria-label="托管 AI 额度"]:visible').first).to_contain_text('个人 AI 次数不限')
     badge(p).scroll_into_view_if_needed();assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');p.screenshot(path=str(art/'developer-generation-390.png'))

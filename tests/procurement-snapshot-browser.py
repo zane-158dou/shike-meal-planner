@@ -15,6 +15,7 @@ with sync_playwright() as pw:
                 res=ctx.request.post(endpoint,headers={'Origin':base,'x-shike-expected-account':users[i][0]},data={'tier':'plus'});assert res.status==403,res.text()
             ctx.close();continue
         expect(p.get_by_role('button',name='计划历史与收藏',exact=True)).to_be_enabled()
+        p.evaluate("location.hash='planner'")
         p.get_by_role('button',name='本地菜谱规划',exact=True).click()
         expect(p.get_by_text('已同步',exact=True)).to_be_visible()
         p.get_by_role('button',name='查看清单',exact=True).click()

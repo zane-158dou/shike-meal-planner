@@ -14,10 +14,10 @@ def check(base,owner,token):
         ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
         ctx.add_cookies([{'name':'__Host-shike_session','value':token,'domain':'127.0.0.1','path':'/','secure':True,'httpOnly':True,'sameSite':'Strict'}]);p=ctx.new_page()
         p.set_default_timeout(20000);p.goto(base);btn=lambda s:p.get_by_role('button',name=s,exact=True)
-        expect(btn('计划历史与收藏')).to_be_enabled();btn('本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible()
+        expect(btn('计划历史与收藏')).to_be_enabled();p.evaluate("location.hash='planner'");btn('本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible()
         headers={'X-Shike-Expected-Account':owner,'Origin':base};get=lambda path:p.request.get(base+'/api/'+path,headers=headers).json()
-        menu=p.locator('.menu-section');before=menu.inner_text();history=get('history');profile=get('profile');today=datetime.now(timezone.utc).date()
-        btn('饮食洞察 · SHIKE Insights').click();btn('30 天').click();btn('基于本周期记录生成下周规划').click();panel=p.get_by_role('region',name='下一周期建议');expect(panel.get_by_label('近期记录区间')).to_have_value('30')
+        menu=p.locator('.menu-section');before=menu.text_content();history=get('history');profile=get('profile');today=datetime.now(timezone.utc).date()
+        btn('记录').click();p.get_by_role('navigation',name='记录功能').get_by_role('button',name='饮食洞察').click();btn('30 天').click();btn('基于本周期记录生成下周规划').click();panel=p.get_by_role('region',name='下一周期建议');expect(panel.get_by_label('近期记录区间')).to_have_value('30')
         btn('读取本周期建议').click();expect(panel).to_contain_text('本周期没有饮食打卡');assert get('history')==history
         for day in range(5):
             for meal in ['早餐','午餐','晚餐']:
@@ -35,10 +35,10 @@ def check(base,owner,token):
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
         panel.get_by_label('近期记录区间').select_option('7');btn('读取本周期建议').click();checks=panel.get_by_role('checkbox');expect(checks).to_have_count(2)
         expect(checks.first).not_to_be_checked();expect(btn('采用所选参数')).to_be_disabled();panel.get_by_role('checkbox',name=re.compile('烹饪效率权重')).check();btn('采用所选参数').click();expect(f.get_by_role('slider',name='烹饪效率')).to_have_value('85')
-        assert menu.inner_text()==before and get('profile')==profile and get('history')==history
+        assert menu.text_content()==before and get('profile')==profile and get('history')==history
         with p.expect_response(lambda r:r.url==base+'/api/weekly-optimization') as result:b('生成七天优化预览').click()
         r=result.value;assert r.ok,(r.status,r.text());o=r.json()['weeklyReport']['options'];assert o['weights']['efficiency']==85 and '鸡蛋' not in o['likes'] and len(r.json()['slots'])==7
-        assert r.json()['fitnessPlan']['days'][0]['date']==(today+timedelta(days=1)).isoformat();expect(b('确认并应用餐单')).to_be_visible();assert menu.inner_text()==before and get('history')==history
+        assert r.json()['fitnessPlan']['days'][0]['date']==(today+timedelta(days=1)).isoformat();expect(b('确认并应用餐单')).to_be_visible();assert menu.text_content()==before and get('history')==history
         with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as saved:b('确认并应用餐单').click()
         assert saved.value.ok,saved.value.text();assert get('history?id='+saved.value.json()['id'])['snapshot']['weeklyReport']['options']==o
         btn('查看清单').click();expect(p.locator('.ingredient-row').first).to_be_visible();assert get('profile')==profile
