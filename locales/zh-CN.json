@@ -15,6 +15,7 @@
   "subscription": {},
   "payment": {"resultTitle":"支付宝付款结果","loading":"正在查询订单状态…","reference":"订单号 {order}","retry":"重新查询","back":"返回食刻","startInShike":"请从食刻的会员页面发起付款或查看最近订单。","pending":"支付宝尚未确认付款。付款后可以重新查询。","paid":"付款已确认，Plus 会员已开通。","cancelled":"支付宝已关闭这笔订单。","expired":"这笔订单已过期。","failed":"这笔付款需要人工核对，请保留订单号。","refunded":"这笔订单已全额退款。","signIn":"请先返回食刻并登录购买时使用的账号，再查询订单。","notFound":"当前账户下未找到此订单。","checking":"订单正在核对中。","unavailable":"暂时无法核对订单，请稍后重新查询。"},
   "profile": {"title":"我的食刻","description":"管理档案、收藏和账户权益。"},
+  "weavefox": {"description":"本站支持本地排餐、菜谱和采购清单。登录、AI、云端记录、实时查店和支付请使用完整版。本地数据不会在两个站点间自动同步。","openFull":"打开食刻完整版","openAI":"前往完整版使用 AI 排餐","openFitness":"前往完整版生成健身餐单","openMaps":"前往完整版实时查店","exportTip":"如需迁移菜单和采购进度，可先导出 JSON 备份，再以访客身份在完整版恢复。","apiUnavailable":"这项功能需在食刻完整版使用。"},
   "settings": {"title":"高级设置","appearance":"外观","ai":"AI 规划","map":"地图服务","data":"计划备份","metaTitle":"食刻 · 好好吃饭，顺路采购","metaDescription":"用中式家常菜谱或 AI 安排用餐计划，汇总采购清单，再按采购地点用高德或 Google Maps 查找附近门店。"},
   "errors": {"profile":"无法读取账户偏好，暂不能规划。","localeSave":"已切换此设备的语言，但未能保存到账户。","request":"请求失败，请重试。"}
 }
