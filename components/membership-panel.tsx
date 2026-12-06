@@ -4,6 +4,7 @@ import {useEffect, useEffectEvent, useState} from 'react';
 import {z} from 'zod';
 import {CalendarClock, Layers, LockKeyhole} from 'lucide-react';
 import s from './membership-panel.module.css';
+import {MembershipCheckout} from './membership-checkout';
 
 const tier = z.enum(['free','plus']);
 const count = z.number().int().safe().nonnegative();
@@ -22,8 +23,8 @@ const snapshot = z.object({
   quota:z.object({used:count, reserved:count, remaining:count, monthly:count, daily:count, resetAt:timestamp}),
   role:z.enum(['user','admin']),isDeveloper:z.boolean(),capabilities:z.array(z.string()),plusFeaturesEnabled:z.boolean(),plusFeatureSource:z.enum(['commercial','developer_grant','test_grant','none']),refreshAt:timestamp,
   ai:z.object({mode:z.enum(['developer','consumer']),unlimited:z.boolean(),developer:developerUsage.nullable().optional(),poolState:z.enum(['enabled','disabled','exhausted']),daily:period,monthly:period,concurrent:z.object({used:count,limit:count})}),
-  plans:z.array(z.object({tier, name:z.string().trim().min(1), daily:count, monthly:count, priceMinor:z.null()}))
-    .length(2).refine(plans=>new Set(plans.map(plan=>plan.tier)).size===2), purchaseAvailable:z.literal(false)
+  plans:z.array(z.object({tier, name:z.string().trim().min(1), daily:count, monthly:count, priceMinor:count.nullable()}))
+    .length(2).refine(plans=>new Set(plans.map(plan=>plan.tier)).size===2), purchaseAvailable:z.boolean()
 });
 export const membershipSchema=snapshot;
 type Membership = z.infer<typeof snapshot>;
@@ -96,6 +97,7 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
   const {tier:level,status,source,validUntil,quota,plans,isDeveloper,ai}=state.data;
   const developer=isDeveloper ? ai.developer : null;
   const name=plans.find(plan=>plan.tier===level)!.name;
+  const priceMinor=plans.find(plan=>plan.tier==='plus')?.priceMinor;
   return <div className={s.panel}>
     <section className={s.card} aria-label="会员与额度概览">
       <header className={s.top}><div><span className={s.eyebrow}>当前方案</span><h3>{isDeveloper?'Plus 内测会员':name}</h3></div><span className={s.pill}>{isDeveloper?'免费测试授权':statusLabel[status]}</span></header>
@@ -118,6 +120,10 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
       <p className={s.hint}>基础 Fit 1–7 天规划对所有人免费。Plus 可生成七天联合优化餐单；Free 可查看参数和预设。高级计算不消耗托管 AI 次数。</p>
       <table className={s.table} aria-label="各方案的托管 AI 调用上限"><thead><tr><th scope="col">方案</th><th scope="col">每日上限</th><th scope="col">每月上限</th></tr></thead><tbody>{[...plans].sort((a,b)=>a.tier.localeCompare(b.tier)).map(p=><tr key={p.tier}><th scope="row">{p.name}{level===p.tier&&<small>当前方案</small>}</th><td>{number(p.daily)} 次</td><td>{number(p.monthly)} 次</td></tr>)}</tbody></table>
     </section>
-    {!isDeveloper&&<section className={s.management}><LockKeyhole size={18} aria-hidden="true"/><div><h3>订阅管理</h3><p>Plus 购买暂未开放</p><small>尚未开放付费购买</small></div></section>}
+    {!isDeveloper&&<section className={s.management}><LockKeyhole size={18} aria-hidden="true"/>
+      {state.data.purchaseAvailable && priceMinor != null
+        ? <MembershipCheckout key={accountId} accountId={accountId} isCurrent={isCurrent} canPurchase={level==='free'} priceMinor={priceMinor}/>
+        : <div><h3>会员购买</h3><p>尚未开放付费购买</p></div>}
+    </section>}
   </div>;
 }
