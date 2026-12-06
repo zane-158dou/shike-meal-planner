@@ -39,6 +39,7 @@ import { groupShoppingRows } from '@/lib/meal-engine';
 import { LocaleSyncNotice, useI18n } from '@/components/i18n-provider';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { mapKeywords, type Locale } from '@/lib/i18n';
+import { assetPath, fullSiteUrl, isWeaveFox } from '@/lib/site-runtime';
 
 const VIEW_MODULE = {
   plan: "plan",
@@ -142,7 +143,8 @@ function softPrompt(s:DietaryProfile['soft']) {
 type WorkspaceActions = {resume:(input:Resume)=>void};
 export default function ShikeApp() {
   const { locale, t, setAccount } = useI18n();
-  const [member,setMember]=useState<string|null|undefined>(undefined), identity=useRef<string|null|undefined>(undefined);
+  const guest = isWeaveFox ? null : undefined;
+  const [member,setMember]=useState<string|null|undefined>(guest), identity=useRef<string|null|undefined>(guest);
   const epoch=useRef(0),[version,setVersion]=useState(0);
   const current=useCallback(()=>identity.current===member&&epoch.current===version,[member,version]);
   const [profile,setProfile]=useState<ProfileData|null>(null), revision=useRef(0);
@@ -166,7 +168,10 @@ export default function ShikeApp() {
     setView(next);
     window.scrollTo({top:0});
   }, []);
-  const openAccount = () => accountTrigger.current?.click();
+  const openAccount = () => {
+    if (isWeaveFox) { window.open(fullSiteUrl(view === 'records' || view === 'insights' ? view : 'mine'), '_blank', 'noopener,noreferrer'); return; }
+    accountTrigger.current?.click();
+  };
   const onMemberChange=useCallback((id:string|null)=>{
     if(identity.current===id)return;
     if(identity.current)setAccountRetry(null);
@@ -194,8 +199,9 @@ export default function ShikeApp() {
     <a className="skip-link" href="#workspace" onClick={event=>{event.preventDefault();document.getElementById("workspace")?.focus();}}>{t('common.skip')}</a>
     <button className="brand" onClick={()=>navigate('plan')} aria-label={t('common.home')}><Image src="/favicon.svg" width={34} height={34} alt="" unoptimized/><span className="wordmark">{t('common.brand')}{locale==='zh-CN'&&<> <small>SHIKE</small></>}</span></button>
     <PrimaryNavigation view={view} navigate={navigate}/>
-    <div className="topbar-actions"><LanguageSwitcher compact/><AccountEntry trigger={accountTrigger} key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={()=>navigate('records')}/></div>
+    <div className="topbar-actions"><LanguageSwitcher compact/>{!isWeaveFox&&<AccountEntry trigger={accountTrigger} key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={()=>navigate('records')}/>}</div>
   </div></header><LocaleSyncNotice/>{message&&<div className="toast" role="status">{t(message)}</div>}{profileError&&<p role="alert">{t(profileError)}<button onClick={()=>setReload(n=>n+1)}>{t('common.retry')}</button></p>}
+  {isWeaveFox&&<aside className="weavefox-banner" data-weavefox-banner><p>{t('weavefox.description')}</p><a className="secondary" href={fullSiteUrl()} target="_blank" rel="noopener noreferrer">{t('weavefox.openFull')} <ExternalLink size={16} aria-hidden="true"/></a></aside>}
   <Workspace key={member?`account:${member}`:'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} goTo={navigate} openAccount={openAccount}/></>;
 }
 
@@ -203,7 +209,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const { locale, t } = useI18n();
   const [sharing,setSharing]=useState<"plan"|"favorites"|Recipe|null>(null);
   useEffect(() => {
-    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/recipe-offline-sw.js").catch(() => {});
+    if (!isWeaveFox && "serviceWorker" in navigator) void navigator.serviceWorker.register("/recipe-offline-sw.js").catch(() => {});
   }, []);
   const accountReady=!member||!!profile;
   const [saving,setSaving]=useState(false);
@@ -257,7 +263,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const [preferencesOpen,setPreferencesOpen]=useState(false);
   const [config,setConfig]=useState<Config>({deepseek:false,qwen:false,amap:false});
   const [provider,setProvider]=useState<Provider>("deepseek");
-  const [configReady,setConfigReady]=useState(false);
+  const [configReady,setConfigReady]=useState(isWeaveFox);
   const [aiUsage,setAiUsage]=useState<TokenUsage|null>(null);
   const [apiKey,setApiKey]=useState("");
   const [amapKey,setAmapKey]=useState("");
@@ -323,7 +329,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const placeSearch=placeResult?.scope===scope?placeResult:null;
   const externalUrl=location&&compatible&&service?service.externalSearch(location,keywordInput.trim()||defaultKeyword):mapId==='google'?'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:[keywordInput.trim()||defaultKeyword,regions[country]].filter(Boolean).join(' ')}):'';
   const managedModel = config[provider];
-  const hasAI = managedModel || !!apiKey.trim();
+  const hasAI = !isWeaveFox && (managedModel || !!apiKey.trim());
   const recipes=useMemo(()=>[...RECIPES,...customRecipes],[customRecipes]);
   const plannedIngredients=useMemo(()=>aggregateIngredients(slots,preferences.people),[slots,preferences.people]);
   const sourceRows=useMemo(()=>[...plannedIngredients,...extras],[plannedIngredients,extras]);
@@ -362,6 +368,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       }
       setReady(true);
     },0);
+    if (isWeaveFox) return () => window.clearTimeout(timer);
     const request=new AbortController();
     fetch("/api/config",{signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000)])}).then(r=>r.ok?r.json():null).then(d=>{
       if (!d||typeof d!=="object") return;
@@ -413,7 +420,10 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     }catch(e){if(live())setPlaceResult({scope,keyword:query,places:[],error:e instanceof TypeError||e instanceof DOMException?'暂时无法查询门店，可在外部地图继续搜索。':(e as Error).message});}
     finally{if(live()){searchFlight.current=null;setSearching(false);}}
   }
-  function openSettings(tab: SettingsTab = "data"){setAmapKeyDraft(amapKey);setSettingsTab(tab);setSettings(true);setError("");}
+  function openSettings(tab: SettingsTab = "data"){
+    if(isWeaveFox&&(tab==='ai'||tab==='map')){window.open(fullSiteUrl(tab==='ai'?'planner':'map'),'_blank','noopener,noreferrer');return;}
+    setAmapKeyDraft(amapKey);setSettingsTab(tab);setSettings(true);setError("");
+  }
   function getPrefs(){return {...draft,avoid:avoidText.split(/[,，、;；\n]/).map(s=>s.trim()).filter(Boolean).slice(0,20)};}
   function updatePurchases(next: MealSlot[], people: number, message: string) {
     const planned = aggregateIngredients(next, people);
@@ -555,6 +565,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     setPlanSource('健身规划 · 七天联合优化');setError('');setExplanation('');setAiUsage(null);showMenu();
   }
   async function generateFitnessAI(p: Preferences, profile: FitnessProfile, note:string,localOnly=false) {
+    if (isWeaveFox) { window.open(fullSiteUrl('fit'), '_blank', 'noopener,noreferrer'); return; }
     if (planning||!current()||member===undefined) return;
     setFitnessError("");
     setError("");
@@ -600,6 +611,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     }
   }
   async function updateFitMeal(slot:MealSlot,action:'replace'|'recalculate',recipe=slot.recipe){
+    if (isWeaveFox) { window.open(fullSiteUrl('fit'), '_blank', 'noopener,noreferrer'); return; }
     if(!fitnessApplied||planning)return;if(!fitProfile){setError('此历史计划未关联原始健身输入。请重新确认健身目标再复算。');return;}
     setPlanning('fitness');setError('');
     try{const r=await post<{recipe:Recipe;report:Reports[string]}>('/api/fitness',{action,day:slot.day,meal:slot.meal,fitness:{...fitProfile,startDate},preferences,recipe},undefined,member?'same-origin':'omit',member,locale);
@@ -800,7 +812,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     <label>地图服务<select aria-label="地图服务" value={mode} disabled={mapSaving} onChange={e=>chooseMapMode(e.target.value)}><option value="auto">自动选择</option><option value="amap">高德地图</option><option value="google">Google Maps</option></select></label></div>
     {!country&&!isMalaysia&&<div className="map-region-shortcut"><button type="button" className="secondary" onClick={()=>chooseProcurementCountry('MY')}><Store size={17} aria-hidden="true"/>在马来西亚采购</button></div>}
     {member&&<><button type="button" className="secondary" disabled={!profile||mapSaving} onClick={()=>void saveMapMode()}>保存地图偏好到当前账户</button><p className="fine-print">只保存地图服务选项，不保存采购地区、地址或定位。</p></>}
-    <p className="map-location-note" id="map-location-note">{!service?'请选择采购地区或定位。':`已为你选择${mapLabel}。${!compatible?'请定位或选择兼容的采购地址。':!service.nearby?'实时门店查询不可用，可在外部地图继续搜索。':''}`} 定位需授权；查找地址、实时门店或查看地图时，采购位置可能发送给所选地图服务商。<a href="/map-privacy.html" target="_blank" rel="noopener noreferrer">地图隐私与条款</a></p></>;
+    <p className="map-location-note" id="map-location-note">{!service?'请选择采购地区或定位。':`已为你选择${mapLabel}。${!compatible?'请定位或选择兼容的采购地址。':!service.nearby?'实时门店查询不可用，可在外部地图继续搜索。':''}`} 定位需授权；查找地址、实时门店或查看地图时，采购位置可能发送给所选地图服务商。<a href={assetPath('/map-privacy.html')} target="_blank" rel="noopener noreferrer">地图隐私与条款</a></p></>;
   const moduleNav = MODULE_NAV[VIEW_MODULE[view]];
   const fitnessReady = configReady && ready && accountReady && member !== undefined;
   return <div className={`app-shell view-${view}`}>
@@ -907,15 +919,15 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                   <ChevronRight size={17} aria-hidden="true"/>
                 </button>
                 <div className="planner-actions">
-                  <button className="primary ai-action" onClick={()=>void generateAI()} disabled={!!planning||!configReady||!ready||!accountReady||member===undefined}>
+                  {isWeaveFox ? <a className="primary ai-action" href={fullSiteUrl('planner')} target="_blank" rel="noopener noreferrer"><Sparkles size={18} aria-hidden="true"/> {t('weavefox.openAI')}</a> : <button className="primary ai-action" onClick={()=>void generateAI()} disabled={!!planning||!configReady||!ready||!accountReady||member===undefined}>
                     {planning==="daily"?<LoaderCircle size={18} className="spin" aria-hidden="true"/>:<Sparkles size={18} aria-hidden="true"/>} {t(planning==="daily"?'plannerControls.planning':'plannerControls.generateAI')}
-                  </button>
+                  </button>}
                   <button className="secondary" onClick={()=>void generate()} disabled={!!planning||!ready||!accountReady}><CookingPot size={18} aria-hidden="true"/>{t('plannerControls.generateLocal')}</button>
                 </div>
               </div>
             </div>
             {member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}/>}
-            <p className="planner-note">{t(planning?'plannerControls.pending':'plannerControls.privacy')}</p>
+            {!isWeaveFox&&<p className="planner-note">{t(planning?'plannerControls.pending':'plannerControls.privacy')}</p>}
             {aiError&&<p className="inline-error" role="alert">{aiError}</p>}
         </section>}
 
@@ -928,7 +940,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         {view === "mine" && <>
           <section className="page-heading"><div><h1>{t('profile.title')}</h1><p>{t('profile.description')}</p></div></section>
           <div className="module-actions">
-            <button className="primary" aria-haspopup="dialog" onClick={openAccount}><CircleUserRound size={18} aria-hidden="true"/>{t(member ? 'shellCopy.account' : 'shellCopy.signIn')}</button>
+            <button className="primary" aria-haspopup={isWeaveFox?undefined:'dialog'} onClick={openAccount}><CircleUserRound size={18} aria-hidden="true"/>{t(member ? 'shellCopy.account' : 'shellCopy.signIn')}</button>
             {!member && <button className="secondary" onClick={() => setSharing("favorites")} aria-haspopup="dialog"><BookOpen size={17} aria-hidden="true"/>{t('shellCopy.localFavorites')}</button>}
             <button className="secondary" aria-haspopup="dialog" onClick={() => openSettings()}><Settings2 size={18} aria-hidden="true"/>{t('shellCopy.backups')}</button>
           </div>
@@ -959,6 +971,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
           <section className="page-heading nearby-heading">
             <div><h1 ref={procurementHeading} tabIndex={-1}>{t(isMalaysia?'maps.malaysia':'maps.local')}</h1><p>{t(isMalaysia?'maps.malaysiaDetail':'maps.localDetail')}</p></div>
             <button className="secondary" onClick={()=>goTo("shopping")}><ShoppingBasket size={17}/>{t('plannerControls.remaining',{count:remaining})}</button>
+            {isWeaveFox&&<a className="secondary" href={fullSiteUrl('map')} target="_blank" rel="noopener noreferrer">{t('weavefox.openMaps')}</a>}
           </section>
           {isMalaysia&&<MalaysiaDirectory initialIntent={directoryIntent} onAddIngredient={name=>{setAddDraft(name.slice(0,50));goTo('shopping');}}>{mapOptions}</MalaysiaDirectory>}
           <div className="map-layout">
@@ -1053,7 +1066,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         </>}
         {view === "shopping" && historyTools}
         {member && <GuestImportPrompt accountId={member}/>}
-        <footer className="page-footer">{view === 'recipes' && <a href="/recipe-images/credits.html">食谱图片来源</a>}<span className="save-status">{member?'账户计划仅在本次会话使用':ready?(saveFailed?'计划保存失败':'计划保存在此设备'):'正在准备'}</span><span>食刻 SHIKE</span></footer>
+        <footer className="page-footer">{view === 'recipes' && <a href={assetPath('/recipe-images/credits.html')}>食谱图片来源</a>}<span className="save-status">{member?'账户计划仅在本次会话使用':ready?(saveFailed?'计划保存失败':'计划保存在此设备'):'正在准备'}</span><span>食刻 SHIKE</span></footer>
       </main>
     </div>
     <PrimaryNavigation mobile view={view} navigate={goTo}/>
@@ -1082,7 +1095,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
 
     {settings&&<ShikeDialog titleId="settings-title" className="settings-modal" onDismiss={()=>setSettings(false)}>
       <div className="modal-heading"><h2 id="settings-title">{t('settings.title')}</h2><button className="icon-button" onClick={()=>setSettings(false)} aria-label={t('shellCopy.closeSettings')}><X size={22}/></button></div>
-      <div className="settings-tabs" role="group" aria-label={t('settings.title')}>{SETTINGS_TABS.map(id=><button key={id} aria-pressed={settingsTab===id} onClick={()=>{setSettingsTab(id);setError("");}}>{id==="appearance"&&<SunMoon size={16} aria-hidden="true"/>}{t(`settings.${id}`)}</button>)}</div>
+      <div className="settings-tabs" role="group" aria-label={t('settings.title')}>{SETTINGS_TABS.filter(id=>!isWeaveFox||id==='appearance'||id==='data').map(id=><button key={id} aria-pressed={settingsTab===id} onClick={()=>{setSettingsTab(id);setError("");}}>{id==="appearance"&&<SunMoon size={16} aria-hidden="true"/>}{t(`settings.${id}`)}</button>)}</div>
       {settingsTab==="appearance"?<AppearanceSettings/>:!configReady?<p className="settings-content" role="status">正在加载设置…</p>:<>
         {error&&<p className="inline-error" role="alert">{error}</p>}
         {settingsTab==="ai"&&<div className="settings-content">
@@ -1102,6 +1115,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         </div>}
         {settingsTab==="data"&&<div className="settings-content backup-settings">
           <p className="fine-print">将计划、个人菜谱、收藏和采购进度保存在一份食刻 JSON 备份中。</p>
+          {isWeaveFox&&<p className="fine-print">{t('weavefox.exportTip')}</p>}
           <button className="primary full" onClick={exportBackup}><Download size={18}/>导出完整计划备份</button>
           <button className="secondary full" onClick={()=>backupInput.current?.click()} disabled={!!planning||!!member}><Upload size={18}/>恢复计划备份（访客）</button>
           <input className="visually-hidden" type="file" accept=".json,application/json" ref={backupInput} onChange={e=>restoreBackup(e.target.files?.[0])} tabIndex={-1} aria-label="恢复食刻计划备份"/>

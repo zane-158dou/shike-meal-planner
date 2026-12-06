@@ -1,6 +1,7 @@
 name: Deploy to WeaveFox
 
 on:
+  pull_request:
   workflow_dispatch:
     inputs:
       publish:
@@ -12,19 +13,21 @@ permissions:
   contents: read
 
 concurrency:
-  group: weavefox-deploy
+  group: weavefox-${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'deploy' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  verify-and-deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version: 24
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
           cache: npm
 
       - name: Install dependencies
@@ -39,16 +42,30 @@ jobs:
       - name: Build for WeaveFox
         run: npm run build:weavefox
 
-      - name: Validate build
+      - name: Validate WeaveFox archive
+        shell: bash
         run: |
+          set -euo pipefail
           test -f dist/weavefox/index.html
-          cd dist/weavefox
-          zip -qr /tmp/weavefox.zip .
-          test "$(stat -c%s /tmp/weavefox.zip)" -le 5000000
+          zip_path="$RUNNER_TEMP/weavefox.zip"
+          (cd dist/weavefox && zip -qr "$zip_path" .)
+          size=$(stat -c%s "$zip_path")
+          echo "WeaveFox archive: $size bytes (limit: 5000000 bytes)"
+          test "$size" -le 5000000
+
+      - name: Smoke-test the archive at a nested URL
+        shell: bash
+        env:
+          SHIKE_BROWSER_CHANNEL: chrome
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/weavefox-e2e"
+          "$RUNNER_TEMP/weavefox-e2e/bin/pip" install playwright==1.64.0
+          "$RUNNER_TEMP/weavefox-e2e/bin/python" tests/weavefox-browser.py "$RUNNER_TEMP/weavefox.zip"
 
       - name: Deploy to WeaveFox Pages
-        if: inputs.publish == true
-        uses: weavefox/pages@v1
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        uses: weavefox/pages@8b2e2a4f89ae824dfbf85372e75dafc53fff16e3 # v1
         with:
           api-key: ${{ secrets.WEAVEFOX_API_KEY }}
           public-id: kwrsenfkkh

@@ -700,3 +700,11 @@ dialog.modal.map-fullscreen { inset:0; width:100%; height:100dvh; max-width:none
 @media (max-width: 360px) {
   .topbar .wordmark small { display: none; }
 }
+
+.weavefox-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule); background: var(--sage); padding: 8px var(--page-gutter);
+}
+.weavefox-banner p { flex: 1 1 22rem; margin: 0; font-size: .875rem; }
+.weavefox-banner a { align-items: center; }
+.planner-actions > a.ai-action { padding: 8px 6px; min-height: 48px; text-align: center; }

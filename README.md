@@ -153,6 +153,8 @@ npm start
 
 `npm run build` 通过保留的 Sites/Vinext 构建集成输出 Cloudflare Worker 和客户端资源；`npm start` 使用 Wrangler 在本机预览已构建 Worker，不会执行发布。
 
+WeaveFox Pages 使用独立的 `npm run build:weavefox`（输出 `dist/weavefox`），只发布静态访客版。登录、联网 AI、云数据和支付仍由完整的 Worker 站点提供。详见[部署与全栈边界](docs/weavefox-deployment.md)。
+
 ### 环境变量
 
 基础功能无需任何环境变量。使用服务端集成时，可在本地开发环境中设置下列变量；发布到 Sites 时应通过 Sites 的运行时环境变量管理配置秘密。
