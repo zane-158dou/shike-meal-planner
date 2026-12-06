@@ -1,0 +1,502 @@
+{
+  "homeCookingDescription": "{title}: a home-cooking recipe for two.",
+  "tags": {
+    "家常": "Home cooking",
+    "实惠": "Budget-friendly",
+    "高蛋白": "High protein",
+    "素食": "Vegetarian",
+    "快手": "Quick",
+    "早餐": "Breakfast",
+    "中式": "Chinese"
+  },
+  "sources": {
+    "食刻内置菜谱": "Shike recipe collection"
+  },
+  "recipes": {
+    "tomato-egg-rice": {
+      "title": "Tomato and Egg Rice Bowl",
+      "description": "Tender scrambled eggs in a sweet-tart tomato sauce, served over hot rice.",
+      "steps": ["Rinse the rice and cook it using the rice cooker's fill marks. Cut the tomatoes into chunks and beat the eggs.", "Heat oil in a pan. Scramble the eggs until set, then transfer them to a plate.", "Stir-fry the tomatoes until they release their juices. Add a little water, cover, and cook until soft.", "Stir in the eggs and salt. Once the eggs are fully cooked, serve over rice and sprinkle with chopped scallions."]
+    },
+    "chicken-broccoli-rice": {
+      "title": "Pan-Seared Chicken and Broccoli Rice Bowl",
+      "description": "Chicken breast, broccoli, and rice make a light, simple meal.",
+      "steps": ["Start cooking the rice. Thinly slice the chicken breast and toss with light soy sauce and black pepper.", "Cut the broccoli into small florets, rinse, and blanch until cooked through.", "Heat oil and minced garlic in a pan. Sear the chicken until golden on both sides and cooked through at the center.", "Plate the rice, chicken, and broccoli together."]
+    },
+    "beef-pepper-noodles": {
+      "title": "Beef and Bell Pepper Noodles",
+      "description": "Tender beef and crisp, sweet bell peppers tossed with noodles.",
+      "steps": ["Slice the beef and toss it with light soy sauce. Slice the bell peppers and onion into strips.", "Cook the noodles according to the package directions, then drain them and set aside.", "Heat oil in a pan and stir-fry the beef until cooked. Add the peppers and onion and stir-fry until just cooked.", "Toss in the noodles and a little noodle cooking water. Check that the beef is cooked through before serving."]
+    },
+    "mushroom-tofu-rice": {
+      "title": "One-Pot Mushroom and Tofu Rice",
+      "description": "Savory mushrooms and tofu cooked with rice in one pot.",
+      "steps": ["Rinse the rice. Cube the tofu and dice the shiitake mushrooms and carrot.", "Heat oil in a pan and lightly sear the tofu, then stir-fry with the shiitakes and carrot.", "Transfer to the rice cooker and mix with the rice and light soy sauce. Add water to the fill mark.", "Let the rice rest for a few minutes after the cycle ends. Check that it is cooked through, then sprinkle with chopped scallions."]
+    },
+    "shrimp-zucchini-noodles": {
+      "title": "Shrimp and Zucchini Noodle Soup",
+      "description": "A light, savory broth with zucchini, shrimp, and noodles.",
+      "steps": ["Slice the zucchini, rinse the peeled shrimp, and cut the ginger into thin strips.", "Heat oil in a pot and fry the ginger until fragrant. Add water and bring to a boil.", "Cook the noodles for the time on the package, adding the zucchini and shrimp partway through.", "Once the shrimp and noodles are fully cooked, season with salt."]
+    },
+    "chickpea-tomato-pasta": {
+      "title": "Chickpea and Tomato Pasta",
+      "description": "Cooked chickpeas give this plant-based tomato pasta a hearty bite.",
+      "steps": ["Cook the pasta according to the package directions and reserve a little pasta water.", "Sauté the minced garlic and onion until fragrant, then add the tomato chunks and cook until soft.", "Add the drained cooked chickpeas and a little pasta water, then bring to a boil.", "Toss in the pasta, season with salt, and serve."]
+    },
+    "pork-cabbage-rice": {
+      "title": "Pork and Cabbage Rice Bowl",
+      "description": "Naturally sweet cabbage and strips of pork, stir-fried and served over rice.",
+      "steps": ["Start cooking the rice. Cut the lean pork into strips and wash and shred the cabbage.", "Heat oil and minced garlic in a pan and stir-fry the pork until cooked through.", "Stir-fry the cabbage with the pork, then add light soy sauce and a little water.", "When the cabbage is tender, turn off the heat and serve with the rice."]
+    },
+    "pumpkin-lentil-stew": {
+      "title": "One-Pot Pumpkin, Red Lentil, and Rice Stew",
+      "description": "Tender pumpkin and red lentils make a warming one-pot rice dish.",
+      "steps": ["Peel and dice the pumpkin. Rinse the rice and red lentils.", "Heat oil in a pot and sauté the onion until fragrant. Stir-fry the pumpkin briefly.", "Add the rice, red lentils, and plenty of water. Bring to a boil, then reduce to low heat.", "Simmer until the rice and lentils are completely tender, adding water as needed. Stir in salt."]
+    },
+    "salmon-spinach-rice": {
+      "title": "Pan-Seared Salmon with Spinach and Rice",
+      "description": "Seared salmon and spinach with rice make a simple, complete dinner.",
+      "steps": ["Start cooking the rice, pat the salmon dry, and wash the spinach.", "Blanch the spinach until tender, then drain and plate it.", "Heat oil in a pan and sear the salmon on both sides until cooked through at the center. Season with a little salt.", "Serve with rice and a squeeze of lemon to taste."]
+    },
+    "potato-carrot-curry": {
+      "title": "Potato and Carrot Curry with Rice",
+      "description": "A mild vegetable curry to spoon over rice.",
+      "steps": ["Start cooking the rice. Cut the potatoes, carrots, and onion into small pieces.", "Heat oil and sauté the onion, then add the potatoes and carrots.", "Stir in the curry powder and enough water to simmer. Cook over low heat until the vegetables are completely tender.", "Season with salt, reduce to your preferred consistency, and serve with rice."]
+    },
+    "tofu-spinach-noodles": {
+      "title": "Spinach and Tofu Noodle Soup",
+      "description": "A light noodle soup with tofu for an easy meal.",
+      "steps": ["Wash the spinach, cube the tofu, and slice the shiitakes.", "Heat oil in a pot and fry the shiitakes until fragrant. Add water and bring it to a boil.", "Add the noodles and tofu and cook for the time indicated on the noodle package.", "Add the spinach last, cook until tender, and season with salt."]
+    },
+    "chicken-corn-wrap": {
+      "title": "Chicken and Corn Whole-Wheat Wrap",
+      "description": "Chicken and vegetables rolled into a wrap that's easy to take along.",
+      "steps": ["Thinly slice the chicken breast and wash the lettuce and tomatoes.", "Heat oil in a pan and sear the chicken until it is cooked through at the center. Season with salt.", "Warm the wraps and the cooked corn separately.", "Layer the wraps with lettuce, tomato, corn, and chicken, then roll them tightly."]
+    },
+    "egg-cucumber-soba": {
+      "title": "Egg and Cucumber Soba",
+      "description": "Crisp cucumber and hard-boiled eggs make an easy soba dish for busy days.",
+      "steps": ["Boil the eggs until the whites and yolks are set, then peel and cut into pieces.", "Cook the soba according to the package directions and drain well.", "Wash the cucumber, cut it into thin strips, and place over the noodles.", "Add the cooked eggs, light soy sauce, sesame oil, and a little cooled boiled water. Toss well."]
+    },
+    "blackbean-pepper-wrap": {
+      "title": "Black Bean and Bell Pepper Wrap",
+      "description": "Cooked black beans and colorful vegetables in a fresh plant-based wrap.",
+      "steps": ["Wash and cut the vegetables and drain the cooked black beans.", "Put the peppers and beans in a hot pan and stir-fry with oil and salt until heated through.", "Warm the whole-wheat wraps separately.", "Add the lettuce, tomato, and hot bean-and-pepper mixture. Roll tightly and cut in half."]
+    },
+    "chicken-mushroom-noodles": {
+      "title": "Chicken and Shiitake Noodle Soup",
+      "description": "Chicken and noodles in a savory mushroom broth, easy to make and comforting to eat.",
+      "steps": ["Thinly slice the chicken and shiitakes and wash the baby bok choy.", "Fry the ginger strips and shiitakes in oil until fragrant. Add water and bring to a boil.", "Add the chicken and noodles and cook for the time on the noodle package.", "Add the bok choy and cook until tender. Make sure the chicken is fully cooked at the center, then season and serve."]
+    },
+    "tomato-tofu-soba": {
+      "title": "Tomato and Tofu Soba Soup",
+      "description": "Tofu and soba in a bright, sweet-tart tomato broth.",
+      "steps": ["Dice the tomatoes, cube the tofu, and chop the scallions into short pieces.", "Heat oil in a pot and cook the tomatoes until soft. Add water and bring to a boil.", "Add the soba and tofu and cook until the noodles are fully cooked.", "Stir in salt and chopped scallions and serve hot."]
+    },
+    "carrot-egg-fried-rice": {
+      "title": "Carrot and Egg Fried Rice",
+      "description": "Turn cooked rice into a quick, savory meal.",
+      "steps": ["Use cooked rice that has been properly refrigerated. Finely dice the carrot and beat the eggs.", "Heat oil in a pan and scramble the eggs until cooked. Add the carrot and cooked peas and stir-fry.", "Add the rice, breaking up clumps as you stir-fry it until thoroughly hot.", "Stir in salt and serve right away once everything is heated through."]
+    },
+    "tofu-corn-wrap": {
+      "title": "Pan-Seared Tofu and Corn Wrap",
+      "description": "Golden tofu, sweet corn, and lettuce wrapped together.",
+      "steps": ["Press excess water from the tofu and cut it into strips. Wash the lettuce.", "Heat oil in a skillet and sear the tofu until golden on both sides. Season with light soy sauce.", "Warm the corn and wraps separately.", "Lay the tofu, corn, and lettuce on the wraps and roll them up."]
+    },
+    "banana-soy-oats": {
+      "title": "Banana and Soy Milk Oatmeal",
+      "description": "Warm oats with soy milk and banana for an easy start to the morning.",
+      "steps": ["Heat the unsweetened soy milk in a small pot.", "Stir in the instant oats and cook until soft, following the package directions.", "Peel and slice the bananas. Divide the oats among bowls and top with the banana slices."]
+    },
+    "egg-tomato-toast": {
+      "title": "Tomato and Egg Whole-Wheat Toast",
+      "description": "Cooked eggs and fresh tomatoes make a ten-minute breakfast.",
+      "steps": ["Wash the tomatoes and lettuce, then slice the tomatoes.", "Beat the eggs with a little salt and fry them in oil until fully cooked.", "Warm the bread and sandwich the eggs and vegetables between the slices."]
+    },
+    "corn-tofu-breakfast": {
+      "title": "Corn and Tofu Breakfast Bowl",
+      "description": "Tofu and sweet corn with tomatoes for a savory breakfast.",
+      "steps": ["Dice and pat dry the tofu. Wash and cut the cherry tomatoes.", "Heat oil in a pan and sear the tofu. Add the cooked corn, stir-fry until hot, and season with salt.", "Serve with warmed whole-wheat bread and the cherry tomatoes."]
+    },
+    "yogurt-apple-oats": {
+      "title": "Apple, Yogurt, and Oat Bowl",
+      "description": "Yogurt, crisp apple, and instant oats make a no-cook breakfast.",
+      "steps": ["Use ready-to-eat instant oats. Wash, core, and dice the apples.", "Divide the yogurt between two bowls and stir in the oats.", "Top with the diced apple and eat right away."]
+    },
+    "peanut-banana-toast": {
+      "title": "Peanut Butter and Banana Toast",
+      "description": "Peanut butter and banana toast with a glass of soy milk.",
+      "steps": ["Lightly toast the whole-wheat bread or use it untoasted.", "Spread the plain peanut butter evenly over the bread and top with banana slices.", "Warm the soy milk to a comfortable drinking temperature and serve it with the toast."]
+    },
+    "spinach-egg-pancake": {
+      "title": "Soft Spinach and Egg Pancakes",
+      "description": "Tender breakfast pancakes with a handful of spinach mixed in.",
+      "steps": ["Blanch the spinach until cooked, drain, and chop it finely.", "Mix the flour, eggs, spinach, and salt. Add a little water at a time to make a pourable batter.", "Brush a nonstick skillet with oil and cook thin pancakes in batches.", "Cook both sides of each pancake until fully done, with no raw batter in the center."]
+    },
+    "cn-millet-pumpkin-porridge": {
+      "title": "Millet and Pumpkin Porridge with Boiled Eggs",
+      "steps": ["Rinse the millet. Peel and finely dice the pumpkin.", "Bring the millet and water to a boil. Add the pumpkin and simmer over low heat until both are very soft.", "In a separate pot, boil the eggs until the yolks are set. Peel and serve with the porridge."]
+    },
+    "cn-scallion-egg-pancake": {
+      "title": "Scallion and Egg Pancakes",
+      "steps": ["Whisk the eggs, flour, salt, and a little water into a thin batter. Stir in chopped scallions.", "Brush a nonstick pan with oil and pour in the batter in batches, spreading each pancake thinly.", "Pan-fry until golden on both sides and cooked through at the center, then cut into pieces."]
+    },
+    "cn-sweet-potato-milk": {
+      "title": "Steamed Sweet Potatoes with Milk",
+      "steps": ["Wash the sweet potatoes, cut them into chunks, and place them in a steamer.", "Once the water boils, steam for about 20 minutes, until a chopstick slides through easily. Separately, boil the eggs until fully cooked.", "Warm the milk to a comfortable drinking temperature and serve it with the sweet potatoes and eggs."]
+    },
+    "cn-yam-red-date-porridge": {
+      "title": "Chinese Yam and Red Date Congee",
+      "steps": ["Rinse the rice, pit the red dates, and peel and chop the Chinese yam.", "Bring the rice, dates, and water to a boil, then turn the heat down and simmer to make congee.", "Add the yam and cook until tender and the rice grains split open. Stir and divide into bowls."]
+    },
+    "cn-tofu-egg-breakfast": {
+      "title": "Steamed Tofu and Scallion Egg Custard with Mantou",
+      "steps": ["Finely dice the tofu. Beat the eggs with a little warm water and salt.", "Place the tofu in a heatproof bowl and pour in the eggs. Cover with a plate and steam until the custard sets, warming the mantou buns through at the same time.", "Drizzle the custard with sesame oil, sprinkle with chopped scallions, and serve with the buns."]
+    },
+    "cn-black-rice-porridge": {
+      "title": "Black Rice and Oat Porridge",
+      "steps": ["Rinse and presoak the black rice. Pit the red dates.", "Bring the black rice and white rice to a boil in water, then simmer over low heat.", "Add the oats and red dates and continue cooking until the grains are completely tender."]
+    },
+    "cn-scallion-noodle-breakfast": {
+      "title": "Scallion Oil Noodles with Fried Eggs",
+      "steps": ["Cook the noodles according to the package directions and drain. Fry the eggs until fully cooked.", "Cut the scallions into short pieces. Fry them in oil over low heat until fragrant and lightly golden.", "Turn off the heat, stir light soy sauce into the scallion oil, and pour it over the noodles. Serve with the fried eggs."]
+    },
+    "cn-corn-egg-congee": {
+      "title": "Corn and Egg Congee",
+      "steps": ["Rinse the rice and cook it in water until it becomes congee.", "Stir in the cooked corn kernels and heat through. Beat the eggs and drizzle them into the boiling congee.", "Stir until the eggs are fully cooked and set, then add salt and chopped scallions."]
+    },
+    "cn-mushroom-breakfast-noodle": {
+      "title": "Shiitake, Bok Choy, and Egg Noodle Soup",
+      "steps": ["Slice the shiitakes and wash the baby bok choy.", "Bring a pot of water to a boil and cook the mushrooms and noodles. Crack in the eggs and cook until fully set.", "Add the bok choy and cook until tender. Season with salt and a little oil."]
+    },
+    "cn-rice-roll-egg": {
+      "title": "Steamed Rice Noodle Rolls with Egg",
+      "steps": ["Use plain rice noodle rolls suitable for reheating by steaming. Arrange them on a heatproof plate.", "Beat the eggs in a separate bowl and steam until set. Steam the rice noodle rolls according to the package directions until heated through.", "Slice the cooked egg into strips and serve with the rolls. Drizzle with light soy sauce and sesame oil, then sprinkle with chopped scallions."]
+    },
+    "cn-oat-pear-milk": {
+      "title": "Asian Pear and Milk Oatmeal",
+      "steps": ["Wash, core, and dice the pear.", "Cook the oats in water according to the package directions until soft. Add the diced pear and cook until warmed and tender.", "Pour in the milk and heat gently, then stir and ladle into bowls."]
+    },
+    "cn-sesame-pumpkin-cake": {
+      "title": "Pumpkin and Sesame Cakes",
+      "steps": ["Thinly slice the pumpkin, steam until tender, and mash it.", "Add the flour in batches and knead to make a soft dough. Divide into small cakes and coat both sides with sesame seeds.", "Heat oil in a skillet and fry over low heat until golden on both sides and fully cooked inside."]
+    },
+    "cn-beef-breakfast-noodle": {
+      "title": "Beef and Greens Breakfast Noodle Soup",
+      "steps": ["Thinly slice the beef, cut the ginger into thin strips, and wash the greens.", "Heat oil in a pot and fry the ginger until fragrant. Add water, bring to a boil, and add the noodles and beef.", "Once the beef is fully cooked, add the greens and cook until tender. Season with light soy sauce."]
+    },
+    "cn-rice-egg-seaweed-congee": {
+      "title": "Seaweed and Egg Drop Congee",
+      "steps": ["Simmer the cooked rice in water until the grains break down into congee.", "Check the dried seaweed for debris, then add it to the congee and bring to a boil.", "Drizzle in the beaten eggs and cook until set. Season with salt and sprinkle with chopped scallions."]
+    },
+    "cn-potato-egg-breakfast": {
+      "title": "Shredded Potato and Egg Pancakes",
+      "steps": ["Peel and finely grate the potatoes, then squeeze out excess water.", "Mix the eggs, flour, chopped scallions, salt, and shredded potatoes.", "Spread the mixture into small pancakes in a lightly oiled skillet and cook both sides until done."]
+    },
+    "cn-steamed-corn-soymilk": {
+      "title": "Steamed Corn with Soy Milk and Boiled Eggs",
+      "steps": ["Husk and wash the corn.", "Once the steamer is producing steam, steam the corn until tender. In a separate pot, boil the eggs until fully cooked.", "Warm commercially packaged unsweetened soy milk and serve with the corn and eggs."]
+    },
+    "cn-shrimp-wonton": {
+      "title": "Shrimp Wontons with Greens",
+      "steps": ["Chop the shrimp finely and mix with minced ginger and salt. Wrap individual portions in wonton wrappers.", "Drop the wontons into boiling water and cook until both the wrappers and filling are cooked through.", "Add the greens and cook until tender. Finish with sesame oil before serving."]
+    },
+    "cn-apple-millet-congee": {
+      "title": "Apple and Millet Porridge",
+      "steps": ["Rinse the millet, core and dice the apple, and pit the red dates.", "Bring the millet and water to a boil, then simmer over low heat until the millet begins to break down.", "Add the apple and dates and continue cooking until tender, then stir well."]
+    },
+    "cn-egg-mantou-sandwich": {
+      "title": "Pan-Fried Mantou Sandwich with Egg and Cucumber",
+      "steps": ["Cut the mantou buns into thick slices. Wash and slice the cucumber.", "Beat the eggs with salt. Dip the bun slices into the egg mixture, then pan-fry in oil until fully cooked.", "Sandwich the cucumber between the bun slices. Fry the remaining egg mixture until fully cooked and serve alongside."]
+    },
+    "cn-lotus-oat-porridge": {
+      "title": "Lotus Seed and Oat Porridge",
+      "steps": ["Presoak the dried lotus seeds and remove their green centers. Rinse the rice.", "Cook the lotus seeds and rice together in water until very soft.", "Add the oats and cook according to the package directions, stirring until thick."]
+    },
+    "cn-gongbao-chicken": {
+      "title": "Kung Pao Chicken with Rice",
+      "steps": ["Cook the rice. Dice the chicken breast and toss with light soy sauce and starch. Dice the cucumber.", "Fry the scallions and dried chilies in hot oil until fragrant. Add the chicken and stir-fry until cooked.", "Stir-fry with the cucumber, rice vinegar, and sugar. Make sure the chicken is cooked through, then mix in the cooked peanuts and serve with rice."]
+    },
+    "cn-mapo-tofu": {
+      "title": "Mapo Tofu with Rice",
+      "steps": ["Cook the rice and cut the tofu into cubes.", "Stir-fry the ground meat in hot oil until cooked. Add minced garlic, chili bean paste, and Sichuan peppercorns and fry until fragrant.", "Add water and the tofu, then simmer over low heat until the tofu is heated through. Thicken with a starch slurry, sprinkle with chopped scallions, and serve with rice."]
+    },
+    "cn-vegetarian-mapo": {
+      "title": "Shiitake Mapo Tofu with Rice",
+      "steps": ["Cook the rice, cube the tofu, and finely chop the shiitakes.", "Stir-fry the shiitakes in hot oil until tender. Add minced garlic, chili bean paste, and Sichuan peppercorns and fry until fragrant.", "Add the tofu and enough water to simmer. Cook until heated through, thicken with a starch slurry, and serve with rice."]
+    },
+    "cn-ginger-steamed-fish": {
+      "title": "Steamed Sea Bass with Ginger, Scallions, and Rice",
+      "steps": ["Cook the rice. Prepare and clean the sea bass, then make a few shallow cuts in its sides.", "Top the fish with thin strips of ginger and steam until the thickest part of the fish is cooked through.", "Pour off the steaming liquid. Top with sliced scallions, drizzle with light soy sauce and hot oil, and serve with rice."]
+    },
+    "cn-tomato-beef-stew": {
+      "title": "Tomato, Beef Brisket, and Potato Stew with Rice",
+      "steps": ["Cut the brisket into chunks and blanch it. Cut the tomatoes and potatoes into chunks and cook the rice.", "Fry the ginger and tomatoes in hot oil until the tomatoes release their juices. Add the brisket, light soy sauce, and water, and simmer over low heat until tender.", "Add the potatoes and simmer until cooked through. Season with salt and serve with rice."]
+    },
+    "cn-fish-flavored-eggplant": {
+      "title": "Yu Xiang Eggplant and Tofu with Rice (No Fish)",
+      "steps": ["Cook the rice first. Cut the eggplant into strips and steam until soft, then cube the tofu.", "Fry minced garlic and chili bean paste in oil until fragrant, then lightly pan-fry the tofu.", "Toss in the eggplant, light soy sauce, vinegar, and sugar. Thicken with a starch slurry and serve with rice."]
+    },
+    "cn-braised-chicken-potato": {
+      "title": "Braised Chicken, Potatoes, and Shiitakes with Rice",
+      "steps": ["Cook the rice. Cut the chicken thighs into chunks and prepare the potatoes and shiitakes.", "Stir-fry the ginger and chicken in hot oil, then add light soy sauce, sugar, and water and simmer.", "Add the potatoes and mushrooms. Cover and braise until the chicken is cooked through and the potatoes are very tender. Serve with rice."]
+    },
+    "cn-cabbage-tofu-vermicelli": {
+      "title": "Napa Cabbage, Tofu, and Glass Noodle Pot",
+      "steps": ["Wash and cut the napa cabbage into sections, cube the tofu, and soak the glass noodles according to the package directions until softened.", "Stir-fry the ginger and cabbage in hot oil. Add water and the tofu and bring to a boil.", "Add the glass noodles and cook until done. Season with salt and sesame oil."]
+    },
+    "cn-celery-beef-rice": {
+      "title": "Beef and Celery Rice Bowl",
+      "steps": ["Cook the rice. Cut the beef into strips and toss with light soy sauce and starch. Cut the celery into short lengths.", "Stir-fry the beef in hot oil until cooked, then transfer to a plate.", "Fry the minced garlic until fragrant and stir-fry the celery. Return the beef to the pan and cook until everything is cooked through. Serve with rice."]
+    },
+    "cn-lotus-pork-soup": {
+      "title": "Lotus Root and Pork Rib Soup with Rice",
+      "steps": ["Cook the rice. Blanch and rinse the pork ribs, then peel and cut the lotus root into chunks.", "Bring the ribs, ginger, and fresh water to a boil, then simmer over low heat.", "Add the lotus root and simmer until the pork is tender and the lotus root is cooked through. Season with salt and serve with rice."]
+    },
+    "cn-pepper-egg-rice": {
+      "title": "Green Pepper and Scrambled Egg Rice Bowl",
+      "steps": ["Wash and deseed the green pepper, then slice it into strips. Beat the eggs with salt.", "Scramble the eggs in hot oil until set, then transfer them to a plate. Stir-fry the pepper in the same pan.", "Return the eggs to the pan and stir-fry until fully cooked. Heat the cooked rice through and spoon the pepper and eggs over it."]
+    },
+    "cn-luffa-egg-noodles": {
+      "title": "Luffa and Egg Drop Noodle Soup",
+      "steps": ["Peel and slice the luffa and beat the eggs.", "Stir-fry the ginger and luffa in hot oil. Add water, bring to a boil, and add the noodles.", "Drizzle in the beaten eggs and cook until completely set. Season with salt."]
+    },
+    "cn-shrimp-egg-rice": {
+      "title": "Shrimp and Soft Scrambled Egg Rice Bowl",
+      "steps": ["Rinse the shrimp, blanch the baby bok choy until cooked, and beat the eggs with salt.", "Stir-fry the shrimp in hot oil until fully cooked. Pour in the eggs and gently stir until fully set.", "Heat the rice thoroughly and serve with the shrimp, scrambled eggs, and greens."]
+    },
+    "cn-cucumber-chicken-cold-noodles": {
+      "title": "Cold Noodles with Shredded Chicken and Cucumber",
+      "steps": ["Boil the chicken breast until cooked through at the center, then shred it. Cut the cucumber into thin strips.", "Cook and drain the noodles, then cool them in clean, cooled boiled water.", "Toss the noodles with minced garlic, light soy sauce, vinegar, and sesame oil. Add the shredded chicken and cucumber and serve immediately."]
+    },
+    "cn-stir-fried-rice-noodle-beef": {
+      "title": "Beef Chow Fun (Stir-Fried Wide Rice Noodles)",
+      "steps": ["Thinly slice the beef, cut the onion into strips, and rinse the bean sprouts.", "Stir-fry the beef in hot oil until cooked through, then stir-fry the onion and bean sprouts until cooked.", "Quickly stir-fry the wide rice noodles in the pan. Add light soy sauce and the beef and toss until heated through."]
+    },
+    "cn-tomato-egg-dumpling": {
+      "title": "Tomato and Egg Soup with Flour Dumplings",
+      "steps": ["Dice the tomatoes. Drip water into the flour while stirring to make small clumps of dough.", "Fry the tomatoes in hot oil until they release their juices, then add water and bring to a boil.", "Scatter in the dough clumps in batches and cook through. Drizzle in the beaten eggs and cook until set, then add salt and chopped scallions."]
+    },
+    "cn-chicken-rice-porridge": {
+      "title": "Chicken and Shiitake Congee",
+      "steps": ["Rinse the rice, then simmer it in water until the grains are very soft.", "Cut the chicken breast and ginger into fine strips and slice the shiitakes.", "Add the chicken, ginger, and mushrooms to the boiling congee. Cook until the chicken is no longer raw at the center, then season with salt and sprinkle with scallions."]
+    },
+    "cn-seaweed-tofu-rice": {
+      "title": "Seaweed, Tofu, and Egg Drop Soup with Rice",
+      "steps": ["Cube the tofu, clean the dried seaweed, and beat the eggs.", "Bring water to a boil and cook the tofu. Add the seaweed, then drizzle in the beaten eggs and cook until set.", "Season with salt and chopped scallions and serve with thoroughly heated rice."]
+    },
+    "cn-douchi-fish-rice": {
+      "title": "Steamed Crucian Carp with Fermented Black Beans and Rice",
+      "steps": ["Cook the rice, prepare and clean the carp, and cut the ginger into fine strips.", "Chop the fermented black beans and spread over the fish with the ginger and light soy sauce. Steam until the fish is cooked through.", "Sprinkle with chopped scallions and drizzle with hot oil. Remove the fish bones before serving with rice."]
+    },
+    "cn-pork-mushroom-rice": {
+      "title": "One-Pot Shiitake and Pork Rice",
+      "steps": ["Rinse the rice, slice the pork, and dice the shiitakes and carrot.", "Stir-fry the pork in oil until cooked. Add the vegetables and light soy sauce and stir-fry until fragrant.", "Transfer to a rice cooker with the rice and an appropriate amount of water. Cook until the rice is fully done."]
+    },
+    "cn-cumin-lamb-rice": {
+      "title": "Cumin Lamb and Onion Rice Bowl",
+      "steps": ["Cook the rice. Thinly slice the lamb and cut the onion and green pepper into strips.", "Stir-fry the lamb in oil until cooked. Add the onion and green pepper and stir-fry until cooked through.", "Stir in ground cumin and salt, then serve with rice."]
+    },
+    "cn-tomato-potato-rice": {
+      "title": "Stewed Tomatoes, Potatoes, and Tofu over Rice",
+      "steps": ["Cook the rice, cut the tomatoes into chunks, and dice the potatoes and tofu.", "Stir-fry the tomatoes in hot oil until they release their juices. Add the potatoes and water, then cover and simmer.", "Once the potatoes are tender, add the tofu and cook until heated through. Season with salt and spoon over the rice."]
+    },
+    "cn-black-vinegar-lotus-rice": {
+      "title": "Tangy Lotus Root and Egg with Rice",
+      "steps": ["Cook the rice. Peel and dice the lotus root and beat the eggs.", "Scramble the eggs in oil until cooked and transfer to a plate. Stir-fry the lotus root, then add a little water, cover, and cook through.", "Stir-fry with rice vinegar, salt, and the cooked eggs. Sprinkle with scallions and serve with rice."]
+    },
+    "cn-shiitake-chicken-steam": {
+      "title": "Steamed Chicken and Shiitakes with Rice",
+      "steps": ["Cook the rice. Cut the chicken thighs into chunks and slice the shiitakes.", "Toss the chicken with thin strips of ginger, light soy sauce, and starch, then spread over the shiitakes.", "Steam until the chicken is cooked through at the center and the juices are bubbling hot. Serve with rice."]
+    },
+    "cn-garlic-shrimp-broccoli": {
+      "title": "Garlic Shrimp and Broccoli with Rice",
+      "steps": ["Cook the rice. Wash the broccoli, cut it into small florets, and blanch until cooked. Rinse the shrimp.", "Fry the minced garlic in hot oil until fragrant, then add the shrimp and cook through.", "Stir in the broccoli and salt and serve with rice."]
+    },
+    "cn-mushroom-bokchoy-noodle": {
+      "title": "Shiitake, Greens, and Tofu Skin Noodle Soup",
+      "steps": ["Slice the shiitakes, wash the greens, and cut the tofu skin into strips.", "Bring water to a boil and add the noodles, shiitakes, and tofu skin.", "Add the greens and cook until tender. Season with salt and sesame oil."]
+    },
+    "cn-chive-egg-dumpling": {
+      "title": "Boiled Chinese Chive and Egg Dumplings",
+      "steps": ["Wash and drain the Chinese chives, then chop them finely. Scramble the eggs in oil until fully cooked and set aside to cool.", "Mix the chives, chopped egg, and salt. Fill the dumpling wrappers and pinch the edges firmly shut.", "Boil the dumplings until the wrappers and filling are cooked through."]
+    },
+    "cn-chinese-cabbage-pork-dumpling": {
+      "title": "Boiled Pork and Napa Cabbage Dumplings",
+      "steps": ["Finely chop the napa cabbage, salt it lightly, and squeeze out excess moisture. Mince the ginger.", "Mix the ground pork with ginger, light soy sauce, sesame oil, and cabbage, then wrap portions in dumpling wrappers.", "Boil the dumplings until the filling is cooked through at the center."]
+    },
+    "cn-beef-radish-soup": {
+      "title": "Daikon and Beef Soup with Rice",
+      "steps": ["Cut the beef brisket into chunks and blanch it. Peel and chop the daikon and cook the rice.", "Simmer the beef, ginger, and water over low heat until the beef is almost tender.", "Add the daikon and simmer until tender. Season with salt, sprinkle with scallions, and serve with rice."]
+    },
+    "cn-chicken-cabbage-vermicelli": {
+      "title": "Chicken, Napa Cabbage, and Glass Noodle Soup",
+      "steps": ["Soak the glass noodles until soft. Cut the chicken breast into thin strips and the napa cabbage into sections.", "Fry the ginger in hot oil until fragrant. Add water, bring it to a boil, and add the chicken.", "Once the chicken is cooked through, add the cabbage and glass noodles and cook until done. Season with salt."]
+    },
+    "cn-eggplant-pork-rice": {
+      "title": "Ground Pork and Eggplant Rice Bowl",
+      "steps": ["Cook the rice, cut the eggplant into strips and steam until soft, and mince the garlic.", "Stir-fry the ground pork and garlic in hot oil until the pork is cooked, then add light soy sauce.", "Stir-fry the eggplant with a little water, then thicken the sauce and cook through. Spoon over the rice."]
+    },
+    "cn-sweet-sour-chicken": {
+      "title": "Sweet-and-Sour Chicken with Rice",
+      "steps": ["Cook the rice. Dice the chicken breast and coat it with starch, then dice the bell peppers.", "Fry the chicken in hot oil until fully cooked. Add the peppers and stir-fry until cooked.", "Mix ketchup, vinegar, sugar, and a little water to make a sauce. Add it to the pan and cook until thickened. Serve with rice."]
+    },
+    "cn-three-fresh-vegetables": {
+      "title": "Di San Xian Vegetables and Tofu with Rice",
+      "steps": ["Cook the rice. Cut the potatoes and eggplant into chunks and steam until nearly cooked through.", "Slice the tofu and pan-fry it in oil. Add the potatoes, eggplant, and green pepper and stir-fry until cooked.", "Mix the minced garlic, light soy sauce, and starch slurry to make a sauce. Add it to the pan, cook until thickened, and serve with rice."]
+    },
+    "cn-celery-dried-tofu-rice": {
+      "title": "Celery and Pressed Tofu Rice Bowl",
+      "steps": ["Cook the rice, cut the celery into short lengths, and slice the pressed tofu into strips.", "Stir-fry the minced garlic and pressed tofu in hot oil until fragrant, then add the celery.", "Stir-fry until the celery is cooked through. Toss with light soy sauce and serve with rice."]
+    },
+    "cn-pumpkin-chicken-rice": {
+      "title": "One-Pot Pumpkin and Chicken Rice",
+      "steps": ["Dice the pumpkin, cut the chicken thighs into small pieces, and rinse the rice.", "Stir-fry the ginger and chicken in hot oil until the chicken is cooked. Add the pumpkin and light soy sauce and stir-fry.", "Add the rice, stir-fried ingredients, and an appropriate amount of water to the rice cooker and cook until done."]
+    },
+    "cn-pork-lettuce-noodle": {
+      "title": "Pork and Lettuce Noodle Soup",
+      "steps": ["Cut the pork and ginger into thin strips and wash the lettuce.", "Fry the ginger in hot oil, then stir-fry the pork until cooked. Add water, bring to a boil, and add the noodles.", "Once the noodles are cooked, add the lettuce and cook until tender. Season with light soy sauce."]
+    },
+    "cn-chili-pork-rice": {
+      "title": "Chili and Pork Stir-Fry with Rice",
+      "steps": ["Cook the rice, slice the pork thinly, and deseed and slice the chilies.", "Stir-fry the pork in hot oil until fully cooked. Add the minced garlic and chilies and stir-fry until the chilies soften.", "Toss with light soy sauce and serve with rice."]
+    },
+    "cn-ginger-beef-udon": {
+      "title": "Beef Udon with Ginger and Large Scallions",
+      "steps": ["Thinly slice the beef and cut the large scallions, ginger, and baby bok choy.", "Stir-fry the scallions, ginger, and beef in hot oil until the beef is fully cooked.", "Add the bok choy, udon, and a little water. Stir-fry until fully cooked and heated through, then season with light soy sauce."]
+    },
+    "cn-wood-ear-egg-rice": {
+      "title": "Wood Ear Mushroom, Cucumber, and Egg Rice Bowl",
+      "steps": ["Presoak the wood ear mushrooms in cold water. Wash and blanch them until cooked, then slice the cucumber.", "Scramble the eggs in hot oil until set and transfer to a plate. Stir-fry the mushrooms and cucumber until cooked.", "Return the eggs to the pan and stir-fry with salt until fully cooked. Serve with thoroughly heated rice."]
+    },
+    "cn-tomato-shrimp-pasta": {
+      "title": "Tomato and Shrimp Rice Noodle Soup",
+      "steps": ["Prepare the rice noodles according to the package directions. Cut the tomatoes into chunks and rinse the shrimp.", "Fry the tomatoes in hot oil until they release their juices. Add water, bring to a boil, and add the rice noodles.", "Add the shrimp and cook through. Finish with salt and chopped scallions."]
+    },
+    "cn-vegetable-rice-noodles": {
+      "title": "Stir-Fried Wide Rice Noodles with Tofu and Bell Peppers",
+      "steps": ["Cut the tofu and bell peppers into strips and rinse the bean sprouts.", "Pan-fry the tofu in oil, then add the peppers and bean sprouts and stir-fry until cooked.", "Add the wide rice noodles and light soy sauce. Stir-fry until the noodles are thoroughly hot."]
+    },
+    "cn-broccoli-egg-potato": {
+      "title": "Broccoli, Egg, and Potato Bowl",
+      "steps": ["Peel the potatoes, cut them into small pieces, and steam until cooked. Blanch the broccoli until tender.", "Beat the eggs and scramble them in oil until fully cooked.", "Toss the potatoes, broccoli, and eggs with salt and divide into bowls."]
+    },
+    "cn-wintermelon-pork-rice": {
+      "title": "Winter Melon and Pork Meatball Soup with Rice",
+      "steps": ["Cook the rice. Peel and slice the winter melon. Mix the ground pork with minced ginger, starch, and salt.", "Bring water to a boil. Roll the pork mixture into meatballs and drop them into the water one at a time.", "Add the winter melon and simmer until tender. When the meatballs are cooked through at the center, sprinkle with scallions and serve with rice."]
+    },
+    "cn-corn-carrot-chicken-soup": {
+      "title": "Chicken, Corn, and Carrot Soup with Rice",
+      "steps": ["Cook the rice. Clean and blanch the chicken legs. Cut the corn and carrots into chunks.", "Bring the chicken legs, ginger, and water to a boil, then simmer over low heat.", "Add the corn and carrots and cook until tender. When the chicken is tender enough to come off the bone, season with salt and serve with rice."]
+    },
+    "cn-sichuan-chicken-noodle": {
+      "title": "Sichuan Pepper and Shredded Chicken Noodles",
+      "steps": ["Boil the chicken breast until fully cooked, then shred it. Cut the cucumber into thin strips and cook the noodles.", "Crush the Sichuan peppercorns and mix with chili oil, light soy sauce, and vinegar.", "Toss the noodles, shredded chicken, and cucumber with the dressing and serve right away."]
+    },
+    "cn-scallion-oil-chicken-rice": {
+      "title": "Scallion Oil Chicken Thighs with Rice",
+      "steps": ["Cook the rice. Steam the chicken thighs with ginger until cooked through at the center. Blanch the greens until tender.", "Chop the scallions finely. Pour hot oil over them and add light soy sauce.", "Cut the chicken thighs into pieces and drizzle with the scallion oil. Serve with the greens and rice."]
+    },
+    "cn-soy-egg-braised-tofu": {
+      "title": "Soy-Braised Tofu and Eggs with Rice",
+      "steps": ["Cook the rice. Boil and peel the eggs, then cube the tofu.", "Pan-fry the tofu in oil until golden on the outside. Add the eggs, light soy sauce, sugar, and water.", "Cover and simmer over low heat until the tofu is heated through and the sauce has reduced. Sprinkle with scallions and serve with rice."]
+    },
+    "cn-shrimp-vermicelli": {
+      "title": "Garlic Shrimp and Glass Noodle Pot",
+      "steps": ["Soak the glass noodles until softened. Cut the napa cabbage into sections and rinse the shrimp.", "Fry the minced garlic in oil until fragrant. Layer in the cabbage, glass noodles, and shrimp, then add water and light soy sauce.", "Cover and cook until both the shrimp and glass noodles are cooked through."]
+    },
+    "cn-mushroom-green-pea-rice": {
+      "title": "One-Pot Shiitake and Green Pea Rice",
+      "steps": ["Rinse the rice and dice the shiitakes and carrot.", "Stir-fry the shiitakes and vegetables in hot oil, then add light soy sauce.", "Transfer to a rice cooker and cook with the rice and water. Check that the peas and rice are cooked through."]
+    },
+    "cn-cabbage-egg-fried-noodles": {
+      "title": "Stir-Fried Noodles with Cabbage and Egg",
+      "steps": ["Cook the noodles according to the package directions and drain well. Shred the cabbage and beat the eggs.", "Scramble the eggs in hot oil until cooked. Add the cabbage and stir-fry until cooked.", "Toss in the noodles and light soy sauce and stir-fry until heated through."]
+    },
+    "cn-pork-scallion-pancake": {
+      "title": "Pork and Large Scallion Stuffed Pancakes",
+      "steps": ["Knead flour and warm water into a dough and let it rest. Chop the large scallion and ginger and mix with the ground pork and light soy sauce for the filling.", "Divide the dough and roll each portion into a wrapper. Enclose the filling and flatten each pancake.", "Heat oil in a skillet. Cover and pan-fry over low heat until golden on both sides and the pork is fully cooked at the center."]
+    },
+    "cn-vegetable-egg-fried-rice": {
+      "title": "Egg Fried Rice with Peas and Corn",
+      "steps": ["Finely dice the carrot, cook the peas, and beat the eggs.", "Scramble the eggs in hot oil until set, then stir-fry with the peas, corn, and carrot until cooked.", "Add the cooked rice and salt and stir-fry until everything is thoroughly hot."]
+    },
+    "cn-beef-tomato-noodles": {
+      "title": "Tomato and Beef Noodle Soup",
+      "steps": ["Thinly slice the beef and cut the tomatoes into chunks.", "Fry the ginger and tomatoes in hot oil until the tomatoes release their juices. Add water, bring to a boil, and add the noodles.", "Add the beef and cook until fully done, then season with salt."]
+    },
+    "cn-lotus-mushroom-tofu": {
+      "title": "Lotus Root, Shiitake, and Tofu with Rice",
+      "steps": ["Cook the rice. Peel and slice the lotus root, and cut the shiitakes and tofu into pieces.", "Pan-fry the tofu in hot oil, then stir-fry with the lotus root slices and mushrooms.", "Add light soy sauce and a little water. Cover and simmer until everything is cooked through, then serve with rice."]
+    },
+    "cn-chicken-celery-cashew": {
+      "title": "Cashew Chicken and Celery with Rice",
+      "steps": ["Cook the rice. Dice the chicken and toss with light soy sauce and starch. Cut the celery into short lengths.", "Stir-fry the chicken in hot oil until cooked, then add the celery and cook until tender.", "Check that the chicken is cooked through. Stir in the cooked cashews and serve with rice."]
+    },
+    "cn-tomato-fish-rice": {
+      "title": "Tomato and Sliced Fish Soup with Rice",
+      "steps": ["Cook the rice, check the fish slices for bones, and cut the tomatoes into chunks.", "Fry the ginger and tomatoes in hot oil until the tomatoes release their juices, then add water and bring to a boil.", "Add the fish slices and cook until opaque and cooked through. Season with salt and serve with rice."]
+    },
+    "cn-soy-mushroom-rice-noodles": {
+      "title": "Shiitake and Tofu Rice Noodle Soup",
+      "steps": ["Soak the rice noodles according to the package directions, cut the tofu and shiitakes, and wash the spinach.", "Fry the shiitakes in oil, then add the water and tofu and bring to a boil.", "Add the rice noodles and spinach and cook through. Season with light soy sauce."]
+    },
+    "cn-mushroom-egg-rice": {
+      "title": "Oyster Mushroom and Egg Rice Bowl",
+      "steps": ["Tear the oyster mushrooms into small pieces and wash them. Beat the eggs.", "Scramble the eggs in hot oil until set and transfer to a plate. Stir-fry the mushrooms until fully cooked.", "Return the eggs to the pan with salt and chopped scallions and stir-fry until cooked through. Serve with thoroughly heated rice."]
+    },
+    "cn-carrot-beef-rice": {
+      "title": "One-Pot Beef and Carrot Rice",
+      "steps": ["Rinse the rice. Finely dice the beef and dice the carrots and onion.", "Stir-fry the ginger, onion, and beef in hot oil until the beef is cooked. Add the carrot and light soy sauce.", "Transfer to a rice cooker with the rice and water and cook until done."]
+    },
+    "cn-tofu-mushroom-buckwheat": {
+      "title": "Shiitake and Tofu Soba",
+      "steps": ["Cook and drain the soba. Cut the cucumber into thin strips.", "Slice the tofu and pan-fry until cooked. Slice the shiitakes and stir-fry until cooked through.", "Toss the noodles with light soy sauce and vinegar, then add the tofu, mushrooms, and cucumber."]
+    },
+    "cn-chinese-pork-pumpkin-steam": {
+      "title": "Steamed Pork Patty with Pumpkin and Rice",
+      "steps": ["Cook the rice. Peel and slice the pumpkin and arrange it in the bottom of a bowl.", "Mix the ground pork with minced ginger, light soy sauce, and starch, then spread it over the pumpkin.", "Steam until the pork patty is fully cooked at the center and the pumpkin is tender. Serve with rice."]
+    },
+    "cn-bokchoy-mushroom-rice": {
+      "title": "Greens, Shiitake, and Pressed Tofu with Rice",
+      "steps": ["Wash the greens and cut them into sections. Slice the shiitakes and pressed tofu.", "Stir-fry the garlic, mushrooms, and pressed tofu in oil until cooked through, then add the greens.", "Add light soy sauce and stir-fry until the greens are cooked. Serve with thoroughly heated rice."]
+    },
+    "cn-chicken-potato-curry": {
+      "title": "Chicken and Potato Curry with Rice",
+      "steps": ["Cook the rice. Cut the chicken, potatoes, and carrots into chunks.", "Stir-fry the onion and chicken in hot oil, then add the curry powder, potatoes, carrots, and water.", "Simmer until the chicken is cooked through and the vegetables are very tender. Season with salt and serve with rice."]
+    },
+    "cn-cabbage-pork-rice-cake": {
+      "title": "Stir-Fried Rice Cakes with Napa Cabbage and Pork",
+      "steps": ["Soak the rice cakes according to the package directions until softened. Cut the napa cabbage into sections and the pork into strips.", "Stir-fry the pork in hot oil until cooked, then add the cabbage and cook until tender.", "Add the rice cakes, light soy sauce, and a little water. Cover and simmer until the rice cakes are tender. Sprinkle with scallions."]
+    },
+    "cn-tofu-tomato-rice-cake": {
+      "title": "Tomato, Tofu, and Rice Cake Soup",
+      "steps": ["Cut the tomatoes into chunks and dice the tofu. Prepare the rice cakes according to the package directions.", "Fry the tomatoes in hot oil until they release their juices. Add water and bring to a boil.", "Add the rice cakes and tofu. Cook until the rice cakes are tender and the tofu is heated through, then season with salt."]
+    },
+    "cn-steamed-egg-mushroom-rice": {
+      "title": "Steamed Shiitake Egg Custard with Greens and Rice",
+      "steps": ["Finely chop the shiitakes and blanch them until cooked. Beat the eggs with warm water and salt.", "Add the shiitakes to the egg mixture. Cover with a plate and steam until completely set. Blanch the greens until cooked.", "Season with light soy sauce and serve with thoroughly heated rice and the greens."]
+    },
+    "cn-fish-tofu-soup-rice": {
+      "title": "Tofu and Sliced Fish Soup with Rice",
+      "steps": ["Cook the rice. Check the fish slices for bones, cube the tofu, and wash the greens.", "Bring water and ginger to a boil. Add the tofu and fish slices and cook through.", "Add the greens and cook until tender. Season with salt, sprinkle with chopped scallions, and serve with rice."]
+    },
+    "cn-pepper-tofu-egg-rice": {
+      "title": "Bell Pepper, Tofu, and Scrambled Eggs with Rice",
+      "steps": ["Dice the bell peppers, cube the tofu, and beat the eggs.", "Pan-fry the tofu in hot oil and stir-fry the peppers. Pour in the beaten eggs and scramble until fully cooked.", "Season with salt and serve with thoroughly heated rice."]
+    },
+    "cn-shredded-potato-chicken-rice": {
+      "title": "Hot-and-Sour Shredded Potato and Chicken with Rice",
+      "steps": ["Cook the rice. Grate the potatoes into strips and rinse off the starch. Cut the chicken into strips.", "Stir-fry the chicken in hot oil until cooked and transfer it to a plate. Stir-fry the dried chilies and potatoes until cooked through.", "Return the chicken to the pan, toss with vinegar and salt, and serve with rice."]
+    },
+    "cn-soba-sesame-egg": {
+      "title": "Sesame Soba with Eggs",
+      "steps": ["Cook and drain the soba. Boil the eggs until fully cooked, then cut them into pieces. Slice the cucumber into thin strips.", "Thin the sesame paste with a little cooled boiled water, light soy sauce, and vinegar.", "Toss the noodles with the dressing. Add the eggs and cucumber and serve immediately."]
+    },
+    "fit-chicken": {"title":"Chicken Breast and Broccoli Rice Bowl","description":"Rice with chicken breast and broccoli.","steps":["Rinse the rice and cook it in water until tender.","Wash the broccoli, cut it into small florets, and prepare the chicken breast.","Stir-fry the chicken in oil until cooked through. Stir-fry the broccoli until tender and serve both with the rice."]},
+    "fit-tofu": {"title":"Firm Tofu and Carrot Rice Bowl","description":"Rice with firm tofu and carrots.","steps":["Rinse the rice and cook it in water until tender.","Wash and chop the carrots and prepare the firm tofu.","Stir-fry the tofu in oil until heated through. Stir-fry the carrots until tender and serve with the rice."]},
+    "fit-salmon": {"title":"Salmon and Spinach Rice Bowl","description":"Rice with farmed salmon and spinach.","steps":["Rinse the rice and cook it in water until tender.","Wash and chop the spinach and prepare the salmon.","Stir-fry the salmon in oil until cooked through. Stir-fry the spinach until wilted and serve with the rice."]},
+    "fit-egg": {"title":"Egg and Tomato Rice Bowl","description":"Rice with eggs and tomatoes.","steps":["Rinse the rice and cook it in water until tender.","Wash and chop the tomatoes and prepare the eggs.","Scramble the eggs in oil until fully set. Stir-fry the tomatoes until cooked and serve with the rice."]},
+    "fit-egg-oats": {"title":"Milk Oatmeal with Steamed Egg and Banana","description":"Warm oatmeal served with egg and banana.","steps":["Beat the eggs and steam until completely set.","Simmer the oats in milk until soft. Serve with the steamed egg and banana."]}
+  }
+}

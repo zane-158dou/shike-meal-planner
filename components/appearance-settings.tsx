@@ -2,22 +2,26 @@
 
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useI18n } from "@/components/i18n-provider";
+import { appearanceMessages } from "@/locales/appearance-messages";
 
 const choices = [
-  { value: "light", label: "白天", Icon: Sun },
-  { value: "dark", label: "夜晚", Icon: Moon },
-  { value: "system", label: "跟随系统", Icon: Monitor },
+  { value: "light", Icon: Sun },
+  { value: "dark", Icon: Moon },
+  { value: "system", Icon: Monitor },
 ] as const;
 
 export function AppearanceSettings() {
   const { theme, setTheme } = useTheme();
+  const { locale } = useI18n();
+  const copy = appearanceMessages[locale];
 
   return (
     <div className="settings-content">
       <fieldset>
-        <legend className="appearance-legend">外观主题</legend>
+        <legend className="appearance-legend">{copy.legend}</legend>
         <div className="appearance-options">
-          {choices.map(({ value, label, Icon }) => (
+          {choices.map(({ value, Icon }) => (
             <label key={value} className="appearance-option">
               <input
                 type="radio"
@@ -29,7 +33,7 @@ export function AppearanceSettings() {
               />
               <span className="appearance-label">
                 <Icon size={20} aria-hidden="true"/>
-                {label}
+                {copy[value]}
               </span>
             </label>
           ))}

@@ -1,4 +1,5 @@
 import { CHINESE_RECIPES } from "./chinese-recipes.ts";
+import { ingredientDisplay } from "./ingredient-i18n.ts";
 import { categoryLabel, englishUnit, groceryMessages, type DisplayLocale } from "../locales/grocery/messages.ts";
 
 /**
@@ -465,7 +466,7 @@ export function shoppingText(items: ShoppingItem[], checked: Set<string> = new S
     const group = items.filter((item) => item.category === category);
     if (!group.length) continue;
     lines.push(categoryLabel(category, locale));
-    group.forEach((item) => lines.push(`${checked.has(item.id) ? "[x]" : "[ ]"} ${item.name} · ${formatQuantity(item.quantity, item.unit, locale)}`));
+    group.forEach((item) => lines.push(`${checked.has(item.id) ? "[x]" : "[ ]"} ${ingredientDisplay(item.name, locale)} · ${formatQuantity(item.quantity, item.unit, locale)}`));
     lines.push("");
   }
   return lines.join("\n");

@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import {findIngredient,suggestIngredients} from '@/lib/ingredient-catalogue';
 import { directoryBrands, malaysiaMap } from '@/lib/malaysia-directory';
+import { useI18n } from './i18n-provider';
+import { priceMessages } from '@/locales/procurement/prices';
 
 type Item = { item_code: number; name: string; unit: string };
 type Quote = {
@@ -80,26 +82,29 @@ function useCatalogue<T>(resource: Resource, parameters: string | null) {
 }
 
 function PageButtons({ data, move }: { data: Page<unknown>; move: (number: number) => void }) {
+  const { locale } = useI18n(), m = priceMessages[locale];
   if (data.page === 1 && !data.nextPage) return null;
   return <div className="button-row">
-    <button type="button" className="subtle" disabled={data.page === 1} onClick={() => move(data.page - 1)}>上一页</button>
-    <span>第 {data.page} 页</span>
-    <button type="button" className="subtle" disabled={!data.nextPage} onClick={() => move(data.nextPage!)}>下一页</button>
+    <button type="button" className="subtle" disabled={data.page === 1} onClick={() => move(data.page - 1)}>{m.previous}</button>
+    <span>{m.page(data.page)}</span>
+    <button type="button" className="subtle" disabled={!data.nextPage} onClick={() => move(data.nextPage!)}>{m.next}</button>
   </div>;
 }
 
 function QuoteCard({ quote }: { quote: Quote }) {
+  const { locale } = useI18n(), m = priceMessages[locale];
   return <article className="my-store">
     <h3>{quote.premise_name}</h3>
     <p>{quote.item_name} · {quote.unit}</p>
     <p className="my-quote-price"><strong>{formatPrice.format(quote.price_sen / 100)}</strong></p>
-    <p>采集日期 <time dateTime={quote.collected_on}>{quote.collected_on}</time> · <a href={source} {...away}>PriceCatcher</a></p>
+    <p>{m.collected} <time dateTime={quote.collected_on}>{quote.collected_on}</time> · <a href={source} {...away}>PriceCatcher</a></p>
     <p className="my-address">{quote.address}</p>
-    <a className="secondary" href={malaysiaMap([quote.premise_name, quote.address, quote.district, quote.state], 'driving')} {...away}>驾车导航</a>
+    <a className="secondary" href={malaysiaMap([quote.premise_name, quote.address, quote.district, quote.state], 'driving')} {...away}>{m.driving}</a>
   </article>;
 }
 
 export default function MalaysiaPrices({mode,onAddIngredient,initialRegion,initialDistrict}: {mode:'prices'|'compare';onAddIngredient:(name:string)=>void;initialRegion:string;initialDistrict:string}) {
+  const { locale } = useI18n(), m = priceMessages[locale], language = locale === 'en' ? 'en' : 'zh';
   const initialScope=[initialDistrict,initialRegion].filter(Boolean).join(', ');
   const [input, setInput] = useState('');
   const [query, setQuery] = useState<string | null>(null);
@@ -138,24 +143,24 @@ export default function MalaysiaPrices({mode,onAddIngredient,initialRegion,initi
   function updateFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
     setFilters((current) => ({ ...current, [key]: value }));
   }
-  return <section className="my-columns" aria-label={mode === 'compare' ? '同规格商品比价' : '食材价格查询'}>
+  return <section className="my-columns" aria-label={mode === 'compare' ? m.compareLabel : m.priceLabel}>
     <section className="my-finder">
-      <h2>选择商品规格</h2>
+      <h2>{m.chooseSpec}</h2>
       <form className="my-form" onSubmit={e=>{e.preventDefault();search(input.trim());}}>
-        <label className="my-price-search">食材名称
-          <input type="search" placeholder="鸡肉 / chicken / ayam" maxLength={56} value={input} onChange={(event) => setInput(event.target.value)} required />
+        <label className="my-price-search">{m.ingredientName}
+          <input type="search" placeholder={m.example} maxLength={56} value={input} onChange={(event) => setInput(event.target.value)} required />
         </label>
-        <button className="primary" type="submit">搜索食材</button>
+        <button className="primary" type="submit">{m.search}</button>
       </form>
-      {term&&<section aria-label="标准食材"><h3>{ingredient?'标准食材：'+ingredient.zh[0]:'食材：'+term}</h3>
-        {ingredient?<p>{ingredient.en[0]} · {ingredient.ms[0]}</p>:localChoices.map(entry=><button className="subtle" key={entry.zh[0]} onClick={()=>{setInput(entry.zh[0]);search(entry.zh[0]);}}>{entry.zh[0]} · {entry.en[0]}</button>)}
-        <div className="button-row"><button className="secondary" onClick={()=>onAddIngredient(ingredient?.zh[0]??term)}>加入采购清单</button>
-        <a className="text-link" href={malaysiaMap(['supermarket',filters.region||'near me'])} {...away}>查附近商超</a></div></section>}
-      {query&&<h3>官方商品规格</h3>}
-      {query && itemSearch.state === 'loading' && <p role="status">正在读取官方商品字典…</p>}
-      {query && itemSearch.state === 'error' && <p role="alert">商品字典暂时无法访问。 <button className="subtle" onClick={itemSearch.retry}>重试</button></p>}
+      {term&&<section aria-label={m.standard}><h3>{ingredient?m.standardTitle(ingredient[language][0]):m.ingredientTitle(term)}</h3>
+        {ingredient?<p>{locale==='en'?ingredient.ms[0]:`${ingredient.en[0]} · ${ingredient.ms[0]}`}</p>:localChoices.map(entry=><button className="subtle" key={entry.zh[0]} onClick={()=>{setInput(entry.zh[0]);search(entry.zh[0]);}}>{entry[language][0]} · {locale==='en'?entry.ms[0]:entry.en[0]}</button>)}
+        <div className="button-row"><button className="secondary" onClick={()=>onAddIngredient(ingredient?.zh[0]??term)}>{m.add}</button>
+        <a className="text-link" href={malaysiaMap(['supermarket',filters.region||'near me'])} {...away}>{m.nearby}</a></div></section>}
+      {query&&<h3>{m.specs}</h3>}
+      {query && itemSearch.state === 'loading' && <p role="status">{m.dictionaryLoading}</p>}
+      {query && itemSearch.state === 'error' && <p role="alert">{m.dictionaryError} <button className="subtle" onClick={itemSearch.retry}>{m.retry}</button></p>}
       {query && itemSearch.data && <div className="my-item-list">
-        {itemSearch.data.rows.length === 0 && <p role="status">未找到商品。当前官方目录没有匹配规格；仍可加入清单或查附近商超。</p>}
+        {itemSearch.data.rows.length === 0 && <p role="status">{m.noSpecs}</p>}
         {itemSearch.data.rows.map((entry) => <button type="button" key={entry.item_code} className="secondary"
           aria-pressed={entry.item_code === item?.item_code} onClick={() => { setItem(entry); setSubmitted(filters); }}>
           {entry.name} · {entry.unit} · #{entry.item_code}
@@ -164,49 +169,49 @@ export default function MalaysiaPrices({mode,onAddIngredient,initialRegion,initi
       </div>}
     </section>
     <section className="my-results">
-      <h2>{mode === 'compare' ? '按门店比价' : '价格记录'}</h2>
+      <h2>{mode === 'compare' ? m.compare : m.records}</h2>
       <form onSubmit={(event) => {
         event.preventDefault();
         setSubmitted(filters);
         if (priceParams) prices.paginate(1);
       }}>
         <div className="map-selectors my-price-filters">
-          <label>报价地区<select value={filters.region} onChange={(event) => updateFilter('region', event.target.value)}>
-            <option value="">全部试点地区</option>
+          <label>{m.region}<select value={filters.region} onChange={(event) => updateFilter('region', event.target.value)}>
+            <option value="">{m.allAreas}</option>
             {initialDistrict&&<option>{initialScope}</option>}
-            <optgroup label="重点地区">{districts.map((area) => <option key={area}>{area}</option>)}</optgroup>
-            <optgroup label="州属">{[...new Set([...states,...(initialRegion&&!districts.includes(initialRegion)?[initialRegion]:[])])].map((state) => <option key={state}>{state}</option>)}</optgroup>
+            <optgroup label={m.areas}>{districts.map((area) => <option key={area}>{area}</option>)}</optgroup>
+            <optgroup label={m.states}>{[...new Set([...states,...(initialRegion&&!districts.includes(initialRegion)?[initialRegion]:[])])].map((state) => <option key={state}>{state}</option>)}</optgroup>
           </select></label>
-          <label>报价品牌<select value={filters.brand} onChange={(event) => updateFilter('brand', event.target.value)}>
-            <option value="">所有门店</option>{brandOptions.map((brand) => <option key={brand.id} value={brand.id}>{brand.displayName}</option>)}
+          <label>{m.brand}<select value={filters.brand} onChange={(event) => updateFilter('brand', event.target.value)}>
+            <option value="">{m.allStores}</option>{brandOptions.map((brand) => <option key={brand.id} value={brand.id}>{brand.displayName}</option>)}
           </select></label>
-          <label>采价时效<select value={filters.age} onChange={(event) => updateFilter('age', event.target.value)}>
-            <option value="7">最近 7 天</option><option value="14">最近 14 天</option><option value="30">最近 30 天</option><option value="62">最近 62 天</option>
+          <label>{m.age}<select value={filters.age} onChange={(event) => updateFilter('age', event.target.value)}>
+            <option value="7">{m.days(7)}</option><option value="14">{m.days(14)}</option><option value="30">{m.days(30)}</option><option value="62">{m.days(62)}</option>
           </select></label>
-          <label>排序<select value={filters.sort} onChange={(event) => updateFilter('sort', event.target.value)}>
-            <option value="price_asc">价格从低到高</option><option value="price_desc">价格从高到低</option><option value="recent">最新采价优先</option>
+          <label>{m.sort}<select value={filters.sort} onChange={(event) => updateFilter('sort', event.target.value)}>
+            <option value="price_asc">{m.ascending}</option><option value="price_desc">{m.descending}</option><option value="recent">{m.newest}</option>
           </select></label>
         </div>
-        <button className="secondary" disabled={!item}>应用报价筛选</button>
+        <button className="secondary" disabled={!item}>{m.apply}</button>
       </form>
-      {item ? <p className="my-selected">{item.name} · {item.unit} · #{item.item_code}</p> : <p>选择官方商品和规格后查看报价。</p>}
-      {item && prices.state === 'loading' && <p role="status">正在读取官方报价…</p>}
-      {item && prices.state === 'error' && <p role="alert">报价服务暂时无法访问。 <button className="subtle" onClick={prices.retry}>重试</button></p>}
+      {item ? <p className="my-selected">{item.name} · {item.unit} · #{item.item_code}</p> : <p>{m.selectItem}</p>}
+      {item && prices.state === 'loading' && <p role="status">{m.quotesLoading}</p>}
+      {item && prices.state === 'error' && <p role="alert">{m.quotesError} <button className="subtle" onClick={prices.retry}>{m.retry}</button></p>}
       {item && prices.data && <>
-        {prices.data.rows.length === 0 && <div className="my-feedback"><p role="status">{prices.data.emptyReason==='stale'?`当地报价已过期，最近采价：${prices.data.lastLocalCollectedOn}。`:'没有符合当前地区及采价时效的官方报价。'}</p>
-          {submitted.age!=='62'&&<button className="subtle" onClick={()=>{updateFilter('age','62');setSubmitted(previous=>({...previous,age:'62'}));}}>放宽至最近 62 天</button>}
-          {submitted.region&&<button className="subtle" onClick={()=>{updateFilter('region','');setSubmitted(previous=>({...previous,region:''}));}}>扩大至全部试点地区</button>}</div>}
-        {mode === 'compare' && prices.data.matchingStores === 1 && <p role="status" className="my-feedback">该地区和时效内只有一家门店有此规格的官方报价。可扩大地区以查找更多门店。</p>}
-        {mode === 'compare' && prices.data.comparable && <p role="status">{prices.data.matchingStores} 家门店有同一规格的记录。</p>}
+        {prices.data.rows.length === 0 && <div className="my-feedback"><p role="status">{prices.data.emptyReason==='stale'?m.stale(prices.data.lastLocalCollectedOn):m.noQuotes}</p>
+          {submitted.age!=='62'&&<button className="subtle" onClick={()=>{updateFilter('age','62');setSubmitted(previous=>({...previous,age:'62'}));}}>{m.extend}</button>}
+          {submitted.region&&<button className="subtle" onClick={()=>{updateFilter('region','');setSubmitted(previous=>({...previous,region:''}));}}>{m.expand}</button>}</div>}
+        {mode === 'compare' && prices.data.matchingStores === 1 && <p role="status" className="my-feedback">{m.single}</p>}
+        {mode === 'compare' && prices.data.comparable && <p role="status">{m.comparable(prices.data.matchingStores)}</p>}
         {submitted.region === 'Kota Warisan' && (prices.data.matchingStores ?? prices.data.rows.length) < 2 &&
-          <button className="secondary" onClick={() => { updateFilter('region', 'Sepang'); setSubmitted((previous) => ({ ...previous, region: 'Sepang' })); }}>查看 Sepang 行政区报价</button>}
+          <button className="secondary" onClick={() => { updateFilter('region', 'Sepang'); setSubmitted((previous) => ({ ...previous, region: 'Sepang' })); }}>{m.sepang}</button>}
         {prices.data.rows.map((quote) => <QuoteCard key={quote.premise_code} quote={quote} />)}
         <PageButtons data={prices.data} move={prices.paginate} />
       </>}
-      {item && <p><a href={malaysiaMap([item.name, submitted.region])} className="text-link" {...away}>在地图搜索</a></p>}
+      {item && <p><a href={malaysiaMap([item.name, submitted.region])} className="text-link" {...away}>{m.map}</a></p>}
       <footer className="my-credit">
-        <a href={source} {...away}>PriceCatcher（KPDN / DOSM）</a> · <a href="https://creativecommons.org/licenses/by/4.0/" {...away}>CC BY 4.0</a>
-        <p>价格为采价日记录，实际售价与库存以门店为准。</p>
+        <a href={source} {...away}>{m.source}</a> · <a href="https://creativecommons.org/licenses/by/4.0/" {...away}>CC BY 4.0</a>
+        <p>{m.note}</p>
       </footer>
     </section>
   </section>;

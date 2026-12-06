@@ -54,8 +54,8 @@ export const dietMessages = {
     counts: (recorded: number, consumed: number, skipped: number, unrecorded: number) => `Logged ${recorded} · Ate ${consumed} · Skipped ${skipped} · Main meals not logged ${unrecorded}`,
     macroCoverage: (pct: number) => `${pct}% coverage`,
     nutritionCoverage: (pct: number) => `Nutrition data coverage: ${pct}%. This counts only what you logged, not your full daily intake. Missing records do not mean you ate nothing.`,
-    snacks: 'Snacks and extra food', addSnack: 'Add a snack', title: 'Food log', description: 'Log the meals and portions you actually ate. Your entries won’t change your menu or shopping list.',
-    recordDate: 'Record date', pastDate: 'Choose today or an earlier date.', privacy: 'Your records are private. Sign in to use the food log.', signIn: 'Sign in to log food',
+    snacks: 'Snacks and Extra Food', addSnack: 'Add a Snack', title: 'Food Log', description: 'Log the meals and portions you actually ate. Your entries won’t change your menu or shopping list.',
+    recordDate: 'Record Date', pastDate: 'Choose today or an earlier date.', privacy: 'Your records are private. Sign in to use the food log.', signIn: 'Sign In to Log Food',
   },
 } as const;
 
@@ -84,9 +84,9 @@ export const insightsMessages = {
     noSnapshot: '无当日有效历史目标。', generated: (time: string, zone: string) => `生成于 ${time} · ${zone} · 不消耗 AI 额度`,
   },
   en: {
-    title: 'Food insights', signInHint: 'Sign in to see your food trends and nutrition analysis.', signIn: 'Sign in to see insights',
-    dayCount: (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`, customDays: 'Custom number of days', endDate: 'End date', refresh: 'Refresh insights',
-    nextCycle: 'Plan next week using these records', nextCycleLimit: 'Next-week planning only supports 7- or 30-day windows.', invalidWindow: 'Choose a period of up to 90 days ending no later than today.',
+    title: 'Nutrition Insights', signInHint: 'Sign in to see your food trends and nutrition analysis.', signIn: 'Sign In to See Insights',
+    dayCount: (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`, customDays: 'Custom Number of Days', endDate: 'End Date', refresh: 'Refresh Insights',
+    nextCycle: 'Plan Next Week Using These Records', nextCycleLimit: 'Next-week planning only supports 7- or 30-day windows.', invalidWindow: 'Choose a period of up to 90 days ending no later than today.',
     loading: 'Loading food records…', failed: 'Could not load insights.', incomplete: 'The insights data is incomplete. Please refresh.', unavailable: 'Insights are temporarily unavailable. Please try again.',
     macros: { kcal: 'Calories', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' },
     states: { complete: 'All main meals logged', partial: 'Partially logged', missing: 'Not logged' },
@@ -116,7 +116,7 @@ export const weightMessages = {
     conversion: (amount: string, unit: string, updated: string) => `相当于 ${amount} ${unit} · 更新于 ${updated}`, save: '保存本人测量', delete: '删除测量',
   },
   en: {
-    title: 'My weight records', privacy: 'Logging weight is optional. Records are private to your account until you delete them or close your account. Plus is not required. These records are not used for weight-loss advice.', historyEnd: 'History end date',
+    title: 'My Weight Records', privacy: 'Logging weight is optional. Records are private to your account until you delete them or close your account. Plus is not required. These records are not used for weight-loss advice.', historyEnd: 'History End Date',
     loadFailed: 'Could not load weight records. Close and reopen this section.', deleteConfirm: 'Delete this weight record?', saveFailed: 'Could not save the weight record.',
     history: (n: number) => `Last 30 days · ${n} ${n === 1 ? 'measurement' : 'measurements'}`, date: 'Measurement date', edit: 'Edit measurement', add: 'Add measurement', weight: 'Weight', unit: 'Unit', note: 'Note (optional)',
     conversion: (amount: string, unit: string, updated: string) => `Equivalent to ${amount} ${unit} · Updated ${updated}`, save: 'Save my measurement', delete: 'Delete measurement',

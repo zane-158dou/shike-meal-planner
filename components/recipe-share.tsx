@@ -6,9 +6,11 @@ import { useI18n } from '@/components/i18n-provider';
 import { categoryLabel, type DisplayLocale } from '@/locales/grocery/messages';
 import { mealLabel, recipeMessages } from '@/locales/recipes/messages';
 import { shareMessages } from '@/locales/recipes/share';
+import { ingredientDisplay } from '@/lib/ingredient-i18n';
+import { recipeDisplay } from '@/lib/recipe-catalog-i18n';
 import { favoritesKey, checksPrefix, type ShareFavorite } from '../lib/recipe-archive';
 import { formatQuantity } from '../lib/meal-engine';
-import { buildRecipeExport, recipeExportText, recipeExportTitle, type RecipeExportInput, type RecipeExportModel, type RecipeExportScope, type RecipeExportStyle } from '../lib/recipe-export';
+import { buildRecipeExport, recipeExportMealDisplay, recipeExportText, recipeExportTitle, type RecipeExportInput, type RecipeExportModel, type RecipeExportScope, type RecipeExportStyle } from '../lib/recipe-export';
 import { ShikeDialog } from './shike-dialog';
 import { RecipeShareActions } from './recipe-share-actions';
 import './recipe-share.css';
@@ -34,7 +36,7 @@ function Shopping({model,id,style,exportOnly,exportLocale}:{model:RecipeExportMo
   const [checked,setChecked]=useState<string[]>(initial.items),[warning,setWarning]=useState<'shoppingReadError'|'shoppingWriteError'|null>(initial.failed?'shoppingReadError':null);
   function toggle(ids:string[]){const next=checked.filter(x=>!ids.includes(x));if(!ids.every(x=>checked.includes(x)))next.push(...ids);setChecked(next);if(exportOnly)return;try{localStorage.setItem(key,JSON.stringify(next));}catch{setWarning('shoppingWriteError');}}
   const text=[output.shoppingTitle(recipeExportTitle(model,exportLocale)),`${labels.servings(model.people)} · ${labels.mealCount(model.meals.length)}`,
-    ...model.shopping.flatMap(g=>{const name=categoryLabel(g.category,exportLocale);return ['',exportLocale==='en'?`[${name}]`:`【${name}】`,...g.items.map(i=>`${checked.includes(i.id)?'☑':'□'} ${i.name}${exportLocale==='en'?'  ':'　'}${formatQuantity(i.quantity,i.unit,exportLocale)}`)];})].join('\n');
+    ...model.shopping.flatMap(g=>{const name=categoryLabel(g.category,exportLocale);return ['',exportLocale==='en'?`[${name}]`:`【${name}】`,...g.items.map(i=>`${checked.includes(i.id)?'☑':'□'} ${ingredientDisplay(i.name,exportLocale)}${exportLocale==='en'?'  ':'　'}${formatQuantity(i.quantity,i.unit,exportLocale)}`)];})].join('\n');
   const ids=model.shopping.flatMap(g=>g.items.map(i=>i.id));
   return <>
     <RecipeShareActions key={exportLocale} model={model} style={style} text={text} exportLocale={exportLocale} shopping/>
@@ -46,7 +48,7 @@ function Shopping({model,id,style,exportOnly,exportLocale}:{model:RecipeExportMo
       return <fieldset className="rs-group" key={g.category}>
         <legend>{name} · {group.length}</legend>
         <label className="rs-check"><input type="checkbox" ref={el=>{if(el)el.indeterminate=some&&!all;}} checked={all} onChange={()=>toggle(group)}/>{msg.selectAll(name)}</label>
-        {g.items.map(i=><label className="rs-item rs-check" key={i.id}><input type="checkbox" checked={checked.includes(i.id)} onChange={()=>toggle([i.id])}/><span>{i.name}</span><small>{formatQuantity(i.quantity,i.unit,exportLocale)}</small></label>)}
+        {g.items.map(i=><label className="rs-item rs-check" key={i.id}><input type="checkbox" checked={checked.includes(i.id)} onChange={()=>toggle([i.id])}/><span>{ingredientDisplay(i.name,exportLocale)}</span><small>{formatQuantity(i.quantity,i.unit,exportLocale)}</small></label>)}
       </fieldset>;
     })}
   </>;
@@ -72,7 +74,7 @@ export function RecipeShare({plan,onClose,initialScope,initialTab='recipe',expor
   function changeScope(kind:RecipeExportScope['kind']){if(currentSlot)setScope(kind==='recipe'?{kind,slotId:currentSlot.id}:kind==='day'?{kind,day:currentSlot.day}:{kind});}
   function updateFavorites(next:ShareFavorite[],notice:Notice){if(exportOnly)return false;try{localStorage.setItem(favoritesKey,JSON.stringify(next));setFavorites(next);setNotice(notice);return true;}catch{setNotice('favoritesWriteError');return false;}}
   function openFavorite(f:ShareFavorite,next:Tab){setSaved(f);setTab(next);setNotice(null);}
-  const filtered=favorites.filter(f=>[recipeExportTitle(f.model,favoriteLocale(f)),f.model.startDate,...f.model.meals.map(m=>m.title)].join(' ').toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
+  const filtered=favorites.filter(f=>[recipeExportTitle(f.model,favoriteLocale(f)),f.model.startDate,...f.model.meals.flatMap(m=>[m.title,recipeExportMealDisplay(m,favoriteLocale(f)).title])].join(' ').toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
   const changeTab=(next:Tab)=>{setTab(next);setNotice(null);setConfirm('');};
   return <ShikeDialog titleId={heading} className="rs-sheet" onDismiss={onClose}>
     <header className="rs-head"><div><div className="rs-kicker">{msg.kicker}</div><h2 id={heading}>{msg.title}</h2></div><button className="rs-close" aria-label={msg.close} onClick={onClose}><X size={21}/></button></header>
@@ -90,7 +92,7 @@ export function RecipeShare({plan,onClose,initialScope,initialTab='recipe',expor
         </article>;})}</>:
         <>
           {saved?<div className="rs-row between"><small>{msg.viewing}</small><button onClick={()=>{setSaved(null);setNotice(null);}}>{msg.backToPlan}</button></div>:<fieldset><legend>{msg.range}</legend><div className="rs-options">{scopes.map(k=><button key={k} disabled={!slots.length} aria-pressed={scope.kind===k} onClick={()=>changeScope(k)}>{msg.scopes[k]}</button>)}</div></fieldset>}
-          {!saved&&slots.length>0&&scope.kind==='recipe'&&<label className="rs-label">{msg.chooseRecipe}<select value={scope.slotId} onChange={e=>setScope({kind:'recipe',slotId:e.target.value})}>{slots.map(s=><option key={s.id} value={s.id}>{labels.day(s.day+1)} · {mealLabel(s.meal,locale)} · {s.recipe.title}</option>)}</select></label>}
+          {!saved&&slots.length>0&&scope.kind==='recipe'&&<label className="rs-label">{msg.chooseRecipe}<select value={scope.slotId} onChange={e=>setScope({kind:'recipe',slotId:e.target.value})}>{slots.map(s=><option key={s.id} value={s.id}>{labels.day(s.day+1)} · {mealLabel(s.meal,locale)} · {recipeDisplay(s.recipe,locale).title}</option>)}</select></label>}
           {!saved&&scope.kind==='day'&&<label className="rs-label">{msg.chooseDate}<select value={scope.day} onChange={e=>setScope({kind:'day',day:+e.target.value})}>{days.map(d=><option key={d} value={d}>{labels.day(d+1)}</option>)}</select></label>}
           {model?<>
             <article className="rs-paper" style={{background:themes[activeStyle].paper,color:themes[activeStyle].ink}}><small>{tab==='shopping'?msg.shoppingNotes:msg.mealNotes}　/　{model.meals[0].date}</small><h3>{recipeExportTitle(model,exportLocale)}</h3><span>{labels.mealCount(model.meals.length)} · {labels.servings(model.people)} · {msg.styles[activeStyle]}</span></article>

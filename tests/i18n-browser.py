@@ -25,7 +25,7 @@ class Locales(unittest.TestCase):
         return context.new_page()
 
     def test_switch_keeps_route_and_draft_and_does_not_call_ai(self):
-        for width in (375, 390, 430, 768, 1440):
+        for width in (320, 375, 390, 430, 768, 1440):
             with self.subTest(width=width):
                 page = self.open(width, 'en-US')
                 requests = []
@@ -34,8 +34,8 @@ class Locales(unittest.TestCase):
                 page.route('**/api/plan', lambda route: route.abort())
                 page.goto(BASE + '/#planner')
                 expect(page.locator('html')).to_have_attribute('lang', 'en')
-                expect(page).to_have_title(re.compile('Meal planning'))
-                expect(page.get_by_role('heading', name='Meal planning', exact=True)).to_be_visible()
+                expect(page).to_have_title(re.compile('Meal Planning'))
+                expect(page.get_by_role('heading', name='Meal Planning', exact=True)).to_be_visible()
                 prompt = page.locator('#planner-input')
                 prompt.fill('Keep this draft')
                 for language in ('zh-CN', 'en'):
@@ -131,6 +131,39 @@ class Locales(unittest.TestCase):
         expect(page.locator('html')).to_have_attribute('lang', 'zh-CN')
         self.assertEqual(writes, [{'locale': 'zh-CN'}])
 
+
+
+    def test_builtin_recipe_and_purchases_toggle_without_changing_storage(self):
+        page = self.open(390, 'en-US')
+        page.goto(BASE + '/#recipes')
+        expect(page.locator('html')).to_have_attribute('lang', 'en')
+        search = page.locator('.library-toolbar input[type=search]')
+        search.fill('shiitake')
+        card = page.get_by_role('button', name='Steamed Shiitake Egg Custard with Greens and Rice', exact=True)
+        expect(card).to_be_visible()
+        card.click()
+        dialog = page.get_by_role('dialog')
+        expect(dialog.get_by_role('heading', name='Ingredients')).to_be_visible()
+        expect(dialog.get_by_role('heading', name='Directions')).to_be_visible()
+        self.assertNotRegex(dialog.inner_text(), r'[\u3400-\u9fff]')
+        dialog.get_by_role('button', name='Add to Plan').click()
+        meal = dialog.get_by_label('Choose the Meal to Replace')
+        meal.select_option(index=1)
+        dialog.get_by_role('button', name='Confirm Replacement').click()
+        page.get_by_role('button', name='View Shopping List', exact=True).click()
+        rows = page.locator('.ingredient-row')
+        expect(rows.first).to_be_visible()
+        english = rows.all_inner_texts()
+        self.assertNotRegex(' '.join(english), r'[\u3400-\u9fff]')
+        page.wait_for_function("JSON.parse(localStorage.getItem('shike.workspace.v1'))?.slots?.some(s => s.recipe.title === '香菇蒸蛋配青菜饭')")
+        before = page.evaluate("localStorage.getItem('shike.workspace.v1')")
+        page.locator('.topbar select').select_option('zh-CN')
+        expect(page.locator('html')).to_have_attribute('lang', 'zh-CN')
+        self.assertRegex(' '.join(rows.all_inner_texts()), r'[\u3400-\u9fff]')
+        self.assertEqual(page.evaluate("localStorage.getItem('shike.workspace.v1')"), before)
+        page.locator('.topbar select').select_option('en')
+        expect(page.locator('html')).to_have_attribute('lang', 'en')
+        self.assertEqual(rows.all_inner_texts(), english)
 
 
 if __name__ == '__main__':

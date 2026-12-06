@@ -1,0 +1,28 @@
+export const priceMessages = {
+  'zh-CN': {
+    previous: '上一页', next: '下一页', page: (n: number) => `第 ${n} 页`, collected: '采集日期', driving: '驾车导航',
+    compareLabel: '同规格商品比价', priceLabel: '食材价格查询', chooseSpec: '选择商品规格', ingredientName: '食材名称', example: '鸡肉 / chicken / ayam', search: '搜索食材',
+    standard: '标准食材', standardTitle: (name: string) => `标准食材：${name}`, ingredientTitle: (name: string) => `食材：${name}`,
+    add: '加入采购清单', nearby: '查附近商超', specs: '官方商品规格', dictionaryLoading: '正在读取官方商品字典…', dictionaryError: '商品字典暂时无法访问。', retry: '重试',
+    noSpecs: '未找到商品。当前官方目录没有匹配规格；仍可加入清单或查附近商超。', compare: '按门店比价', records: '价格记录',
+    region: '报价地区', allAreas: '全部试点地区', areas: '重点地区', states: '州属', brand: '报价品牌', allStores: '所有门店', age: '采价时效', days: (n: number) => `最近 ${n} 天`,
+    sort: '排序', ascending: '价格从低到高', descending: '价格从高到低', newest: '最新采价优先', apply: '应用报价筛选', selectItem: '选择官方商品和规格后查看报价。',
+    quotesLoading: '正在读取官方报价…', quotesError: '报价服务暂时无法访问。', stale: (date: string | null | undefined) => `当地报价已过期，最近采价：${date}。`,
+    noQuotes: '没有符合当前地区及采价时效的官方报价。', extend: '放宽至最近 62 天', expand: '扩大至全部试点地区',
+    single: '该地区和时效内只有一家门店有此规格的官方报价。可扩大地区以查找更多门店。', comparable: (n: number | undefined) => `${n} 家门店有同一规格的记录。`,
+    sepang: '查看 Sepang 行政区报价', map: '在地图搜索', source: 'PriceCatcher（KPDN / DOSM）', note: '价格为采价日记录，实际售价与库存以门店为准。',
+  },
+  en: {
+    previous: 'Previous Page', next: 'Next Page', page: (n: number) => `Page ${n}`, collected: 'Collected on', driving: 'Driving Directions',
+    compareLabel: 'Compare Prices for the Same Product', priceLabel: 'Ingredient Price Search', chooseSpec: 'Choose a Product and Size', ingredientName: 'Ingredient Name', example: 'chicken / ayam', search: 'Search Ingredients',
+    standard: 'Standard Ingredient', standardTitle: (name: string) => `Standard Ingredient: ${name}`, ingredientTitle: (name: string) => `Ingredient: ${name}`,
+    add: 'Add to Shopping List', nearby: 'Find Nearby Supermarkets', specs: 'Official Product Listings', dictionaryLoading: 'Loading the official product catalogue…', dictionaryError: 'The product catalogue is temporarily unavailable.', retry: 'Retry',
+    noSpecs: 'No products found. The official catalogue has no matching listing, but you can still add this ingredient to your list or search nearby supermarkets.', compare: 'Compare Prices by Store', records: 'Price Records',
+    region: 'Price Region', allAreas: 'All Pilot Areas', areas: 'Featured Areas', states: 'States', brand: 'Store Brand', allStores: 'All Stores', age: 'Price Age', days: (n: number) => `Past ${n} Days`,
+    sort: 'Sort By', ascending: 'Price: Low to High', descending: 'Price: High to Low', newest: 'Newest Prices First', apply: 'Apply Price Filters', selectItem: 'Choose an official product and size to see prices.',
+    quotesLoading: 'Loading official prices…', quotesError: 'The price service is temporarily unavailable.', stale: (date: string | null | undefined) => date ? `Local prices are too old to use. Last collected: ${date}.` : 'Local prices are too old to use.',
+    noQuotes: 'There are no official prices that match this area and date range.', extend: 'Extend to the Past 62 Days', expand: 'Expand to All Pilot Areas',
+    single: 'Only one store in this area has an official price for this product and size in the selected date range. Expand the area to find more stores.', comparable: (n: number | undefined) => `${n ?? 0} ${n===1?'store has':'stores have'} records for the same product and size.`,
+    sepang: 'View Prices in Sepang District', map: 'Search on the Map', source: 'PriceCatcher (KPDN / DOSM)', note: 'Prices reflect the day they were collected. Check with the store for current prices and stock.',
+  },
+} as const;

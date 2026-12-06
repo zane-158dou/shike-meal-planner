@@ -3,6 +3,7 @@
 import { Clock3, RefreshCw } from "lucide-react";
 import type { MealSlot } from "@/lib/meal-engine";
 import { RECIPES } from "@/lib/meal-engine";
+import { recipeDisplay } from "@/lib/recipe-catalog-i18n";
 import { dateLabel } from "@/lib/menu-calendar";
 import { useI18n } from "@/components/i18n-provider";
 import { mealLabel, recipeMessages } from "@/locales/recipes/messages";
@@ -43,13 +44,14 @@ export function MenuCalendar({ start, days, slots, selected, todayOffset, busy, 
         <div className="day-heading"><h2>{dateLabel(start, day, locale)}</h2></div>
         {slots.filter(slot => slot.day === day).map(slot => {
           const cover = RECIPES.find(recipe => recipe.id === slot.recipe.id && recipe.title === slot.recipe.title);
+          const { title } = recipeDisplay(slot.recipe, locale);
           return <article key={slot.id} className="recipe-card menu-recipe">
             {cover && <span className="menu-thumb" aria-hidden="true"><FoodArt recipe={cover}/></span>}
             <div className="menu-recipe-copy">
               <div className="meal-meta"><span>{mealLabel(slot.meal, locale)}</span><span><Clock3 size={14} aria-hidden="true"/>{msg.minutes(slot.recipe.minutes)}</span></div>
-              <button className="recipe-title" aria-haspopup="dialog" onClick={() => open(slot)}>{slot.recipe.title}</button>
+              <button className="recipe-title" aria-haspopup="dialog" onClick={() => open(slot)}>{title}</button>
             </div>
-            <button className="subtle swap-action" aria-label={msg.replace(slot.recipe.title)}
+            <button className="subtle swap-action" aria-label={msg.replace(title)}
               aria-haspopup="dialog" disabled={busy} onClick={() => replace(slot)}>
               <RefreshCw size={15} aria-hidden="true"/>{msg.swap}
             </button>

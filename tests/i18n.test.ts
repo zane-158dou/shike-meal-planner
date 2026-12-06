@@ -45,7 +45,7 @@ test('choice, account, device, browser, and default locale are resolved in order
 });
 
 test('system templates interpolate only declared placeholders and map suggestions are localized', () => {
-  assert.equal(translator('en')('maps.nearbyProvider', { provider: 'Google Maps' }), 'Nearby stores · Google Maps');
+  assert.equal(translator('en')('maps.nearbyProvider', { provider: 'Google Maps' }), 'Nearby Stores · Google Maps');
   assert.equal(translator('zh-CN')('maps.nearbyProvider', { provider: 'Google Maps' }), 'Google Maps附近门店');
   assert.equal(translator('en')('constructor.name'), 'constructor.name');
   assert.equal(mapKeywords('en')[0], 'Supermarket');
