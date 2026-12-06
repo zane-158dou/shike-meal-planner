@@ -1,4 +1,6 @@
 import { aggregateIngredients, formatQuantity, type MealSlot, type ShoppingItem } from './meal-engine.ts';
+import { ingredientDisplay } from './ingredient-i18n.ts';
+import { recipeDisplay } from './recipe-catalog-i18n.ts';
 import { categoryLabel, type DisplayLocale } from '../locales/grocery/messages.ts';
 import { mealLabel, recipeMessages } from '../locales/recipes/messages.ts';
 import { exportMessages } from '../locales/recipes/export.ts';
@@ -53,35 +55,42 @@ export function buildRecipeExport({slots,people,startDate,scope,reports}:RecipeE
 }
 export type RecipeExportModel = ReturnType<typeof buildRecipeExport>;
 export type RecipeExportMeal = RecipeExportModel['meals'][number];
+/** Adapt the raw, persisted meal snapshot only when producing display text. */
+export function recipeExportMealDisplay(meal:RecipeExportMeal, locale:DisplayLocale) {
+  const {recipeId:id,title,description,steps,source,sourceUrl}=meal;
+  return recipeDisplay({id,title,description,steps,source,sourceUrl},locale);
+}
 export function recipeExportTitle(model:RecipeExportModel, locale:DisplayLocale='zh-CN') {
   const zh=exportMessages['zh-CN'], msg=exportMessages[locale];
   if (model.scope?.kind==='plan' && model.title===zh.plan) return msg.plan;
   if (model.scope?.kind==='day' && model.title===zh.day(model.meals[0].date)) return msg.day(model.meals[0].date);
+  if (model.scope?.kind==='recipe' && model.title===model.meals[0].title) return recipeExportMealDisplay(model.meals[0],locale).title;
   return model.title;
 }
 function detail(m:RecipeExportMeal, locale:DisplayLocale, style:RecipeExportStyle='classic') {
   const msg=exportMessages[locale], labels=recipeMessages[locale];
+  const display=recipeExportMealDisplay(m,locale);
   const nutrition=macros.map(k=>`${msg.macros[k]} ${m.nutrition[k]===null?msg.unknown:`${Number(m.nutrition[k].toFixed(1))} ${k==='kcal'?'kcal':'g'}`}`).join(' · ');
   const nutritionRow=`${msg.nutrition(m.servings,m.partial)}${nutrition}`;
   return [
     ...(style==='warm'?[nutritionRow]:[]),
     `${labels.servings(m.servings)} · ${labels.minutes(m.minutes)}`,
-    ...(style!=='minimal'?[m.description]:[]),
-    `${msg.ingredients}${m.ingredients.map(i=>`${i.name} ${formatQuantity(i.quantity,i.unit,locale)}`).join(msg.separator)}`,
-    msg.directions,...m.steps.map((s,i)=>`${i+1}. ${s}`),
+    ...(style!=='minimal'?[display.description]:[]),
+    `${msg.ingredients}${m.ingredients.map(i=>`${ingredientDisplay(i.name,locale)} ${formatQuantity(i.quantity,i.unit,locale)}`).join(msg.separator)}`,
+    msg.directions,...display.steps.map((s,i)=>`${i+1}. ${s}`),
     ...(style!=='warm'?[nutritionRow]:[]),
-    ...(style!=='minimal'&&(m.source||m.sourceUrl)?[`${msg.source}${[m.source,m.sourceUrl].filter(Boolean).join(' ')}`]:[]),
+    ...(style!=='minimal'&&(display.source||m.sourceUrl)?[`${msg.source}${[display.source,m.sourceUrl].filter(Boolean).join(' ')}`]:[]),
   ];
 }
 export function recipeExportText(model:RecipeExportModel, style:RecipeExportStyle='classic', locale:DisplayLocale='zh-CN') {
   const msg=exportMessages[locale];
   const rows=[recipeExportTitle(model,locale),msg.range(model.meals[0].date,model.meals[model.meals.length-1].date,model.people,model.meals.length)];
   for (const m of model.meals) {
-    rows.push('',msg.heading(m.date,mealLabel(m.meal,locale),m.title),...detail(m,locale,style).filter(Boolean));
+    rows.push('',msg.heading(m.date,mealLabel(m.meal,locale),recipeExportMealDisplay(m,locale).title),...detail(m,locale,style).filter(Boolean));
   }
   if (style === 'minimal') return rows.join('\n');
   rows.push('',msg.shopping);
-  for (const g of model.shopping) rows.push(categoryLabel(g.category,locale),...g.items.map(i=>`□ ${i.name}${locale==='en'?'  ':'　'}${formatQuantity(i.quantity,i.unit,locale)}`));
+  for (const g of model.shopping) rows.push(categoryLabel(g.category,locale),...g.items.map(i=>`□ ${ingredientDisplay(i.name,locale)}${locale==='en'?'  ':'　'}${formatQuantity(i.quantity,i.unit,locale)}`));
   return rows.join('\n');
 }
 function icsValue(s:string) {return s.replace(/\\/g,'\\\\').replace(/\r\n|[\n\r]/g,'\\n').replace(/[,;]/g,'\\$&');}
@@ -102,7 +111,7 @@ export function recipeExportIcs(model:RecipeExportModel,now=new Date(),locale:Di
     rows.push('BEGIN:VEVENT',`UID:${date}-${encodeURIComponent(m.id)}@shike.local`,`DTSTAMP:${stamp}`);
     if(Object.hasOwn(hour,m.meal)) rows.push(`DTSTART:${date}T${hour[m.meal]}`,`DURATION:PT${Math.max(1,Math.round(m.minutes))}M`);
     else rows.push(`DTSTART;VALUE=DATE:${date}`);
-    rows.push(`SUMMARY:${icsValue(`${mealLabel(m.meal,locale)} · ${m.title}`)}`,`DESCRIPTION:${icsValue(detail(m,locale).join('\n'))}`,'END:VEVENT');
+    rows.push(`SUMMARY:${icsValue(`${mealLabel(m.meal,locale)} · ${recipeExportMealDisplay(m,locale).title}`)}`,`DESCRIPTION:${icsValue(detail(m,locale).join('\n'))}`,'END:VEVENT');
   }
   return [...rows,'END:VCALENDAR'].map(fold).join('\r\n')+'\r\n';
 }

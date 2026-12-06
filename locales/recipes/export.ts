@@ -11,9 +11,9 @@ export const exportMessages = {
     mark: {classic:'食刻  /  餐桌手册', minimal:'食刻  /  极简食谱', warm:'食刻  /  健身营养'}, page: (n: number) => `第 ${n} 页`,
   },
   en: {
-    plan: 'Multi-day meal plan', day: (date: string) => `${date} One-day meal plan`,
+    plan: 'Multi-Day Meal Plan', day: (date: string) => `${date} One-Day Meal Plan`,
     range: (first: string, last: string, people: number, meals: number) => `${first} to ${last} · ${people} ${people === 1 ? 'person' : 'people'} · ${meals} ${meals === 1 ? 'meal' : 'meals'}`,
-    ingredients: 'Ingredients: ', directions: 'Directions:', source: 'Source: ', separator: ', ', shopping: '[Shopping list by category]',
+    ingredients: 'Ingredients: ', directions: 'Directions:', source: 'Source: ', separator: ', ', shopping: '[Shopping List by Category]',
     nutrition: (servings: number, partial: boolean) => `Nutrition (${servings} ${servings === 1 ? 'serving' : 'servings'}${partial ? ', known values only' : ''}): `,
     macros: {kcal:'Energy', protein:'Protein', carbs:'Carbs', fat:'Fat'}, unknown: 'unknown',
     heading: (date: string, meal: string, title: string) => `[${date} ${meal}] ${title}`,

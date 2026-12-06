@@ -15,23 +15,23 @@ export const groceryMessages = {
     filename: '食刻-采购清单.txt', copied: '采购清单已复制。', downloadedInstead: '已改为下载清单文件。', unknownQuantity: '待确认',
   },
   en: {
-    title: 'Shopping list', more: 'More', copy: 'Copy list', download: 'Download', reset: 'Reset checkmarks', undo: 'Undo reset',
-    progress: 'Shopping progress', pendingCount: (n: number) => `${n} to buy`, boughtCount: (n: number, total: number) => `Bought ${n} of ${total}`,
-    purchasedItems: 'Ingredients purchased', itemStatus: 'Ingredient status', pending: 'To buy', purchased: 'Bought', collapse: 'Collapse', addItem: 'Add ingredient',
-    ingredient: 'Ingredient', example: 'e.g. Apples', quantity: 'Quantity', unit: 'Unit', defaultUnit: 'portion', add: 'Add', reconfirm: 'Review quantities', itemCount: (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`,
+    title: 'Shopping List', more: 'More', copy: 'Copy List', download: 'Download', reset: 'Reset Checkmarks', undo: 'Undo Reset',
+    progress: 'Shopping Progress', pendingCount: (n: number) => `${n} to buy`, boughtCount: (n: number, total: number) => `Bought ${n} of ${total}`,
+    purchasedItems: 'Ingredients Purchased', itemStatus: 'Ingredient Status', pending: 'To Buy', purchased: 'Bought', collapse: 'Collapse', addItem: 'Add Ingredient',
+    ingredient: 'Ingredient', example: 'e.g. Apples', quantity: 'Quantity', unit: 'Unit', defaultUnit: 'portion', add: 'Add', reconfirm: 'Review Quantities', itemCount: (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`,
     purchasedItem: (name: string) => `Purchased: ${name}`, previousQuantity: (quantity: string) => `Previously planned: ${quantity}`,
     removeItem: (name: string) => `Remove custom ingredient: ${name}`, removeExtraQuantity: 'Remove the extra quantity from this row',
     sources: (name: string) => `See which recipes use ${name}`, usedIn: (names: string[]) => `Used in ${names.join(', ')}`, customSource: 'Added manually',
     noPurchased: 'No ingredients purchased yet', allDone: 'Everything is bought. Time to cook!', noItems: 'There are no ingredients to buy for this plan yet.',
-    viewPending: 'View ingredients to buy', backToPlan: 'Back to meal plan',
-    textTitle: 'Shike · Grocery shopping list', textNote: 'Quantities are for recipe prep. Adjust for package sizes and what you already have.',
+    viewPending: 'View Ingredients to Buy', backToPlan: 'Back to Meal Plan',
+    textTitle: 'Shike · Grocery Shopping List', textNote: 'Quantities are for recipe prep. Adjust for package sizes and what you already have.',
     filename: 'Shike-shopping-list.txt', copied: 'Shopping list copied.', downloadedInstead: 'Downloaded the shopping list instead.', unknownQuantity: 'To be confirmed',
   },
 } as const;
 
 const categories: Record<string, string> = {
-  '蔬菜水果': 'Fruit & vegetables', '肉蛋水产': 'Meat, eggs & seafood', '主食杂粮': 'Grains & staples',
-  '豆奶制品': 'Soy & dairy', '调味配料': 'Seasonings & extras',
+  '蔬菜水果': 'Fruit & Vegetables', '肉蛋水产': 'Meat, Eggs & Seafood', '主食杂粮': 'Grains & Staples',
+  '豆奶制品': 'Soy & Dairy', '调味配料': 'Seasonings & Extras',
 };
 
 export function categoryLabel(category: string, locale: DisplayLocale) {

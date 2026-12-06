@@ -7,7 +7,7 @@ const zh = {
   resumeNote: (label: string) => `已登录。是否按刚才的选择重新生成${label}？`,
   resume: (label: string) => `重新生成${label}`, skipResume: '暂不生成',
   retryNote: (label: string) => `使用共享模型生成${label}需要登录。刚才的选择已保留。`,
-  mealPlan: '用餐计划', fitnessPlan: '健身饮食计划',
+  mealPlan: '用餐计划', fitnessPlan: '健身饮食计划', mealPlanAction: '用餐计划', fitnessPlanAction: '健身饮食计划',
   dietLog: '查看我的饮食打卡', signOut: '退出登录', signingOut: '正在退出…',
   signInNote: '通过邮箱验证码登录，即可使用共享模型。本地菜谱规划无需登录。',
   checkEmailBefore: '验证码已发往 ', checkEmailAfter: '。请检查收件箱或垃圾邮件。',
@@ -21,19 +21,19 @@ const zh = {
 };
 
 const en: typeof zh = {
-  account: 'Account', signIn: 'Sign in', myAccount: 'My account', myShike: 'My SHIKE',
-  verifyEmail: 'Verify your email', signInTitle: 'Sign in to SHIKE', close: 'Close account dialog',
-  plus: 'Plus member', free: 'Free account', admin: 'Administrator', member: 'Member',
+  account: 'Account', signIn: 'Sign In', myAccount: 'My Account', myShike: 'My SHIKE',
+  verifyEmail: 'Verify Your Email', signInTitle: 'Sign In to SHIKE', close: 'Close account dialog',
+  plus: 'Plus Member', free: 'Free Account', admin: 'Administrator', member: 'Member',
   resumeNote: (label) => `You’re signed in. Generate your ${label} again using the same choices?`,
-  resume: (label) => `Regenerate ${label}`, skipResume: 'Not now',
+  resume: (label) => `Regenerate ${label}`, skipResume: 'Not Now',
   retryNote: (label) => `Sign in to use the shared model to generate your ${label}. Your choices have been saved.`,
-  mealPlan: 'meal plan', fitnessPlan: 'fitness meal plan',
-  dietLog: 'View my food log', signOut: 'Sign out', signingOut: 'Signing out…',
+  mealPlan: 'meal plan', fitnessPlan: 'fitness meal plan', mealPlanAction: 'Meal Plan', fitnessPlanAction: 'Fitness Meal Plan',
+  dietLog: 'View My Food Log', signOut: 'Sign Out', signingOut: 'Signing out…',
   signInNote: 'Sign in with an email code to use the shared model. You don’t need to sign in to plan meals on this device.',
   checkEmailBefore: 'We sent a code to ', checkEmailAfter: '. Check your inbox or spam folder.',
-  email: 'Email address', code: 'Email verification code', codeTitle: 'Enter 6 to 10 digits', codePlaceholder: '6 to 10 digits',
-  sending: 'Sending…', verifying: 'Verifying…', sendCode: 'Send code', verifyAndSignIn: 'Verify and sign in',
-  changeEmail: 'Change email', resend: 'Resend code', cancel: 'Cancel',
+  email: 'Email Address', code: 'Email Verification Code', codeTitle: 'Enter 6 to 10 digits', codePlaceholder: '6 to 10 digits',
+  sending: 'Sending…', verifying: 'Verifying…', sendCode: 'Send Code', verifyAndSignIn: 'Verify and Sign In',
+  changeEmail: 'Change Email', resend: 'Resend Code', cancel: 'Cancel',
   codeSent: 'Code sent. Check your email.', codeResent: 'A new code was sent. Use the code from the latest email.',
   signInSuccess: 'Signed in successfully.', signedIn: 'You’re signed in to SHIKE.', signedOut: 'You’re signed out. Your plans are still on this device.',
   expiredToast: 'Your session expired. Your plans are still on this device.', expiredNotice: 'Your session expired. Please sign in again.',
@@ -45,9 +45,10 @@ export const accountEntryCopy = { 'zh-CN': zh, en } satisfies Record<Locale, typ
 export type AccountNotice = 'codeSent' | 'codeResent' | 'signInSuccess' | 'expiredNotice';
 export type AccountResponseError = { status: number; code?: unknown; error?: unknown };
 
-export function accountRetryLabel(locale: Locale, label: string): string {
-  if (label === zh.mealPlan) return accountEntryCopy[locale].mealPlan;
-  if (label === zh.fitnessPlan) return accountEntryCopy[locale].fitnessPlan;
+export function accountRetryLabel(locale: Locale, label: string, forAction = false): string {
+  const copy = accountEntryCopy[locale];
+  if (label === zh.mealPlan) return forAction ? copy.mealPlanAction : copy.mealPlan;
+  if (label === zh.fitnessPlan) return forAction ? copy.fitnessPlanAction : copy.fitnessPlan;
   return label;
 }
 

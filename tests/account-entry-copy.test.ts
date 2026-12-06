@@ -10,9 +10,12 @@ test('account entry retains Chinese sign-in labels and translates both retry act
   assert.equal(zh.dietLog, '查看我的饮食打卡');
   assert.equal(zh.verifyAndSignIn, '验证并登录');
   assert.equal(zh.resume(accountRetryLabel('zh-CN', '用餐计划')), '重新生成用餐计划');
-  assert.equal(en.resume(accountRetryLabel('en', '用餐计划')), 'Regenerate meal plan');
-  assert.equal(en.resume(accountRetryLabel('en', '健身饮食计划')), 'Regenerate fitness meal plan');
-  assert.equal(en.resend, 'Resend code');
+  assert.equal(en.signInTitle, 'Sign In to SHIKE');
+  assert.equal(en.resume(accountRetryLabel('en', '用餐计划', true)), 'Regenerate Meal Plan');
+  assert.equal(en.resume(accountRetryLabel('en', '健身饮食计划', true)), 'Regenerate Fitness Meal Plan');
+  assert.equal(en.resumeNote(accountRetryLabel('en', '健身饮食计划')), 'You’re signed in. Generate your fitness meal plan again using the same choices?');
+  assert.equal(zh.resume(accountRetryLabel('zh-CN', '健身饮食计划', true)), '重新生成健身饮食计划');
+  assert.equal(en.resend, 'Resend Code');
 });
 
 test('account errors localize known failures and fall back without leaking server text in English', () => {

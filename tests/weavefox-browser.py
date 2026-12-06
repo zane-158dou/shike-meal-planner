@@ -113,6 +113,18 @@ def check_preview(browser, origin, width, height, mobile):
             const draft = JSON.parse(localStorage.getItem('shike.workspace.v1'));
             return draft?.preferences.days === 1 && draft.slots.length > 0 && draft.slots.every(slot => slot.day === 0);
         }""")
+        title = page.locator(".menu-day .recipe-title").first
+        expect(title).to_have_text(re.compile(r"[\u3400-\u9fff]"))
+        page.locator(".topbar select").select_option("en")
+        expect(title).not_to_have_text(re.compile(r"[\u3400-\u9fff]"))
+        title.click()
+        detail = page.get_by_role("dialog")
+        expect(detail.get_by_role("heading", name="Ingredients", exact=True)).to_be_visible()
+        expect(detail.get_by_role("heading", name="Directions", exact=True)).to_be_visible()
+        expect(detail.locator(".cooking-steps li").first).not_to_have_text(re.compile(r"[\u3400-\u9fff]"))
+        detail.get_by_role("button", name="Close Recipe Details", exact=True).click()
+        page.locator(".topbar select").select_option("zh-CN")
+        expect(title).to_have_text(re.compile(r"[\u3400-\u9fff]"))
 
         button(page, "查看清单").click()
         expect(page.get_by_role("heading", name="采购清单")).to_be_visible()
@@ -126,9 +138,20 @@ def check_preview(browser, origin, width, height, mobile):
         expect(page.get_by_role("checkbox", name=label, exact=True)).to_be_checked()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Shopping page overflows"
 
+        raw_plan = page.evaluate("""() => {
+            const {slots, checked} = JSON.parse(localStorage.getItem('shike.workspace.v1'));
+            return {slots, checked};
+        }""")
+        assert raw_plan["checked"]
         page.locator(".topbar select").select_option("en")
         expect(page.locator("html")).to_have_attribute("lang", "en")
-        expect(page.get_by_role("heading", name="Shopping list")).to_be_visible()
+        expect(page.get_by_role("heading", name="Shopping List", exact=True)).to_be_visible()
+        button(page, "Bought").click()
+        expect(page.get_by_role("checkbox", name=re.compile(r"^Purchased: [A-Za-z]"))).to_be_checked()
+        assert page.evaluate("""() => {
+            const {slots, checked} = JSON.parse(localStorage.getItem('shike.workspace.v1'));
+            return {slots, checked};
+        }""") == raw_plan
         page.reload()
         expect(page.locator("html")).to_have_attribute("lang", "en")
         expect(full_site_link).to_have_attribute("href", FULL_SITE)

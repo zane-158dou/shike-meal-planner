@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RECIPES, formatQuantity, shoppingText, type MealSlot} from '../lib/meal-engine.ts';
-import {buildRecipeExport,recipeExportText,recipeExportIcs,recipeExportPngPages, printRecipeExport} from '../lib/recipe-export.ts';
+import {recipeDisplay} from '../lib/recipe-catalog-i18n.ts';
+import {buildRecipeExport,recipeExportTitle,recipeExportText,recipeExportIcs,recipeExportPngPages, printRecipeExport} from '../lib/recipe-export.ts';
 import {dateLabel} from '../lib/menu-calendar.ts';
 
 const r=RECIPES[0];
@@ -47,19 +48,30 @@ test('打印被拦截时提供可操作的提示',()=>{
   try{assert.throws(()=>printRecipeExport(plan(),'minimal'),/允许弹窗/);}finally{Reflect.deleteProperty(globalThis,'window');}
 });
 
-test('English recipe and grocery exports change display labels without changing model or content',()=>{
+test('English and Chinese exports render the same canonical snapshot without changing IDs, quantities or source objects',()=>{
   const model=buildRecipeExport({...base,scope:{kind:'plan'}},'en');
-  assert.deepEqual(model,plan());
+  const canonical=JSON.stringify(plan()), raw=JSON.stringify(slots);
+  assert.equal(JSON.stringify(model),canonical);
+  const english=recipeDisplay(r,'en');
   const text=recipeExportText(model,'classic','en');
-  for(const part of ['Multi-day meal plan','[2024-02-28 Lunch]',r.title,r.steps[0],r.description,'Ingredients:',
-    'Energy unknown','known values only','[Shopping list by category]','Fruit & vegetables','鸡蛋 4.5 pcs'])assert.ok(text.includes(part),part);
+  for(const part of ['Multi-Day Meal Plan','[2024-02-28 Lunch]',english.title,english.steps[0],english.description,'Ingredients:',
+    'Energy unknown','known values only','[Shopping List by Category]','Fruit & Vegetables','chicken egg 4.5 pcs'])assert.ok(text.includes(part),part);
+  for(const part of [r.title,r.steps[0],r.description,'鸡蛋'])assert.ok(!text.includes(part),part);
   assert.ok(recipeExportText(model,'warm','en').indexOf('Nutrition (')<recipeExportText(model,'warm','en').indexOf('Ingredients:'));
-  assert.ok(!recipeExportText(model,'minimal','en').includes('Shopping list by category'));
-  const ics=recipeExportIcs(model,new Date('2025-01-01T00:00:00Z'),'en').replace(/\r\n /g,'');
-  for(const part of ['SUMMARY:Lunch · '+r.title,'Ingredients:','UID:20240228-a@shike.local','DTSTART:20240228T120000'])assert.ok(ics.includes(part),part);
+  assert.ok(!recipeExportText(model,'minimal','en').includes('Shopping List by Category'));
+  const stamp=new Date('2025-01-01T00:00:00Z');
+  const ics=recipeExportIcs(model,stamp,'en').replace(/\r\n /g,'');
+  for(const part of ['SUMMARY:Lunch · '+english.title,'Ingredients:','UID:20240228-a@shike.local','DTSTART:20240228T120000'])assert.ok(ics.includes(part),part);
+  assert.deepEqual(ics.match(/^UID:.*$/gm),recipeExportIcs(model,stamp).match(/^UID:.*$/gm));
   const items=model.shopping.flatMap(g=>g.items), eggs=items.find(i=>i.name==='鸡蛋')!;
   assert.equal(eggs.unit,'个');
-  assert.match(shoppingText(items,new Set([eggs.id]),'en'),/Meat, eggs & seafood\n\[x\] 鸡蛋 · 13.5 pcs/);
+  assert.match(shoppingText(items,new Set([eggs.id]),'en'),/Meat, Eggs & Seafood\n\[x\] chicken egg · 13.5 pcs/);
+  assert.match(shoppingText(items,new Set([eggs.id]),'zh-CN'),/肉蛋水产\n\[x\] 鸡蛋 · 13.5个/);
+  const one=buildRecipeExport({...base,scope:{kind:'recipe',slotId:'c'}});
+  assert.equal(recipeExportTitle(one,'en'),english.title);
+  assert.equal(recipeExportTitle(one,'zh-CN'),r.title);
+  assert.equal(JSON.stringify(model),canonical);
+  assert.equal(JSON.stringify(slots),raw);
   assert.equal(formatQuantity(1,'自定义量','en'),'1 自定义量');
   assert.equal(formatQuantity(1,'份','en'),'1 portion');
   assert.equal(formatQuantity(1,'份'),'1份');
@@ -69,7 +81,25 @@ test('English recipe and grocery exports change display labels without changing 
   assert.throws(()=>buildRecipeExport({...base,startDate:'2024-02-30',scope:{kind:'plan'}},'en'),/Invalid plan start date/);
 });
 
-test('English PNG and print include localized headings and preserve recipe text',async()=>{
+test('custom recipes round-trip through persisted export JSON and colliding ingredient labels do not merge checks',()=>{
+  const custom={...r,id:'custom-dish',title:'家传自定义菜名',description:'保留自定义说明。',steps:['保留自定义步骤。'],source:'家庭笔记',ingredients:[
+    {name:'番茄',quantity:100,unit:'g',category:'蔬菜水果'},
+    {name:'tomatoes',quantity:150,unit:'g',category:'蔬菜水果'},
+    {name:'家传特制配料',quantity:5,unit:'g',category:'蔬菜水果'},
+  ]};
+  const snapshot=buildRecipeExport({slots:[{...slots[0],recipe:custom}],people:2,startDate:base.startDate,scope:{kind:'recipe',slotId:'c'}});
+  const restored=JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
+  const rendered=recipeExportText(restored,'classic','en');
+  for(const value of [custom.title,custom.description,custom.steps[0],custom.source,'家传特制配料'])assert.ok(rendered.includes(value),value);
+  const items=restored.shopping[0].items, tomato=items.find(i=>i.name==='番茄')!, alias=items.find(i=>i.name==='tomatoes')!;
+  assert.notEqual(tomato.id,alias.id);
+  const checked=shoppingText(items,new Set([tomato.id]),'en');
+  assert.match(checked,/\[x\] tomato · 100 g/);
+  assert.match(checked,/\[ \] tomato · 150 g/);
+  assert.equal(JSON.stringify(restored),JSON.stringify(snapshot));
+});
+
+test('English PNG and print include localized headings and recipe text',async()=>{
   const draws:string[]=[];
   const canvas={width:0,height:0,getContext:()=>({fillRect(){},fillText(s:string){draws.push(s);},measureText:()=>({width:8})}),toBlob:(cb:(b:Blob)=>void)=>cb(new Blob(['png'],{type:'image/png'}))};
   Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>canvas}});
@@ -81,10 +111,12 @@ test('English PNG and print include localized headings and preserve recipe text'
     for await (const blob of recipeExportPngPages(model,'classic','en')) assert.equal(blob.type,'image/png');
     assert.ok(draws.includes('SHIKE  /  TABLE NOTES'));
     assert.ok(draws.includes('Page 1'));
-    assert.ok(draws.some(s=>s.includes(r.steps[0])));
+    const step=recipeDisplay(r,'en').steps[0];
+    assert.ok(draws.join('').includes(step));
     printRecipeExport(model,'classic','en');
     assert.equal(doc.documentElement.lang,'en');
-    assert.equal(doc.title,'Multi-day meal plan');
+    assert.equal(doc.title,'Multi-Day Meal Plan');
     assert.ok(nodes.some(el=>el.tag==='h2'&&el.textContent.startsWith('[2024-02-28 Lunch]')));
+    assert.ok(nodes.some(el=>el.tag==='p'&&el.textContent.includes(step)));
   } finally {Reflect.deleteProperty(globalThis,'document');Reflect.deleteProperty(globalThis,'window');}
 });

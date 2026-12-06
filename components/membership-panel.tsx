@@ -118,7 +118,7 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
     </section>
     {!isDeveloper&&<section className={s.management}><LockKeyhole size={18} aria-hidden="true"/>
       {state.data.purchaseAvailable && priceMinor != null
-        ? <MembershipCheckout key={accountId} accountId={accountId} isCurrent={isCurrent} canPurchase={level==='free'} priceMinor={priceMinor}/>
+        ? <MembershipCheckout key={accountId} accountId={accountId} isCurrent={isCurrent} canPurchase={level==='free'} priceMinor={priceMinor} locale={locale}/>
         : <div><h3>{copy.purchase}</h3><p>{copy.purchaseUnavailable}</p></div>}
     </section>}
   </div>;

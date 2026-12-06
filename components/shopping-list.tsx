@@ -2,12 +2,15 @@
 
 import { useState, type ReactNode } from "react";
 import { CheckCheck, Copy, Download, Info, MapPin, MoreHorizontal, Plus, Trash2, X } from "lucide-react";
-import { CATEGORIES, formatQuantity, type ShoppingItem } from "@/lib/meal-engine";
+import { CATEGORIES, formatQuantity, type MealSlot, type ShoppingItem } from "@/lib/meal-engine";
+import { ingredientDisplay } from "@/lib/ingredient-i18n";
+import { recipeDisplay } from "@/lib/recipe-catalog-i18n";
 import { useI18n } from "@/components/i18n-provider";
 import { categoryLabel, groceryMessages } from "@/locales/grocery/messages";
 
 type Props = {
   items: (ShoppingItem & {sourceIds: string[]})[];
+  slots?: readonly MealSlot[];
   extraIds: Set<string>;
   checked: Set<string>;
   review: Record<string, number>;
@@ -45,6 +48,13 @@ export function ShoppingList(props: Props) {
     ...CATEGORIES.map(id => ({ id, label: categoryLabel(id, locale), items: filtered.filter(item =>
       item.category === id && (purchased || review[item.id] === undefined)) })),
   ];
+  // Aggregation only retains raw source titles. If a title is ambiguous, leave it unchanged.
+  const sourceTitles = new Map<string, string>();
+  if (source !== null) for (const {recipe} of props.slots ?? []) {
+    const title = recipeDisplay(recipe, locale).title;
+    const previous = sourceTitles.get(recipe.title);
+    sourceTitles.set(recipe.title, previous === undefined || previous === title ? title : recipe.title);
+  }
 
   return <>
     <header className="page-heading shopping-heading">
@@ -92,17 +102,18 @@ export function ShoppingList(props: Props) {
           <h2>{group.label}<small>{msg.itemCount(group.items.length)}</small></h2>
           {group.items.map(item => {
             const extraSources = item.sourceIds.filter(id => props.extraIds.has(id));
+            const name = ingredientDisplay(item.name, locale);
             return <div className={purchased ? "ingredient-row done" : "ingredient-row"} key={item.id}>
-              <label><input type="checkbox" checked={purchased} onChange={() => props.onToggle(item.sourceIds)} aria-label={msg.purchasedItem(item.name)}/>
-                <span className="ingredient-copy"><b>{item.name}</b>
+              <label><input type="checkbox" checked={purchased} onChange={() => props.onToggle(item.sourceIds)} aria-label={msg.purchasedItem(name)}/>
+                <span className="ingredient-copy"><b>{name}</b>
                   {!purchased && review[item.id] !== undefined && <small>{msg.previousQuantity(formatQuantity(review[item.id], item.unit, locale))}</small>}
                 </span>
                 <strong>{formatQuantity(item.quantity, item.unit, locale)}</strong>
               </label>
-              {extraSources.length > 0 && <button className="icon-button row-tool" aria-label={msg.removeItem(item.name)} title={msg.removeExtraQuantity} onClick={() => props.onDelete(extraSources)}><Trash2 size={16}/></button>}
-              <button className="icon-button row-tool" aria-label={msg.sources(item.name)} aria-expanded={source === item.id}
+              {extraSources.length > 0 && <button className="icon-button row-tool" aria-label={msg.removeItem(name)} title={msg.removeExtraQuantity} onClick={() => props.onDelete(extraSources)}><Trash2 size={16}/></button>}
+              <button className="icon-button row-tool" aria-label={msg.sources(name)} aria-expanded={source === item.id}
                     onClick={() => setSource(source === item.id ? null : item.id)}><Info size={16}/></button>
-              {source === item.id && <p className="row-source">{msg.usedIn(item.recipes.map(name => extraSources.length && name === groceryMessages['zh-CN'].customSource ? msg.customSource : name))}</p>}
+              {source === item.id && <p className="row-source">{msg.usedIn(item.recipes.map(name => extraSources.length && name === groceryMessages['zh-CN'].customSource ? msg.customSource : sourceTitles.get(name) ?? name))}</p>}
             </div>;
           })}
         </section>)}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { membershipCopy, membershipDate, membershipNumber } from '../lib/membership-copy.ts';
+import { checkoutErrorText, membershipCheckoutMessages } from '../locales/membership-checkout-messages.ts';
 
 const zh = membershipCopy['zh-CN'];
 const en = membershipCopy.en;
@@ -22,7 +23,9 @@ test('Chinese membership and AI quota selectors keep their original text', () =>
 
 test('English labels use the same membership and developer codes', () => {
   assert.equal(en.status.trialing, 'Trial');
-  assert.equal(en.source.grant, 'Account grant');
+  assert.equal(en.source.grant, 'Account Grant');
+  assert.equal(en.title, 'Membership and Quotas');
+  assert.equal(en.compareCommercial, 'Compare Commercial Plans');
   assert.equal(en.poolState.exhausted, 'Exhausted for today');
   assert.equal(en.provider.qwen, 'Qwen');
   assert.equal(en.limitReason.cost_budget, 'The spending cap has been reached.');
@@ -46,4 +49,23 @@ test('date labels change locale but preserve Beijing time across midnight', () =
   const value = '2026-01-01T19:04:00Z';
   assert.match(membershipDate('zh-CN', value), /^2026年1月2日\s+03:04（北京时间）$/);
   assert.match(membershipDate('en', value), /^Jan 2, 2026,?\s+03:04 \(Beijing time\)$/);
+});
+
+test('checkout copy preserves Chinese labels, price and one-time 30-day terms', () => {
+  const checkout = membershipCheckoutMessages['zh-CN'];
+  assert.equal(checkout.title, 'Plus 会员购买');
+  assert.equal(checkout.purchase, '支付宝购买');
+  assert.equal(checkout.latestOrder, '查看最近订单');
+  assert.equal(checkout.terms(1201), '¥12.01 / 30 天 · 一次性付款，到期后可手动续购。');
+  assert.equal(membershipCheckoutMessages.en.terms(1201), '¥12.01 / 30 days · One-time payment. You can renew manually after it expires.');
+  assert.equal(membershipCheckoutMessages.en.latestOrder, 'View Latest Order');
+});
+
+test('checkout errors preserve the Chinese server message and translate English by code', () => {
+  const disabled = { code: 'PAYMENTS_UNCONFIGURED', error: '支付尚未开通。' };
+  assert.equal(checkoutErrorText('zh-CN', disabled), disabled.error);
+  assert.equal(checkoutErrorText('en', disabled), 'Payments are not available yet.');
+  assert.equal(checkoutErrorText('en', { code: 'AUTH_REQUIRED', error: '账号已切换，请刷新后重试。' }), 'Your account has changed. Refresh the page and try again.');
+  assert.equal(checkoutErrorText('en', { error: '未知错误' }), membershipCheckoutMessages.en.unavailable);
+  assert.equal(checkoutErrorText('zh-CN', {}), membershipCheckoutMessages['zh-CN'].unavailable);
 });
