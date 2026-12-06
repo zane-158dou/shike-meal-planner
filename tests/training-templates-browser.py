@@ -15,7 +15,7 @@ with sync_playwright() as pw:
     create = btn('新建本机模板'); stored = lambda k:p.evaluate('(k)=>JSON.parse(localStorage.getItem(k))', k)
     prefix='shike.training-templates.v1.'; guest=prefix+'guest'; member=prefix+'account.'+users[0][0]
     def enter():
-        p.goto(base); p.locator('#fit-entry').click()
+        p.goto(base); p.evaluate("location.hash='fit'")
         for key,val in [('age','28'),('weight','65'),('height','172')]:p.locator('#fit-'+key).fill(val)
         p.locator('#fit-sex').select_option('male')
         for _ in range(2):f.get_by_role('button',name='继续',exact=True).click()

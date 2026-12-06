@@ -12,7 +12,8 @@ with sync_playwright() as pl:
     def switch(i):
         ctx.add_cookies([{'name':'__Host-shike_session','value':users[i][1],'domain':'127.0.0.1','path':'/','secure':True,'httpOnly':True,'sameSite':'Strict'}])
     switch(0);p=ctx.new_page();p.goto(base);expect(p.get_by_role('button',name='计划历史与收藏')).to_be_enabled()
-    region=p.get_by_role('region',name='饮食洞察',exact=True);entry=region.get_by_role('button',name='饮食洞察 · SHIKE Insights');entry.click()
+    p.evaluate("location.hash='insights'")
+    region=p.get_by_role('region',name='饮食洞察',exact=True)
     expect(region).to_contain_text('这段时间尚未打卡');today=region.get_by_label('截至日期').input_value();past=(date.fromisoformat(today)-timedelta(days=1)).isoformat()
     h={'Origin':base,'X-Shike-Expected-Account':users[0][0],'X-Shike-Time-Zone':'Asia/Tokyo'}
     fitness=dict(age=35,heightCm=165,weightKg=60,sex='female',activity='active',goal='maintain',trainingDays=[],trainingCalories=0,startDate=past,periodSupport=False,confirmed=True)
@@ -40,7 +41,7 @@ with sync_playwright() as pl:
         region.screenshot(path=str(out/f'insights-plus-{width}.png'))
     region.get_by_role('button',name='30 天').click();expect(region).to_contain_text('打卡 2/30 天');region.get_by_label('趋势指标').select_option('protein');expect(region).to_contain_text('蛋白质 · 每日趋势')
     p.route('**/api/diet-insights?*',lambda r:r.abort(),times=1);region.get_by_role('button',name='刷新洞察').click();expect(region).to_contain_text('暂时无法读取');region.get_by_role('button',name='刷新洞察').click();expect(region).to_contain_text('打卡 2/30 天')
-    switch(1);p.evaluate("new BroadcastChannel('shike:session-changed').postMessage('changed')");p.evaluate("window.dispatchEvent(new Event('focus'))");expect(entry).to_have_attribute('aria-expanded','false');entry.click();expect(region).to_contain_text('原始打卡与导出仍可使用');expect(region.get_by_role('table')).to_have_count(0)
+    switch(1);p.evaluate("new BroadcastChannel('shike:session-changed').postMessage('changed')");p.evaluate("window.dispatchEvent(new Event('focus'))");expect(region).to_contain_text('原始打卡与导出仍可使用');expect(region.get_by_role('table')).to_have_count(0)
     p.set_viewport_size({'width':390,'height':844});region.screenshot(path=str(out/'insights-free-switch.png'));assert ctx.request.get(base+'/api/diet-logs?date='+today,headers={'X-Shike-Expected-Account':users[1][0]}).json()=={'records':[]}
     assert ctx.request.get(base+'/api/weight-records?zone=Asia%2FTokyo&end='+today,headers={'X-Shike-Expected-Account':users[1][0]}).json()=={'records':[]}
     browser.close();print('PASS real Worker: 7/30/90, oldest boundary, weight entry, redacted download, mobile/desktop, retry, account switch and Free isolation')

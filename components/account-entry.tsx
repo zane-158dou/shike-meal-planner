@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { CircleUserRound, LoaderCircle, Mail, X } from 'lucide-react';
 import { ShikeDialog } from './shike-dialog';
 import styles from './account-entry.module.css';
@@ -18,7 +18,7 @@ function isMember(value:unknown): value is Member {
   return typeof u.id==='string' && typeof u.email==='string' && (u.role==='user'||u.role==='admin') && (u.membership==='free'||u.membership==='plus');
 }
 
-export function AccountEntry({retry,clearRetry,notify,onMemberChange,profile,onProfileChange,onDietLog}:{retry:AccountRetry|null;clearRetry:()=>void;notify:(message:string)=>void;onMemberChange:(id:string|null)=>void;profile:ProfileData|null;onProfileChange:(data:ProfileData)=>void;onDietLog:()=>void}) {
+export function AccountEntry({retry,clearRetry,notify,onMemberChange,profile,onProfileChange,onDietLog,trigger}:{trigger:Ref<HTMLButtonElement>;retry:AccountRetry|null;clearRetry:()=>void;notify:(message:string)=>void;onMemberChange:(id:string|null)=>void;profile:ProfileData|null;onProfileChange:(data:ProfileData)=>void;onDietLog:()=>void}) {
   const [user,setUser]=useState<Member|null>(null);
   const [open,setOpen]=useState(Boolean(retry));
   const [step,setStep]=useState<'email'|'code'>('email');
@@ -89,7 +89,7 @@ export function AccountEntry({retry,clearRetry,notify,onMemberChange,profile,onP
   }
   const title=user?(retry?'我的账户':'我的食刻'):step==='code'?'验证邮箱':'登录食刻';
   return <>
-    <button id="shike-account-entry" className={`secondary ${styles.trigger}`} aria-haspopup="dialog" onClick={()=>{setOpen(true);void restore();}}><CircleUserRound size={18} aria-hidden="true"/>{user?'账户':'登录'}</button>
+    <button ref={trigger} id="shike-account-entry" className={`secondary ${styles.trigger}`} aria-haspopup="dialog" onClick={()=>{setOpen(true);void restore();}}><CircleUserRound size={18} aria-hidden="true"/>{user?'账户':'登录'}</button>
     {open&&<ShikeDialog titleId="account-title" className={user&&!retry?center.dialog:styles.dialog} onDismiss={dismiss}>
       <div className="modal-heading"><h2 id="account-title">{title}</h2><button className="icon-button" aria-label="关闭账户窗口" onClick={dismiss}><X size={20}/></button></div>
       <div className={styles.body}>

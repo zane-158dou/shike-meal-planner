@@ -20,12 +20,14 @@ with sync_playwright() as pl:
         r=(p.request.post(base+'/api/'+path,headers=headers,data=body) if body else p.request.get(base+'/api/'+path,headers=headers))
         assert r.ok,(r.status,r.text());return r.json()
     def history():
+        if not btn(p,'计划历史与收藏').is_visible():
+            p.evaluate("location.hash='mine'")
         btn(p,'计划历史与收藏').click();return p.get_by_role('dialog',name='计划历史与收藏')
     def save_click(scope,name):
         with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST' and r.request.post_data_json['action']=='save') as pending:btn(scope,name).click()
         assert pending.value.ok,pending.value.text();return pending.value.json()['id']
     expect(btn(p,'计划历史与收藏')).to_be_enabled()
-    btn(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible()
+    p.evaluate("location.hash='planner'");btn(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible()
     row=api('history')['items'][0];source=row['id'];original=api('history?id='+source+'&version=1');s=original['snapshot']
     api('history',dict(action='favorite',id=str(uuid.uuid4()),title='回归收藏',kind='combo',payload={'slots':s['slots']}))
     # Seed a real second version with a checked item and two incompatible specifications.
@@ -33,7 +35,7 @@ with sync_playwright() as pl:
     keep=[s['shopping'][0]['id'],'custom-reg-1'];api('history',dict(action='save',id=source,title='回归菜单',expectedVersion=1,snapshot={**s,'extras':extras,'checked':keep}))
     latest=api('history?id='+source);assert latest['version']==2
     # Create an actual past log, not an empty-table assertion.
-    btn(p,'饮食打卡 · 实际份量').click();day=p.get_by_label('记录日期');past=(date.fromisoformat(day.input_value())-timedelta(days=4)).isoformat();day.fill(past)
+    p.evaluate("location.hash='records'");day=p.get_by_label('记录日期');past=(date.fromisoformat(day.input_value())-timedelta(days=4)).isoformat();day.fill(past)
     m=p.get_by_role('article',name='早餐',exact=True);btn(m,'手动记录餐食').click();m.get_by_label('餐食名称').fill('回归实际早餐');m.get_by_label('我确认这是本人实际食用的份量',exact=True).check()
     with p.expect_response(lambda r:r.url==base+'/api/diet-logs' and r.request.method=='POST') as logged:btn(m,'保存实际记录').click()
     assert logged.value.ok;log=api('diet-logs?date='+past)['records'];assert log
@@ -84,6 +86,7 @@ with sync_playwright() as pl:
     # Exercise a real compare-and-swap rejection: the other device renamed this active plan.
     version=api('history?id='+fav)['version'];api('history',dict(action='rename',id=fav,expectedVersion=version,title='另一设备的修改'))
     dlg=history();btn(dlg,'账户收藏').click();btn(favorite_card,'导入采购清单').click();btn(dlg,'确认导入').click();expect(dlg.get_by_role('alert')).to_contain_text('版本冲突');assert not api('history?id='+fav)['snapshot']['extras'];btn(dlg,'关闭').click()
+    p.evaluate("location.hash='planner'")
     p.get_by_role('button',name=re.compile('^用餐偏好')).click();term=s['slots'][0]['recipe']['ingredients'][0]['name'];p.get_by_label('排除食材（选填）').fill(term);btn(p,'关闭用餐偏好').click()
     dlg=history();btn(card,'重新使用此菜单').click();expect(dlg.get_by_role('alert')).to_contain_text(term);expect(btn(dlg,'确认复用')).to_be_disabled();btn(dlg,'关闭').click()
     assert api('history?id='+source)==latest and api('history?id='+source+'&version=1')==original and api('diet-logs?date='+past)['records']==log

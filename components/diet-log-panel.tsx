@@ -127,8 +127,18 @@ function Day({account,date,slots}:{account:string;date:string;slots:MealSlot[]})
     <h4>加餐与额外食物</h4><div className={styles.grid}>{state.records.filter(r=>r.meal==='加餐').map(r=><Editor key={r.id+':'+r.version} account={account} date={date} meal="加餐" record={r} onChange={n=>update('加餐',r.id,n)}/>)}{snack&&<Editor key={snack} account={account} date={date} meal="加餐" draftSnack={snack} onChange={n=>{if(n)update('加餐',snack,n);setSnack(undefined);}}/>}</div>
     {!snack&&<button type="button" className="secondary" onClick={()=>setSnack(crypto.randomUUID())}>添加加餐</button>}</>;
 }
-export function DietLogPanel({history,...props}:{history?:Omit<HistoryRef,'slot'>;account:string|null|undefined;startDate:string;slots:MealSlot[]}){return <History.Provider value={history}><DietDayPanel {...props}/></History.Provider>;}
-function DietDayPanel({account,startDate,slots}:{account:string|null|undefined;startDate:string;slots:MealSlot[]}){
-  const [date,setDate]=useState(today),[open,setOpen]=useState(false);
-  return <section className={styles.panel} aria-label="饮食打卡"><button id="diet-log-entry" type="button" className="secondary" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?'收起饮食打卡':'饮食打卡 · 实际份量'}</button>{open&&<><h3>记录实际吃过的餐食</h3><p className="fine-print">基础功能，无需 Plus。计划不计入实际摄入，打卡不会更改菜单或采购清单。</p>{account?<><label className="field">记录日期<input type="date" max={today()} value={date} onChange={e=>setDate(e.target.value)}/></label>{date&&date<=today()?<Day key={account+':'+date} account={account} date={date} slots={slots.filter(s=>s.day===dayOf(startDate,date))}/>:<p>请选择今天或过去的日期。</p>}</>:<><p>云端饮食记录需要登录，仅本人可见。</p><button type="button" className="secondary" onClick={()=>document.getElementById('shike-account-entry')?.click()}>登录以记录饮食</button></>}</>}</section>;
+export function DietLogPanel({history,...props}:{history?:Omit<HistoryRef,'slot'>;account:string|null|undefined;startDate:string;slots:MealSlot[];onLogin:()=>void}){return <History.Provider value={history}><DietDayPanel {...props}/></History.Provider>;}
+function DietDayPanel({account,startDate,slots,onLogin}:{account:string|null|undefined;startDate:string;slots:MealSlot[];onLogin:()=>void}){
+  const [date,setDate]=useState(today);
+  return <section className={styles.panel} aria-label="饮食打卡">
+    <h1>饮食打卡</h1>
+    <p className="fine-print">记录实际吃过的餐食和份量。打卡不会更改菜单或采购清单。</p>
+    {account ? <>
+      <label className="field">记录日期<input type="date" max={today()} value={date} onChange={e=>setDate(e.target.value)}/></label>
+      {date&&date<=today()?<Day key={account+':'+date} account={account} date={date} slots={slots.filter(s=>s.day===dayOf(startDate,date))}/>:<p>请选择今天或过去的日期。</p>}
+    </> : <>
+      <p>记录仅本人可见，登录即可使用。</p>
+      <button type="button" className="secondary" onClick={onLogin}>登录以记录饮食</button>
+    </>}
+  </section>;
 }

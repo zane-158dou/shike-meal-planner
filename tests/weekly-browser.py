@@ -14,7 +14,7 @@ def read(p, i, path):
     assert res.ok, (res.status, res.text()); return res.json()
 def snapshot(p, i, id): return read(p,i,'history?id='+id)['snapshot']
 def wizard(p,i):
-    p.locator('#fit-entry').click();btn(p,'高级营养优化 · PLUS').click()
+    p.evaluate("location.hash='fit'");btn(p,'高级营养优化 · PLUS').click()
     if i==0: expect(p.get_by_text('Plus 权益已验证',exact=True)).to_be_visible()
     else: expect(p.get_by_text(re.compile('当前无有效 Plus 权益'))).to_be_visible()
     for name,val in [('age','28'),('height','172'),('weight','65')]: p.locator('#fit-'+name).fill(val)
@@ -45,12 +45,12 @@ with sync_playwright() as pl:
     btn(f,'基础营养规划').click()
     with free.expect_response(lambda r:r.url==base+'/api/plan') as resp: btn(f,'本地生成并替换当前计划').click()
     assert resp.value.ok and resp.value.request.post_data_json['localOnly'],resp.value.text();btn(free,'查看清单').click();expect(free.locator('.ingredient-row').first).to_be_visible()
-    p=page(0,1280);btn(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible();before=read(p,0,'history')['items'];menu=p.locator('.menu-section');old=menu.inner_text()
+    p=page(0,1280);p.evaluate("location.hash='planner'");btn(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible();before=read(p,0,'history')['items'];menu=p.locator('.menu-section');old=menu.text_content()
     f=wizard(p,0);target=btn(f,'生成七天优化预览')
     # An unsupported device is a hard constraint, not a reason to relax safety or replace the draft.
     btn(f,'上一步').click();gear=f.get_by_label('烹饪设备',exact=True);original_gear=gear.input_value();gear.fill('不存在的设备');btn(f,'查看营养目标').click()
     with p.expect_response(lambda r:r.url==url) as infeasible:target.click()
-    assert infeasible.value.status==422,infeasible.value.text();expect(f.get_by_role('alert')).to_be_visible();assert menu.inner_text()==old
+    assert infeasible.value.status==422,infeasible.value.text();expect(f.get_by_role('alert')).to_be_visible();assert menu.text_content()==old
     btn(f,'上一步').click();expect(gear).to_have_value('不存在的设备')
     # Exercise the actual controlled input's delete event before submitting the feasible case.
     gear.focus();gear.press('ControlOrMeta+a');gear.press('Backspace')
@@ -60,7 +60,7 @@ with sync_playwright() as pl:
     target=btn(f,'生成七天优化预览');expect(target).to_be_enabled()
     # Controlled transport failures exercise error handling only; the successful preview below is from the Worker.
     for intercept in [lambda r:r.abort(),lambda r:r.fulfill(status=200,content_type='application/json',body='{')]:
-        p.route(url,intercept,times=1);target.click();expect(f.get_by_role('alert')).to_be_visible();assert menu.inner_text()==old
+        p.route(url,intercept,times=1);target.click();expect(f.get_by_role('alert')).to_be_visible();assert menu.text_content()==old
     def preview():
         with p.expect_response(lambda r:r.url==url and r.request.method=='POST') as received:target.click()
         r=received.value
@@ -68,8 +68,8 @@ with sync_playwright() as pl:
         assert r.ok,(r.status,r.text(),{key:body[key] for key in ('preferences','fitness','options')})
         assert str(uuid.UUID(body['requestId']))==body['requestId'] and body['preferences']['people']==1 and body['options']['weights']['diversity']==99
         expect(region(p,'优化结果预览')).to_be_visible();return r.json(),body
-    result,body=preview();assert menu.inner_text()==old and read(p,0,'history')['items']==before
-    btn(f,'取消优化').click();expect(region(p,'优化结果预览')).to_have_count(0);assert menu.inner_text()==old
+    result,body=preview();assert menu.text_content()==old and read(p,0,'history')['items']==before
+    btn(f,'取消优化').click();expect(region(p,'优化结果预览')).to_have_count(0);assert menu.text_content()==old
     result,body=preview();assert len(result['slots'])==7 and len(result['fitnessPlan']['days'])==7
     preview_region=region(p,'优化结果预览');preview_region.get_by_label('查看规划日期').select_option('6');expect(preview_region).to_contain_text(result['slots'][-1]['recipe']['title'])
     for width,height in [(320,568),(375,812),(390,844),(430,932),(768,1024),(1280,800),(1440,900),(1920,1080)]:
@@ -87,6 +87,7 @@ with sync_playwright() as pl:
     p.evaluate("location.hash='plan'");expect(btn(p,'计划历史与收藏')).to_be_enabled()
     assert free.request.get(base+'/api/history?id='+id,headers={'X-Shike-Expected-Account':users[1][0]}).status==404
     # Navigate by hash (no reload) so the active draft is still in memory for an edit.
+    if not p.get_by_label('计划开始日期').is_visible(): btn(p,'管理菜单').click()
     day=p.get_by_label('计划开始日期');newday=(date.fromisoformat(body['fitness']['startDate'])+timedelta(days=1)).isoformat()
     with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as edited:day.fill(newday)
     assert edited.value.ok,edited.value.text();expect(applied).to_have_count(0);assert 'weeklyReport' not in snapshot(p,0,id)
@@ -94,7 +95,7 @@ with sync_playwright() as pl:
     btn(row,'原始版本').click();expect(region(dlg,'历史七天优化报告')).to_be_visible()
     with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as restored:btn(dlg,'恢复此版本').click()
     assert restored.value.ok,restored.value.text();assert snapshot(p,0,restored.value.json()['id'])['weeklyReport']==result['weeklyReport'];expect(applied).to_be_visible()
-    btn(p,'饮食打卡 · 实际份量').click();m=p.get_by_role('article',name='午餐',exact=True);btn(m,'按计划食用').click();m.get_by_label('我确认这是本人实际食用的份量',exact=True).check()
+    p.evaluate("location.hash='records'");m=p.get_by_role('article',name='午餐',exact=True);btn(m,'按计划食用').click();m.get_by_label('我确认这是本人实际食用的份量',exact=True).check()
     with p.expect_response(lambda r:r.url==base+'/api/diet-logs' and r.request.method=='POST') as logged:btn(m,'保存实际记录').click()
     assert logged.value.ok,logged.value.text()
     # Hold a real response in transit while the user signs out. The old workspace must never apply it.

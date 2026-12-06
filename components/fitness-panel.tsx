@@ -1,6 +1,6 @@
 "use client";
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Activity, ArrowRight, ChevronDown, LoaderCircle, Sparkles } from "lucide-react";
+import { Activity, ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
 import { buildFitnessPlan, type FitnessProfile, type TrainingSession, type NutritionTarget } from "@/lib/fitness";
 import { TrainingEditor } from './training-editor';
 import { TrainingTemplates } from './training-templates';
@@ -23,17 +23,17 @@ export function FitnessPanel(props:PanelProps){
  const owner=props.weekly.account;
  const [guest,setGuest]=useState(()=>owner!==undefined?readGuest():null),[migration,setMigration]=useState<FitnessDefaults|null>(null),[reset,setReset]=useState(0);
  const local=owner===null?guest:migration, seed=local?{...local.input,startDate:props.startDate,periodSupport:owner===null&&!!local.input.periodSupport}:props.initialFitness;
- return <FitnessDraft {...props} key={reset} initialFitness={seed} saved={migration?undefined:owner===null?guest??undefined:props.sync.initial} migration={migration} reopened={reset>0}
+ return <FitnessDraft {...props} key={reset} initialFitness={seed} saved={migration?undefined:owner===null?guest??undefined:props.sync.initial} migration={migration}
   importGuest={owner&&guest&&!migration?()=>{setMigration(guest);setReset(n=>n+1);}:undefined} dismissGuest={()=>setGuest(null)}
   deleted={()=>{setGuest(null);setMigration(null);setReset(n=>n+1);}}/>;
 }
-function FitnessDraft({nextCycleRef,weekly,dietary,initialFitness:f,saving,onSaveDefaults,startDate:menuStart,busy,generating,ready,available,error,onGenerate,onCancel,sync,saved,migration,importGuest,dismissGuest,deleted,reopened}:PanelProps & {saved?:FitnessDefaults;migration:FitnessDefaults|null;importGuest?:()=>void;dismissGuest:()=>void;deleted:()=>void;reopened:boolean}){
+function FitnessDraft({nextCycleRef,weekly,dietary,initialFitness:f,saving,onSaveDefaults,startDate:menuStart,busy,generating,ready,available,error,onGenerate,onCancel,sync,saved,migration,importGuest,dismissGuest,deleted}:PanelProps & {saved?:FitnessDefaults;migration:FitnessDefaults|null;importGuest?:()=>void;dismissGuest:()=>void;deleted:()=>void}){
  const [advanced,setAdvanced]=useState(false);
  const d=dietary?.defaults,h=dietary?.hard,s=dietary?.soft;
- const [open,setOpen]=useState(reopened),[step,setStep]=useState(0),[issue,setIssue]=useState("");
+ const [step,setStep]=useState(0),[issue,setIssue]=useState("");
  const [cycleStart,setCycleStart]=useState(''),startDate=advanced&&cycleStart?cycleStart:menuStart;
  const [sourcePeriod,setSourcePeriod]=useState<{days:number;end:string}>();
- useImperativeHandle(nextCycleRef,()=>(days:number,end:string)=>{setSourcePeriod({days,end});const day=new Date();day.setDate(day.getDate()+1);setCycleStart(day.toLocaleDateString('sv-SE'));setOpen(true);setAdvanced(true);requestAnimationFrame(()=>{const b=document.getElementById('fit-entry');b?.focus();b?.scrollIntoView({block:'start'});});},[]);
+ useImperativeHandle(nextCycleRef,()=>(days:number,end:string)=>{setSourcePeriod({days,end});const day=new Date();day.setDate(day.getDate()+1);setCycleStart(day.toLocaleDateString('sv-SE'));setAdvanced(true);requestAnimationFrame(()=>{const b=document.getElementById('fit-entry');b?.focus();b?.scrollIntoView({block:'start'});});},[]);
  const [age,setAge]=useState(String(f?.age??'')),[weight,setWeight]=useState(String(f?.weightKg??'')),[height,setHeight]=useState(String(f?.heightCm??'')),[sex,setSex]=useState<string>(f?.sex??'');
  const [activity,setActivity]=useState<FitnessProfile['activity']>(f?.activity??'sedentary'),[goal,setGoal]=useState<FitnessProfile['goal']>(f?.goal??'maintain');
  const [editorVersion,setEditorVersion]=useState(0);
@@ -65,12 +65,11 @@ function FitnessDraft({nextCycleRef,weekly,dietary,initialFitness:f,saving,onSav
  function next(){try{if(step===0)buildFitnessPlan({...profile,goal:'maintain',sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===1)buildFitnessPlan({...profile,sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===2)buildFitnessPlan({...profile,confirmed:true},1,['晚餐']);else {if(!plan)throw Error(validation);if(!budget.trim()||!Number.isFinite(+budget)||+budget<0||+budget>10000)throw Error('请输入 0–10000 元的预算。');if([profile.allergies!,profile.exclusions!].some(a=>a.length>20||a.some(v=>v.length>40)))throw Error('每类限制最多 20 项，每项不超过 40 字。')}go(step+1)}catch(e){setIssue((e as Error).message)}}
  const first=plan?.days[0];
  return <section className="fit-panel" id="fitness" aria-labelledby="fit-title">
- <button id="fit-entry" type="button" disabled={!ready&&!open} className="fit-header" aria-expanded={open} aria-controls="fit-body" onClick={()=>setOpen(!open)}>
+ <header id="fit-entry" className="fit-header" tabIndex={-1}>
    <span className="fit-icon"><Activity aria-hidden="true"/></span>
-   <span className="fit-heading"><strong id="fit-title">食刻 Fit · 健身饮食规划</strong><span>{first?`${first.date} · ${first.training?'训练日':'休息日'} · 目标 ${first.target.kcal} kcal`:'按训练日和休息日安排每日营养与三餐'}</span></span>
-   <span className="fit-disclosure"><ChevronDown size={19} aria-hidden="true"/></span>
- </button>
- <div id="fit-body" className="fit-body" hidden={!open}>{open&&<>
+   <span className="fit-heading"><h1 id="fit-title">健身饮食规划</h1><span>{first?`${first.date} · ${first.training?'训练日':'休息日'} · 目标 ${first.target.kcal} kcal`:'按训练日和休息日安排每日营养与三餐'}</span></span>
+ </header>
+ <div id="fit-body" className="fit-body">
  <div className="fit-actions" role="group" aria-label="规划模式"><button className="secondary" aria-pressed={!advanced} onClick={()=>setAdvanced(false)}>基础营养规划</button><button className="secondary" aria-pressed={advanced} onClick={()=>setAdvanced(true)}>高级营养优化 · PLUS</button></div>
  {importGuest&&<div><p>本机有游客档案。不会自动导入或显示；导入后请检查并重新授权保存至当前账户。</p><button className="secondary" onClick={importGuest}>读取游客档案到当前草稿</button> <button className="secondary" onClick={dismissGuest}>不迁移</button></div>}
  {migration&&!persist&&<p>正在查看本机游客草稿，尚未写入账户。授权后替换当前账户健身档案并移除游客副本，不迁移经期设置。</p>}
@@ -93,5 +92,5 @@ function FitnessDraft({nextCycleRef,weekly,dietary,initialFitness:f,saving,onSav
  {step===4&&!advanced&&available&&<button className="secondary" disabled={!ready||busy||!plan} onClick={()=>void onGenerate(prefs,profile,'',true)}>本地生成并替换当前计划</button>}
  {onSaveDefaults&&step>=3&&<><button className="secondary" disabled={busy||saving} onClick={()=>void onSaveDefaults({...prefs,people:d?.people??1},{flavors:soft,equipment:split(gear),pantry:split(pantry)})}>保存为默认偏好</button><p className="fine-print">此按钮仅保存用餐安排、口味、设备和已有食材。健身档案使用上方的独立授权。</p></>}
  {advanced&&<WeeklyPanel {...weekly} sourcePeriod={sourcePeriod} prefs={prefs} fitness={profile} ready={step===4&&!!plan&&ready&&!busy} equipment={gear} pantry={pantry} likes={s?.liked??[]} dislikes={s?.disliked??[]}/>}
- </>}</div></section>
+ </div></section>
 }

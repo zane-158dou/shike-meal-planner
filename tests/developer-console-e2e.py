@@ -15,6 +15,10 @@ weekly = '/api/weekly-optimization'
 spoof = {'role':'admin','isDeveloper':True,'membership':'plus','capabilities':['developer_access','plus_testing_access','ai_quota_exempt']}
 
 def btn(p, text): return p.get_by_role('button',name=text,exact=True)
+
+def open_planner(p):
+    btn(p.get_by_role('navigation',name='手机导航',exact=True),'规划').click()
+
 def select_user(c, name):
     c.clear_cookies()
     if name:
@@ -49,7 +53,7 @@ def membership(p,name,dev,plus,tier):
     return m
 
 def weekly_wizard(p):
-    p.locator('#fit-entry').click();btn(p,'高级营养优化 · PLUS').click()
+    p.evaluate("location.hash='fit'");btn(p,'高级营养优化 · PLUS').click()
     for k,v in [('age','28'),('height','172'),('weight','65')]:p.locator('#fit-'+k).fill(v)
     p.locator('#fit-sex').select_option('male');f=p.locator('#fitness');btn(f,'继续').click()
     f.get_by_label('非训练日常活动').select_option('sedentary');btn(f,'继续').click()
@@ -88,6 +92,7 @@ with sync_playwright() as pw:
     denied(api(g,'dev','/api/membership'),401,'AUTH_REQUIRED')
     # Refresh after a real rejected AI generation. Exhaust a previously unused account only
     # AFTER its visible counter loads. A generic 429 or unchanged counter is not sufficient.
+    g.evaluate("location.hash='planner'")
     quota=g.locator('[aria-label="托管 AI 额度"]:visible').first
     expect(quota).to_contain_text('今日剩余 AI 次数：3 / 3')
     for _ in range(3):
@@ -98,7 +103,7 @@ with sync_playwright() as pw:
     expect(limit).to_be_visible();limit.scroll_into_view_if_needed();g.screenshot(path=str(art/'quota-error-390.png'))
     print('PASS anonymous and ordinary cannot self-grant; server denial refreshes generation quota',flush=True)
 
-    p=page('dev');membership(p,'dev',True,True,'free')
+    p=page('dev');membership(p,'dev',True,True,'free');p.evaluate("location.hash='planner'")
     def badge(pg):return pg.get_by_text('Developer · 开发者模式',exact=True).first
     expect(badge(p)).to_be_visible();expect(p.locator('[aria-label="托管 AI 额度"]:visible').first).to_contain_text('个人 AI 次数不限')
     badge(p).scroll_into_view_if_needed();assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');p.screenshot(path=str(art/'developer-generation-390.png'))
@@ -131,6 +136,9 @@ with sync_playwright() as pw:
     with p.expect_response(lambda r:r.url==base+'/api/history' and r.request.method=='POST') as base_saved:
         btn(f,'本地生成并替换当前计划').click()
     assert base_saved.value.ok,base_saved.value.text();initial_history=ok(api(p,'dev','/api/history'))['items'];assert initial_history
+    expect(p.get_by_role('heading',name='健身菜单',exact=True)).to_be_visible()
+    open_planner(p)
+    btn(p.get_by_role('navigation',name='规划功能',exact=True),'健身饮食').click()
     btn(f,'高级营养优化 · PLUS').click()
     with p.expect_response(lambda r:r.url==base+weekly) as result:btn(f,'生成七天优化预览').click()
     preview=ok([result.value.status,result.value.json()]);body=result.value.request.post_data_json
@@ -165,7 +173,11 @@ with sync_playwright() as pw:
     membership(p,'dev',False,False,'free');denied(compute(p,'dev'),403,'PLUS_REQUIRED')
     m=membership(paid,'paid',False,True,'plus');assert m['status']=='active' and m['source']=='subscription';assert len(ok(compute(paid,'paid'))['slots'])==7
     # Same browser storage, different genuine session. Verify both DOM and owner-bound data.
-    select_user(both.context,'ordinary');both.goto(base);expect(both.locator('[aria-label="托管 AI 额度"]:visible').first).to_contain_text('今日剩余 AI 次数：0 / 3');expect(badge(both)).to_have_count(0)
+    select_user(both.context,'ordinary')
+    both.goto(base)
+    open_planner(both)
+    expect(both.locator('[aria-label="托管 AI 额度"]:visible').first).to_contain_text('今日剩余 AI 次数：0 / 3')
+    expect(badge(both)).to_have_count(0)
     assert ok(api(both,'ordinary','/api/history'))['items']==[];assert api(both,'ordinary','/api/history?id='+record)[0]==404
     denied(api(both,'both','/api/membership'),401,'AUTH_REQUIRED')
     assert sql('SELECT count(*) n FROM ai_usage')[0]['n']==3, 'Unexpected admitted upstream attempt'

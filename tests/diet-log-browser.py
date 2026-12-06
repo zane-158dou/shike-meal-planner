@@ -23,8 +23,7 @@ def write(p, scope, label='保存实际记录', status=200):
     return r.json()
 def confirm(scope): scope.get_by_label('我确认这是本人实际食用的份量',exact=True).check()
 def open_panel(p):
-    expect(button(p,'计划历史与收藏')).to_be_enabled()
-    button(p,'饮食打卡 · 实际份量').click()
+    p.evaluate("location.hash='records'")
     expect(p.get_by_role('region',name='当日摄入概览')).to_be_visible()
 
 with sync_playwright() as pl:
@@ -37,18 +36,20 @@ with sync_playwright() as pl:
         p=c.new_page();p.set_default_timeout(10000);p.on('dialog',lambda d:d.accept());p.goto(base)
         if i is not None: expect(button(p,'计划历史与收藏')).to_be_enabled()
         return p
-    g=page();button(g,'饮食打卡 · 实际份量').click();button(g,'登录以记录饮食').click()
+    g=page();button(g,'记录').click();button(g,'登录以记录饮食').click()
     expect(g.get_by_role('dialog',name='登录食刻')).to_be_visible();g.context.close()
 
     # Expired Plus account exercises the free feature. Generate only a local plan.
-    p=page(1,1366);button(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible()
+    p=page(1,1366);p.evaluate("location.hash='planner'");button(p,'本地菜谱规划').click();expect(p.get_by_text('已同步',exact=True)).to_be_visible()
     history=read(p,1,'history')['items'][0]; snapshot=read(p,1,'history?id='+history['id'])['snapshot']
     slot=next(s for s in snapshot['slots'] if s['day']==0);recipe=slot['recipe'];meal=slot['meal']
     button(p,'账户').click();button(p,'查看我的饮食打卡').click();expect(p.get_by_role('region',name='当日摄入概览')).to_be_visible()
     day=p.get_by_label('记录日期').input_value(); past=(date.fromisoformat(day)-timedelta(days=3)).isoformat()
     assert day==p.evaluate("new Date().toLocaleDateString('sv-SE')")
+    p.evaluate("location.hash='plan'")
     button(p,'管理菜单').click()
     p.get_by_label('计划开始日期').fill(day)
+    p.evaluate("location.hash='records'")
     records=lambda pg,i,d:read(pg,i,'diet-logs?date='+d)['records']
     assert not records(p,1,day)
     m=article(p,meal);button(m,'按计划食用').click();q=m.get_by_label('实际数量',exact=True).first

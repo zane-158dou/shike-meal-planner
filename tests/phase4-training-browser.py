@@ -13,7 +13,7 @@ def run(p, artifacts=None):
     assert urlsplit(p.url).hostname in ('localhost', '127.0.0.1', '::1')
     out = Path(artifacts or os.environ['SHIKE_RELEASE_ARTIFACTS']); out.mkdir(parents=True, exist_ok=True)
     p.set_viewport_size({'width':390, 'height':844})
-    f = p.locator('#fitness'); p.locator('#fit-entry').click()
+    f = p.locator('#fitness'); p.evaluate("location.hash='fit'")
     for key, value in [('age','28'), ('height','172'), ('weight','65')]: p.locator('#fit-'+key).fill(value)
     p.locator('#fit-sex').select_option('male')
     def button(where, name): return where.get_by_role('button', name=name, exact=True)
