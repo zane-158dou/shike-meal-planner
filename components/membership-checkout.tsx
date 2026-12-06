@@ -1,8 +1,10 @@
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import s from './membership-panel.module.css';
 
 export function MembershipCheckout({ accountId, canPurchase, priceMinor, isCurrent }:
   { accountId: string; canPurchase: boolean; priceMinor: number; isCurrent: () => boolean }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   async function interact(pay: boolean) {
@@ -24,7 +26,7 @@ export function MembershipCheckout({ accountId, canPurchase, priceMinor, isCurre
       }
       if (pay && result.checkoutUrl) window.location.assign(result.checkoutUrl);
       else if (pay) setMessage('暂未收到支付宝收银台链接，请重试。');
-      else if (result.order) window.location.assign('/payments/result?' + new URLSearchParams({ order: result.order.id }));
+      else if (result.order) router.push('/payments/result?' + new URLSearchParams({ order: result.order.id }));
       else setMessage('当前账号暂无付款订单。');
     } catch {
       if (isCurrent()) setMessage('暂时无法连接支付宝，请稍后重试。');

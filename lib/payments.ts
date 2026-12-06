@@ -120,7 +120,6 @@ export async function settleProviderOrder(db: D1Database, adapter: Pick<PaymentA
   // provider transaction rolls the whole batch back (unique index). Keep refunds terminal.
   const fresh = 'NOT EXISTS (SELECT 1 FROM payment_events WHERE provider=? AND event_id=?)';
   const event = [adapter.provider, notice?.eventId ?? 'query:' + r.status + ':' + r.transactionId];
-  const knownPaymentTime = paidAt ?? Math.min(now, o.expires_at - 1);
   const eligible = `id=? AND provider=? AND (transaction_id IS NULL OR transaction_id=?) AND ${fresh}`;
   const keys = [o.id, adapter.provider, r.transactionId, ...event];
   const statements: D1PreparedStatement[] = [];
