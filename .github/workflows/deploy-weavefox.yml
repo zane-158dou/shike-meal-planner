@@ -1,0 +1,55 @@
+name: Deploy to WeaveFox
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "正式发布到 WeaveFox"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weavefox-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm run install:ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Build for WeaveFox
+        run: npm run build:weavefox
+
+      - name: Validate build
+        run: |
+          test -f dist/weavefox/index.html
+          cd dist/weavefox
+          zip -qr /tmp/weavefox.zip .
+          test "$(stat -c%s /tmp/weavefox.zip)" -le 5000000
+
+      - name: Deploy to WeaveFox Pages
+        if: inputs.publish == true
+        uses: weavefox/pages@v1
+        with:
+          api-key: ${{ secrets.WEAVEFOX_API_KEY }}
+          public-id: kwrsenfkkh
+          dist-dir: dist/weavefox
