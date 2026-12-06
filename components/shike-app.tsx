@@ -790,6 +790,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     {member&&<><button type="button" className="secondary" disabled={!profile||mapSaving} onClick={()=>void saveMapMode()}>保存地图偏好到当前账户</button><p className="fine-print">只保存地图服务选项，不保存采购地区、地址或定位。</p></>}
     <p className="map-location-note" id="map-location-note">{!service?'请选择采购地区或定位。':`已为你选择${mapLabel}。${!compatible?'请定位或选择兼容的采购地址。':!service.nearby?'实时门店查询不可用，可在外部地图继续搜索。':''}`} 定位需授权；查找地址、实时门店或查看地图时，采购位置可能发送给所选地图服务商。<a href="/map-privacy.html" target="_blank" rel="noopener noreferrer">地图隐私与条款</a></p></>;
   const moduleNav = MODULE_NAV[VIEW_MODULE[view]];
+  const fitnessReady = configReady && ready && accountReady && member !== undefined;
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
@@ -858,7 +859,8 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
           </div>
         </div>
         {view === "plan" && historyTools}
-        <div hidden={view !== "fit"}>
+        {view === "fit" && !fitnessReady && <p role="status">正在读取健身档案…</p>}
+        <div hidden={view !== "fit" || !fitnessReady}>
           <FitnessPanel
             nextCycleRef={nextCycleRef}
             sync={{initial:profile?.fitnessDefaults,version:profile?.updatedAt??'empty',current,write:async(value,version,signal)=>{
@@ -872,7 +874,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             }}}
             weekly={{account:member,current,revision:menuRevision,apply:applyWeekly,validate:(r,p)=>completeMenu(r.slots,p)&&weeklyDataValid(r,p)}}
             key={JSON.stringify([fitSeed.version,member===undefined?'loading':member===null?'guest':'account:'+member])} dietary={profile?.dietary??null} initialFitness={profile?.fitness??null} onSaveDefaults={member&&profile?saveDefaults:undefined} saving={saving}
-            startDate={startDate} busy={!!planning} generating={planning==="fitness"} ready={configReady&&ready&&accountReady&&member!==undefined}
+            startDate={startDate} busy={!!planning} generating={planning==="fitness"} ready={fitnessReady}
             available={hasAI} error={fitnessError} onCancel={()=>fitAbort.current?.abort()} onSettings={()=>openSettings('ai')} onGenerate={generateFitnessAI}
           />
         </div>
