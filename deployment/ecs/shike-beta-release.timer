@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the Shike beta desired release and application health
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=60s
+AccuracySec=10s
+Unit=shike-beta-release.service
+
+[Install]
+WantedBy=timers.target

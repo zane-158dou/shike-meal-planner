@@ -1,0 +1,10 @@
+[Unit]
+Description=Reconcile the Shike beta ECS release and recover unhealthy containers
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/shike-beta/release.sh reconcile
+TimeoutStartSec=25min

@@ -1,0 +1,43 @@
+name: shike-beta
+services:
+  app:
+    image: shike-beta:${SHIKE_RELEASE:?Set SHIKE_RELEASE}
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    env_file:
+      - path: /opt/shike-beta/runtime.env
+        format: raw
+    environment:
+      SHIKE_RELEASE: ${SHIKE_RELEASE}
+      SHIKE_STATE_DIR: /var/lib/shike
+      XDG_CONFIG_HOME: /tmp
+      XDG_CACHE_HOME: /tmp
+    volumes:
+      - /opt/shike-beta/state:/var/lib/shike
+    ports:
+      - 127.0.0.1:18763:8080
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz',{signal:AbortSignal.timeout(5000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 20s
+      timeout: 7s
+      retries: 3
+      start_period: 40s
+    stop_grace_period: 12s
+    logging:
+      options: {max-size: "5m", max-file: "2"}
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/shike-beta/caddy-data:/data
+      - /opt/shike-beta/caddy-config:/config
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options: {max-size: "5m", max-file: "2"}

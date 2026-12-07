@@ -1,0 +1,97 @@
+name: Verify and deploy Shike ECS beta
+
+on:
+  push:
+    branches: [main, codex/shike-ecs-beta]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_to:
+        description: Previously verified commit SHA to deploy with the current beta data
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shike-ecs-beta-${{ github.event_name == 'pull_request' && github.run_id || 'release' }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm run install:ci
+      - run: node --test tests/ecs-runtime.test.mjs tests/ecs-payment-origin.test.ts tests/alipay-web.test.ts
+      - run: npm run typecheck
+      - name: Build and smoke-test the ECS container
+        run: |
+          set -euo pipefail
+          state="$(mktemp -d)"
+          sudo chown 1000:1000 "$state"
+          docker build -f deployment/ecs/Dockerfile -t shike-beta:ci .
+          docker run --rm -v "$state:/var/lib/shike" shike-beta:ci node node_modules/wrangler/bin/wrangler.js \
+            d1 migrations apply DB --local --config deployment/ecs/d1.json --persist-to /var/lib/shike
+          docker run -d --name shike-ecs-ci -p 127.0.0.1:18763:8080 -v "$state:/var/lib/shike" shike-beta:ci
+          trap 'docker logs shike-ecs-ci; docker rm -f shike-ecs-ci' EXIT
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:18763/healthz
+          node deployment/ecs/smoke.mjs http://127.0.0.1:18763
+
+  release:
+    needs: verify
+    if: >-
+      ${{ always() && ((github.event_name == 'push' && needs.verify.result == 'success')
+        || (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 5
+    steps:
+      - name: Publish validated release to the ECS pull ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
+        run: |
+          set -euo pipefail
+          workflow=.github/workflows/deploy-ecs-beta.yml
+          if [[ "$GITHUB_REF_NAME" == codex/shike-ecs-beta ]]; then
+            default_files=$(gh api "repos/$GH_REPO/git/trees/$DEFAULT_BRANCH?recursive=1" --jq '.tree[].path')
+            if grep -Fxq "$workflow" <<< "$default_files"; then
+              echo 'Automatic beta deployments now follow the default branch'
+              exit 0
+            fi
+          fi
+          target="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            target="$ROLLBACK_TO"
+            [[ "$target" =~ ^[a-f0-9]{40}$ ]]
+            workflow_id=$(gh api "repos/$GH_REPO/actions/workflows/$(basename "$workflow")" --jq .id)
+            for run_id in $(gh api --paginate "repos/$GH_REPO/actions/workflows/$workflow_id/runs?head_sha=$target&event=push&status=success" --jq '.workflow_runs[].id'); do
+              if [[ $(gh api "repos/$GH_REPO/actions/runs/$run_id/jobs" --jq '[.jobs[] | select(.name == "release" and .conclusion == "success")] | length') == 1 ]]; then
+                verified=yes
+                break
+              fi
+            done
+            [[ "${verified:-}" == yes ]] || { echo 'Target has no successful ECS release run'; exit 1; }
+          fi
+          ref=shike-ecs-beta-release
+          if gh api "repos/$GH_REPO/git/ref/heads/$ref" --silent 2>/dev/null; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/heads/$ref" -f sha="$target" -F force=true --silent
+          else
+            gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/heads/$ref" -f sha="$target" --silent
+          fi
+          echo "ECS desired beta release set to $target"
