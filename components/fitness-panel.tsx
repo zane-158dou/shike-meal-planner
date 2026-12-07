@@ -20,7 +20,7 @@ const english: Readonly<Record<string, string>> = {
  '身体数据':'Body measurements','健身目标':'Fitness goal','训练计划':'Training plan','饮食与采购':'Diet and shopping',
  '维持体重':'Maintain weight','以日常消耗为目标':'Match daily energy expenditure','增肌':'Build muscle','温和增加能量':'Increase energy intake gradually',
  '温和减脂':'Gradual fat loss','小幅调整，不快速减重':'Make a small adjustment, not rapid weight loss','健康饮食与恢复':'Healthy eating and recovery','保持能量，均衡搭配':'Maintain energy with balanced meals',
- '健身饮食规划':'Fitness nutrition planner','按训练日和休息日安排每日营养与三餐':'Plan daily nutrition and meals for training and rest days',
+ '健身饮食规划':'Fitness Nutrition Planner','按训练日和休息日安排每日营养与三餐':'Plan daily nutrition and meals for training and rest days',
  '规划模式':'Planning mode','基础营养规划':'Basic nutrition planning','高级营养优化 · PLUS':'Advanced nutrition optimization · PLUS',
  '本机有游客档案。不会自动导入或显示；导入后请检查并重新授权保存至当前账户。':'This device has a guest profile. It won’t be imported or shown automatically. After importing it, review it and give permission to save it to this account.',
  '读取游客档案到当前草稿':'Load guest profile into this draft','不迁移':'Don’t import',

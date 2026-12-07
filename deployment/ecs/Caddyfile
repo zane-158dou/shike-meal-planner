@@ -1,0 +1,22 @@
+{
+	admin off
+}
+
+beta.meal-shike.website {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options nosniff
+	}
+
+	encode zstd gzip
+	reverse_proxy app:8080 {
+		header_up X-Shike-Client-IP {remote_host}
+		header_up -Cf-Connecting-Ip
+		header_up -Oai-Authenticated-User-*
+		health_uri /healthz
+		health_interval 15s
+		health_timeout 8s
+		flush_interval -1
+	}
+}

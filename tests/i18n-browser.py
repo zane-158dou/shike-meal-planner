@@ -48,6 +48,12 @@ class Locales(unittest.TestCase):
                 expect(page.locator('html')).to_have_attribute('lang', 'en')
                 self.assertEqual(requests, [])
 
+    def test_fitness_heading_is_title_case_in_english(self):
+        page = self.open(390, 'en-US')
+        page.goto(BASE + '/#fit')
+        expect(page.locator('html')).to_have_attribute('lang', 'en')
+        expect(page.get_by_role('heading', name='Fitness Nutrition Planner', exact=True)).to_be_visible()
+
     def test_visitor_language_choice_survives_reload(self):
         page = self.open(390, 'zh-CN')
         page.goto(BASE)

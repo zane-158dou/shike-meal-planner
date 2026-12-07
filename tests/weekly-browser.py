@@ -1,5 +1,5 @@
 """Real Plus and expired-Free accounts on the disposable release Worker, never a live service."""
-import json, os, pathlib, re, uuid
+import json, os, pathlib, re, time, uuid
 from datetime import date, timedelta
 from playwright.sync_api import expect, sync_playwright
 
@@ -103,7 +103,11 @@ with sync_playwright() as pl:
     def delay(route):
         res=route.fetch();assert res.ok,res.text();held.append((route,res))
     q.route(url,delay,times=1);btn(qf,'生成七天优化预览').click();expect(q.get_by_text('服务器正在计算，原计划未更改…')).to_be_visible()
-    btn(q,'账户').click();btn(q,'退出登录').click();expect(btn(q,'计划历史与收藏')).to_have_count(0);assert held
+    deadline=time.monotonic()+15
+    while not held and time.monotonic()<deadline:
+        q.wait_for_timeout(50)
+    assert held, 'The optimizer must have returned a response before the delayed delivery test'
+    btn(q,'账户').click();btn(q,'退出登录').click();expect(btn(q,'计划历史与收藏')).to_have_count(0)
     # Chromium may already have cancelled this request on unmount.
     try: held[0][0].fulfill(response=held[0][1])
     except Exception as exc:

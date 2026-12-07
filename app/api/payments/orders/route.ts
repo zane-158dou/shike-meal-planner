@@ -1,4 +1,4 @@
-import { alipayFor, refreshAlipayOrder, viewOrder } from '../../../../lib/payment-service.ts';
+import { alipayFor, hasCapturePendingReview, refreshAlipayOrder, viewOrder } from '../../../../lib/payment-service.ts';
 import { latestPaymentOrder, paymentOrder, paymentsDisabled, reservePlusOrder } from '../../../../lib/payments.ts';
 import { ApiError, errorResponse, jsonResponse } from '../../../../lib/server-helpers.ts';
 
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     if (body.device !== 'desktop' && body.device !== 'mobile') throw new ApiError('无法识别付款设备。');
     const db = await cloudDb();
     const latest = await latestPaymentOrder(db, alipay.provider, account.id);
-    if (latest?.status === 'pending' && latest.expires_at <= Date.now()) {
+    if (latest && ((latest.status === 'pending' && latest.expires_at <= Date.now()) || hasCapturePendingReview(latest))) {
       await refreshAlipayOrder(db, alipay, latest);
     }
     const order = await reservePlusOrder(db, alipay.provider, account.id);

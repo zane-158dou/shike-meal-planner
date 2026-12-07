@@ -2,6 +2,22 @@ import { AlipayWeb } from './alipay-web.ts';
 import { paymentCatalog, paymentOrder, settleProviderOrder, type Order } from './payments.ts';
 import { ApiError, runtimeSecret } from './server-helpers.ts';
 
+const ecsBetaOrigin = 'https://beta.meal-shike.website';
+
+export function isPaymentOriginAllowed(mode: 'sandbox' | 'production', siteUrl: string, ecsOrigin: string) {
+  try {
+    const url = new URL(siteUrl);
+    if (url.origin !== siteUrl) return false;
+    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (mode === 'sandbox') {
+      return (local && url.protocol === 'http:') || (siteUrl === ecsBetaOrigin && ecsOrigin === ecsBetaOrigin);
+    }
+    return url.protocol === 'https:' && !local && url.hostname !== 'beta.meal-shike.website';
+  } catch {
+    return false;
+  }
+}
+
 export async function alipaySettings() {
   const mode = await runtimeSecret('SHIKE_PAYMENT_MODE');
   if (mode !== 'sandbox' && mode !== 'production') return null;
@@ -9,14 +25,9 @@ export async function alipaySettings() {
     'AIPAY_APP_ID', 'AIPAY_SELLER_ID', 'AIPAY_PRIVATE_KEY', 'AIPAY_ALIPAY_PUBLIC_KEY', 'AIPAY_SITE_ORIGIN',
   ].map(runtimeSecret));
   if (!/^\d{16}$/.test(appId) || !/^\d{16}$/.test(merchantId) || !privateKey || !publicKey) return null;
-  try {
-    const url = new URL(siteUrl);
-    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
-    if (url.origin !== siteUrl || (mode === 'production' ? url.protocol !== 'https:' || local : url.protocol !== 'http:' || !local)) return null;
-    return { mode, appId, merchantId, privateKey, publicKey, origin: url.origin } as const;
-  } catch {
-    return null;
-  }
+  const ecsOrigin = await runtimeSecret('SHIKE_ECS_BETA_ORIGIN');
+  if (!isPaymentOriginAllowed(mode, siteUrl, ecsOrigin)) return null;
+  return { mode, appId, merchantId, privateKey, publicKey, origin: siteUrl } as const;
 }
 
 export async function alipayFor(request: Request) {
@@ -30,8 +41,13 @@ export async function alipayFor(request: Request) {
   return alipay;
 }
 
-export async function refreshAlipayOrder(db: D1Database, alipay: AlipayWeb, order: Order) {
-  if (!['pending', 'paid'].includes(order.status)) return order;
+export function hasCapturePendingReview(order: Order) {
+  return order.transaction_id !== null && (order.status === 'failed' || order.status === 'expired');
+}
+
+export async function refreshAlipayOrder(db: D1Database,
+  alipay: Pick<AlipayWeb, 'provider' | 'appId' | 'merchantId' | 'lookupOrder' | 'close'>, order: Order) {
+  if (order.status !== 'pending' && order.status !== 'paid' && !hasCapturePendingReview(order)) return order;
   let result = await alipay.lookupOrder(order.id);
   if (order.status === 'pending' && order.expires_at <= Date.now() &&
       (result.status === 'pending' || result.status === 'missing')) {

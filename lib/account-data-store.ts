@@ -68,7 +68,8 @@ export async function eraseLocal(db:D1Database,account:string,proof:{issuer:stri
   const where=`id=? AND issuer=? AND subject=? AND lower(email)=? AND
     (role<>'admin' OR EXISTS (SELECT 1 FROM auth_accounts other WHERE other.role='admin' AND other.id<>auth_accounts.id))`;
   const args=[account,proof.issuer,proof.subject,proof.email.toLowerCase()];
-  const rows=await db.batch([db.prepare(`INSERT INTO provider_erasure_queue(issuer,subject,requested_at) SELECT issuer,subject,? FROM auth_accounts WHERE ${where} ON CONFLICT(issuer,subject) DO NOTHING`).bind(new Date().toISOString(),...args),db.prepare(`UPDATE ai_usage SET account_id=NULL,plan_id=NULL,provider_id=NULL,subscription_tier=NULL WHERE account_id IN (SELECT id FROM auth_accounts WHERE ${where})`).bind(...args),db.prepare(`DELETE FROM auth_accounts WHERE ${where}`).bind(...args)]);
+  const rows=await db.batch<{id:string}>([db.prepare(`INSERT INTO provider_erasure_queue(issuer,subject,requested_at) SELECT issuer,subject,? FROM auth_accounts WHERE ${where} ON CONFLICT(issuer,subject) DO NOTHING`).bind(new Date().toISOString(),...args),db.prepare(`UPDATE ai_usage SET account_id=NULL,plan_id=NULL,provider_id=NULL,subscription_tier=NULL WHERE account_id IN (SELECT id FROM auth_accounts WHERE ${where})`).bind(...args),db.prepare(`DELETE FROM auth_accounts WHERE ${where} RETURNING id`).bind(...args)]);
   if(!rows.every(r=>r.success))throw new ApiError('本地注销未完成，请重试。',503,'LOCAL_ERASURE_FAILED');
-  if(rows[2].meta.changes!==1)throw new ApiError('身份已变更或此账号是最后一名管理员。',409,'ERASURE_CONFLICT');
+  // D1 metadata can include cascaded deletes. Check the actual deleted account row.
+  if(rows[2].results.length!==1||rows[2].results[0].id!==account)throw new ApiError('身份已变更或此账号是最后一名管理员。',409,'ERASURE_CONFLICT');
 }

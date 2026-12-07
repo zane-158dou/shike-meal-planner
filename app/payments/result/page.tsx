@@ -7,6 +7,7 @@ import { useI18n } from '@/components/i18n-provider';
 import s from '../../../components/membership-panel.module.css';
 
 const statuses = ['pending', 'paid', 'cancelled', 'expired', 'failed', 'refunded'] as const;
+const retryDelays = [2500, 5000, 10000];
 type OrderMessage = typeof statuses[number] | 'signIn' | 'notFound' | 'checking' | 'unavailable';
 function knownStatus(status: string): status is typeof statuses[number] {
   return statuses.some(value => value === status);
@@ -35,10 +36,20 @@ function OrderStatus({ order }: { order: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void readOrderStatus(order, controller.signal).then(result => {
-      if (!controller.signal.aborted) setMessage(result);
-    });
-    return () => controller.abort();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function check(retryIndex: number) {
+      const result = await readOrderStatus(order, controller.signal);
+      if (controller.signal.aborted) return;
+      setMessage(result);
+      if (retryIndex < retryDelays.length && ['pending', 'checking', 'unavailable'].includes(result)) {
+        timer = setTimeout(() => void check(retryIndex + 1), retryDelays[retryIndex]);
+      }
+    }
+    void check(0);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [order, attempt]);
 
   function retry() {

@@ -12,7 +12,7 @@ const binding={
   prepare(q:string){return {bind(...args:SQLInputValue[]){const stmt=sql.prepare(q);return {
     first:()=>stmt.get(...args)??null,
     all:()=>failDiet&&q.includes('dietary_logs')?{success:false,results:[]}:{success:true,results:stmt.all(...args)},
-    run:()=>failDiet&&q.includes('dietary_log')?{success:false,meta:{changes:0}}:{success:true,meta:stmt.run(...args)},
+    run:()=>failDiet&&q.includes('dietary_log')?{success:false,meta:{changes:0}}:stmt.columns().length?{success:true,results:stmt.all(...args),meta:{}}:{success:true,results:[],meta:stmt.run(...args)},
   };}};},
   batch(stmts:{run():{success:boolean}}[]){sql.exec('BEGIN');try{const rows=stmts.map(s=>s.run());sql.exec(rows.every(r=>r.success)?'COMMIT':'ROLLBACK');return rows;}catch(e){sql.exec('ROLLBACK');throw e;}},
 };

@@ -1,0 +1,16 @@
+.git
+.github
+.dev.vars*
+.env*
+.alipay-sandbox*
+*.pem
+**/*.pem
+**/node_modules
+.dist
+dist
+.next
+.sites-runtime
+.wrangler
+.gitignore
+docs
+tests

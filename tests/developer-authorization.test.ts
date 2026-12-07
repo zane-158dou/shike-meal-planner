@@ -27,7 +27,7 @@ beforeEach(() => {
   for (const f of readdirSync('drizzle').filter(f => /^\d+.*\.sql$/.test(f)).sort()) sql.exec(readFileSync(`drizzle/${f}`, 'utf8'));
   for (const a of ['owner', id]) sql.prepare('INSERT INTO auth_accounts(id,issuer,subject,email) VALUES(?,?,?,?)').run(a, 'fixture', subject+a, a+'@example.test');
   sql.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),id,Date.now()+60000);
-  const db = {prepare(q:string) { return {bind(...args:SQLInputValue[]) { const s=sql.prepare(q); return {first:()=>s.get(...args)??null,run:()=>({success:true,meta:s.run(...args)})}; }}; },
+  const db = {prepare(q:string) { return {bind(...args:SQLInputValue[]) { const s=sql.prepare(q); return {first:()=>s.get(...args)??null,run:()=>s.columns().length?({success:true,results:s.all(...args),meta:{}}):({success:true,results:[],meta:s.run(...args)})}; }}; },
     batch(stmts:{run():unknown}[]) { sql.exec('BEGIN'); try { const r=stmts.map(s=>s.run()); sql.exec('COMMIT'); return r; } catch(e) { sql.exec('ROLLBACK'); throw e; } }};
   globalEnv.stage2Env = {DB: db as unknown as D1Database};
 });
