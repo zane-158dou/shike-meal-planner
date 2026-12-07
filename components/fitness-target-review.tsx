@@ -41,7 +41,7 @@ export function FitnessTargetReview({plan, profileSummary, hasTraining}: {plan: 
   const day = plan.days[index] ?? plan.days[0];
   const assigned = (key: keyof NutritionTarget) => day.meals.reduce((sum, m) => sum + m.target[key], 0);
   const remainder = Object.fromEntries(nutrients.map(key => [key, Math.max(0, day.target[key] - assigned(key))])) as NutritionTarget;
-  return <div className="target-review">
+  return <div className="target-review" data-tour="nutrition-targets">
     <p className="target-profile">{profileSummary} · {msg.days(plan.days.length)}</p>
     <div className="target-dates" role="group" aria-label={msg.dates}>
       {plan.days.map((d, i) => <button type="button" key={d.date} aria-pressed={d.date === day.date} onClick={() => select(i)}>

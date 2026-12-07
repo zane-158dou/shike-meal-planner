@@ -1,4 +1,6 @@
 import { ApiError, errorResponse, fetchJson, jsonResponse, numericField, providerText, readJson, runtimeSecret, stringField } from "@/lib/server-helpers";
+import { cloudAccount } from '@/lib/cloud-boundary';
+import { tryOnboardingTask } from '@/lib/onboarding-store';
 
 export const dynamic = "force-dynamic";
 
@@ -96,6 +98,10 @@ export async function POST(request: Request) {
         phone: providerText(item.tel),
       }];
     });
+    if (places.length) {
+      const account = await cloudAccount(request).catch(() => null);
+      await tryOnboardingTask(account?.id, 'first_store_search');
+    }
     return jsonResponse({ places, source: "amap", distanceKind: "nearby", message: "门店信息来自高德；距离为周边搜索距离，不代表步行距离。商品库存与价格需到店确认。" });
   } catch (error) { return errorResponse(error); }
 }

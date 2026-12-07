@@ -134,7 +134,7 @@ function FitnessDraft({nextCycleRef,weekly,dietary,initialFitness:f,saving,onSav
  function next(){try{if(step===0)buildFitnessPlan({...profile,goal:'maintain',sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===1)buildFitnessPlan({...profile,sessions:[],trainingDays:[],confirmed:true},1,['晚餐']);else if(step===2)buildFitnessPlan({...profile,confirmed:true},1,['晚餐']);else {if(!plan)throw Error(validation);if(!budget.trim()||!Number.isFinite(+budget)||+budget<0||+budget>10000)throw Error('请输入 0–10000 元的预算。');if([profile.allergies!,profile.exclusions!].some(a=>a.length>20||a.some(v=>v.length>40)))throw Error('每类限制最多 20 项，每项不超过 40 字。')}go(step+1)}catch(e){setIssue((e as Error).message)}}
  const first=plan?.days[0];
  return <section className="fit-panel" id="fitness" aria-labelledby="fit-title">
- <header id="fit-entry" className="fit-header" tabIndex={-1}>
+ <header id="fit-entry" className="fit-header" data-tour="fitness-profile" tabIndex={-1}>
    <span className="fit-icon"><Activity aria-hidden="true"/></span>
    <span className="fit-heading"><h1 id="fit-title">{label('健身饮食规划')}</h1><span>{first?msg.header(first.date,first.training,first.target.kcal):label('按训练日和休息日安排每日营养与三餐')}</span></span>
  </header>

@@ -141,6 +141,13 @@
       "when": 1796561451810,
       "tag": "0019_account_locales",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796601882878,
+      "tag": "0020_account_onboarding",
+      "breakpoints": true
     }
   ]
 }

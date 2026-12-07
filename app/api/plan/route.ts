@@ -13,6 +13,7 @@ import { ApiError, jsonResponse, readJson, runtimeSecret, stringField } from "@/
 import { aiErrorResponse, aiRequestLocale, type AiLocale } from '@/lib/ai-locale-server';
 import { planLanguageInstruction } from '@/lib/ai-prompts-server';
 import { containsAvoided, catalogCandidates, type Recipe } from "@/lib/meal-engine";
+import { tryOnboardingTask } from '@/lib/onboarding-store';
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
   let cards: ReturnType<typeof modelRateSnapshot> = [];
   let dispatchMs: number | null = null;
   let audit: {provider: 'deepseek' | 'qwen'; feature: 'plan' | 'fitness'} | undefined;
+  let validatedAiOwner: string | undefined;
   async function planResponse() {
     locale = aiRequestLocale(request);
     const body = await readJson(request);
@@ -165,9 +167,11 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
       const explanation = locale === 'en'
         ? `AI suggested recipes and SHIKE calculated nutrition using its food database. Review the coverage and differences from each meal target. ${englishFitnessNotice}`
         : `模型提出候选菜谱，程序依据食品数据库核算。请查看每餐覆盖度及偏差。${notice}`;
+      validatedAiOwner = account?.id;
       return jsonResponse({recipes:slots.map(s=>s.recipe),slots,fitnessPlan,nutritionReports,explanation,source:'ai',model,usage,...(usageEntry?{usageId:usageEntry.id}:{})});
     }
     checkProfileRecipes(recipes,preferences,dietary);
+    validatedAiOwner = account?.id;
     return jsonResponse({ recipes, slots, explanation: plan.explanation, source: 'ai', model, usage, ...(usageEntry?{usageId:usageEntry.id}:{}), ...(fitnessPlan ? { fitnessPlan } : {}) });
   }
   let response: Response;
@@ -184,5 +188,6 @@ day 从 0 开始，直到 days-1，用户选择的每个 day × meal 必须恰�
     }
     catch { return aiErrorResponse(new ApiError('AI 规划暂不可用，可先使用本地菜谱。',503,'AI_USAGE_UNAVAILABLE'), locale); }
   }
+  if (response.ok) await tryOnboardingTask(validatedAiOwner, 'first_plan_generated');
   return response;
 }

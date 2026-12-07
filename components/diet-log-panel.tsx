@@ -1,5 +1,6 @@
 "use client";
 import { createContext,useContext,useEffect, useRef, useState } from 'react';
+import { onboardingMilestone } from './onboarding-client';
 import { z } from 'zod';
 import type { MealSlot, Recipe } from '@/lib/meal-engine';
 import type { DietLog, LogPayload } from '@/lib/diet-log';
@@ -102,7 +103,7 @@ function Editor({account,date,meal,record,recipe,slot,onChange,draftSnack}:Edito
       else{
         const ingredients:Ingredient[]=status==='skipped'?[]:items.map(i=>({name:i.name.trim(),quantity:+i.quantity,unit:i.unit.trim(),category:i.category,state:i.state,eaten:i.eaten,foodId:i.foodId,weightBasis:i.weightBasis,confirmedGramsPerUnit:i.confirmedGramsPerUnit,edibleGrams:i.edibleGrams===''?undefined:+i.edibleGrams,labelPer100g:i.label?{kcal:+i.label.kcal,protein:+i.label.protein,carbs:+i.label.carbs,fat:+i.label.fat}:undefined}));
         const saved=await request(account,'/api/diet-logs',{...identity,action:'save',payload:{source,planRef,recipeId,status,title:title.trim()||(status==='skipped'?'跳过'+meal:''),ingredients}},c.signal);
-        if(!c.signal.aborted)onChange(saved.record);
+        if(!c.signal.aborted){onChange(saved.record);if(saved.record?.payload.status==='consumed')onboardingMilestone(account,'first_meal_logged');}
       }
     }catch(e){if(!c.signal.aborted)setError(requestError(e));}finally{if(!c.signal.aborted){active.current=null;setBusy(false);}}
   }
@@ -146,7 +147,7 @@ function DietDayPanel({account,startDate,slots,onLogin}:{account:string|null|und
   const {locale}=useI18n(),copy=dietMessages[locale];
   const [date,setDate]=useState(today);
   return <section className={styles.panel} aria-label={copy.title}>
-    <h1>{copy.title}</h1>
+    <h1 data-tour={account?'meal-logging':undefined}>{copy.title}</h1>
     <p className="fine-print">{copy.description}</p>
     {account ? <>
       <label className="field">{copy.recordDate}<input type="date" max={today()} value={date} onChange={e=>setDate(e.target.value)}/></label>

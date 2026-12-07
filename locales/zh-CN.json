@@ -1,4 +1,42 @@
 {
+  "onboarding": {
+    "step":"第 {step} 步，共 {total} 步","back":"上一步","next":"下一步","done":"完成","start":"开始体验","finishWelcome":"开启我的食刻","skipWelcome":"跳过欢迎引导","skipGoals":"跳过目标选择","skipTour":"跳过当前引导","exitTour":"退出操作引导",
+    "intro":{
+      "welcome":{"title":"好好吃饭，从今天开始","body":"你的 AI 个性化饮食与采购助手。"},
+      "fitness":{"title":"认识你的身体","body":"根据你的身体数据、运动习惯和健身目标，制定专属营养方案。","alt":"食刻健身档案与营养设置"},
+      "planner":{"title":"今天吃什么？交给 AI","body":"结合你的饮食偏好、营养目标和预算，生成专属饮食计划。","alt":"食刻饮食规划工作台"},
+      "shopping":{"title":"从食谱到餐桌","body":"自动汇总所需食材，生成采购清单，寻找附近商超。","alt":"食刻采购清单与导航入口"}
+    },
+    "goalLabel":"新手指南","goalTitle":"你希望食刻帮你做什么？","goalBody":"可选择一个或多个目标。选择只会调整引导，不会修改你的档案或计划设置。","primaryGoal":"主要目标","saveGoal":"保存并继续",
+    "goals":{"fitness":"健身与体重管理","healthy":"健康饮食","budget":"节省饮食开支","daily":"解决每日吃什么","explore":"先随便看看"},
+    "checklist":"开启你的食刻之旅","progress":"已完成 {done} / {total} 项任务","allDone":"你已完成本次引导中适用且未跳过的任务。","continue":"继续操作","skipTask":"跳过任务","continueJourney":"继续个性化引导","expand":"展开任务卡","collapse":"收起任务卡","dismissChecklist":"关闭任务卡",
+    "tasks":{"profile_completed":"完善个人饮食档案","first_plan_generated":"生成第一份 AI 饮食计划","nutrition_viewed":"查看营养分析","first_shopping_list":"创建第一份采购清单","first_store_search":"查找附近商超","first_meal_logged":"完成首次饮食打卡"},
+    "status":{"not_started":"未开始","in_progress":"进行中","completed":"已完成","skipped":"已跳过","not_applicable":"不适用"},
+    "unavailable":{"profile_completed":"游客可跳过；登录后可保存饮食档案。","first_plan_generated":"未配置 AI 服务时可跳过。","first_store_search":"所选地图服务或地区不支持附近搜索时可跳过。","first_meal_logged":"游客可跳过；登录后可保存饮食打卡。"},
+    "tours":{
+      "fitness":{"title":"你的健身档案","body":"先填写计算目标所需的信息，例如身高、体重、年龄和健身目标。"},
+      "training":{"title":"训练与饮食需求","body":"继续查看活动习惯、训练频率和强度、饮食限制。只需要提供当前计算所需的数据。"},
+      "fitnessSave":{"title":"保存健身档案","body":"登录后可授权自动保存健身输入，也可以随时查看或撤回该设置。"},
+      "targets":{"title":"你的营养目标","body":"输入校验通过后，可以预览热量与三大营养素目标，再决定是否生成计划。"},
+      "preferences":{"title":"饮食规划偏好","body":"打开偏好可以设置天数、人数、餐次与忌口。引导不会替你修改设定。"},
+      "budget":{"title":"你的饮食预算","body":"在日常规划的偏好中填写预算；如果不想限制预算，可保留为 0。"},
+      "planner":{"title":"AI 饮食规划","body":"想快速试用，可以先做一日计划。在偏好中选择天数与餐次，并用文字补充需求。"},
+      "plannerAction":{"title":"由你决定何时生成","body":"只有你主动点击 AI 按钮才会发起请求；也可使用不消耗 AI 的本地菜谱。有效结果会显示在「今日」。"},
+      "recipes":{"title":"饮食计划中的食谱","body":"打开任一餐次，查看份量、食材和做法。采购清单会随当前计划更新。"},
+      "nutrition":{"title":"营养分析","body":"查看各餐热量、蛋白质、碳水化合物和脂肪，并与健身计划中的目标对照。"},
+      "shopping":{"title":"你的采购清单","body":"相同食材会从食谱汇总。可以按需要的用量新增食材，按实际情况标记已有或已购。"},
+      "shoppingExport":{"title":"带着清单去采购","body":"可复制、下载清单或前往查找商超。登录用户可从历史中查看已保存的计划及清单。"},
+      "stores":{"title":"附近商超与采购导航","body":"可手动选择采购地点，或主动请求当前位置。可自动选择地图，也可按可用地区切换高德地图或 Google Maps。"},
+      "storeSearch":{"title":"查找附近门店","body":"选择地点后主动搜索，再从真实结果打开导航。服务不可用时可使用地图外链，或更换地点和服务。"},
+      "logging":{"title":"每日饮食打卡","body":"选择计划中的餐次，或手动记录。确认前请填写实际吃过的食物和份量。"},
+      "loggingSave":{"title":"保存实际摄入","body":"确认并保存记录。食物数据足够时，食刻会复算实际营养并与日目标对照。"},
+      "insights":{"title":"饮食洞察","body":"查看已记录的摄入、近期趋势和目标偏差。高级分析需要相应权益及足够的实际记录。"}
+    },
+    "missing":{"fitness":"请等账户和设置加载完成，再打开健身规划。","targets":"请先完成必要的健身输入，并主动选择查看营养目标。","preferences":"请打开日常规划以查看饮食偏好。","budget":"请使用具备相应 Plus 权益的账户打开七天高级优化，查看预算控件。","planner":"请打开日常规划。AI 生成还需要配置可用服务。","recipes":"先创建或打开饮食计划，即可查看食谱。","nutrition":"请先生成或恢复带营养报告的健身计划，再打开营养分析。","shopping":"请打开采购清单查看食材。","stores":"请选择支持地图服务的地区，或使用当地可用的门店目录。","logging":"登录后才能保存实际饮食记录。","insights":"请登录并保存实际饮食记录，以查看个人洞察。"},
+    "help":"帮助与新手指南","restart":"重新体验新手引导","editGoal":"修改主要目标","reopen":"重新打开任务卡","faqTitle":"常见问题","faq":"重播不会修改你的计划、账户或使用额度。引导不会替你调用 AI 或搜索地图。","syncFailed":"暂时无法同步引导进度，其他功能仍可正常使用。",
+    "helpTours":{"fitness":"如何设置健身档案","planner":"如何生成 AI 饮食计划","nutrition":"如何查看营养分析","shopping":"如何管理采购清单","stores":"如何查找附近商超","logging":"如何记录每日饮食","insights":"如何使用饮食洞察"},
+    "plus":{"title":"探索七天饮食规划","body":"通过七天高级优化，围绕营养目标与采购预算规划一整周饮食。","open":"了解 Plus 会员权益","dismiss":"关闭 Plus 提示"}
+  },
   "common": {"language":"语言","retry":"重试","skip":"跳到主要内容","home":"食刻首页","brand":"食刻","cancel":"取消","save":"保存","close":"关闭"},
   "navigation": {"primary":"主要导航","mobile":"手机导航","plan":"今日","planner":"规划","shopping":"采购","records":"记录","mine":"我的","plannerTools":"规划功能","shoppingTools":"采购功能","recordsTools":"记录功能","routine":"日常排餐","fit":"健身饮食","recipes":"菜谱库","list":"采购清单","map":"附近门店","dietLog":"饮食打卡","insights":"饮食洞察"},
   "authentication": {"expired":"登录已过期，请重新登录。"},

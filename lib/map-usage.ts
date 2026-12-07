@@ -81,5 +81,5 @@ export async function protectedGoogleCall(request: Request, onCookie?:(cookie:st
   }
   await settle(entry,status,status === 'ok' ? null : status === 'unknown' ? 'MAP_TRANSPORT' : 'MAP_RESPONSE');
   if (!result) throw failure;
-  return { result, setCookie:identity.setCookie };
+  return { result, setCookie:identity.setCookie, accountId:identity.accountId };
 }
