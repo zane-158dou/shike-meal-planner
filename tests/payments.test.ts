@@ -154,6 +154,30 @@ test('owner refresh clears a captured but unfulfilled order once Alipay confirms
   assert.notEqual(next.id, order.id);
 });
 
+test('ECS sandbox detach preserves accounts and subscriptions from real or manual grants', async t => {
+  const f = fixture(t);
+  const sandbox = await f.create('a');
+  const production = await f.create('b');
+  const order = f.sql.prepare("UPDATE payment_orders SET provider=?,status='paid' WHERE id=?");
+  const event = f.sql.prepare("INSERT INTO payment_events VALUES (?,'verified',?,'paid',0)");
+  const grant = f.sql.prepare("INSERT INTO subscriptions VALUES (?,'plus','active',0,1000,?,0)");
+  for (const [id, row, provider] of [['a', sandbox, 'alipay-vibe-sandbox'], ['b', production, 'alipay-vibe-production']] as const) {
+    order.run(provider, row.id);
+    event.run(provider, row.id);
+    grant.run(id, row.id);
+  }
+  f.sql.exec("INSERT INTO auth_accounts(id,issuer,subject,email) VALUES('c','test','c','c@example.invalid')");
+  grant.run('c', null);
+  const detach = readFileSync(new URL('../deployment/ecs/detach-sandbox-payments.sql', import.meta.url), 'utf8');
+  f.sql.exec('BEGIN;\n' + detach + '\nCOMMIT;');
+  f.sql.exec('BEGIN;\n' + detach + '\nCOMMIT;');
+  assert.ok(f.sql.prepare("SELECT 1 FROM auth_accounts WHERE id='a'").get());
+  assert.equal(f.sql.prepare('SELECT provider FROM payment_orders').get()?.provider, 'alipay-vibe-production');
+  assert.equal(f.sql.prepare('SELECT count(*) AS count FROM payment_orders').get()?.count, 1);
+  assert.equal(f.sql.prepare('SELECT provider FROM payment_events').get()?.provider, 'alipay-vibe-production');
+  assert.deepEqual(f.sql.prepare('SELECT account_id FROM subscriptions ORDER BY account_id').all().map(row => row.account_id), ['b', 'c']);
+});
+
 test('simultaneous checkout requests reuse a pending order and honor active membership', async t => {
   const f=fixture(t);
   const [first,second]=await Promise.all([reservePlusOrder(f.db,'alipay-vibe-sandbox','a'),reservePlusOrder(f.db,'alipay-vibe-sandbox','a')]);

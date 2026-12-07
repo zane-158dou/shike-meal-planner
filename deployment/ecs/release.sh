@@ -67,6 +67,14 @@ activate() {
   current=$(read_state current)
   if [[ $release == "$current" ]] && probe "$current"; then return 0; fi
   build_image "$release" || return 1
+  if ! compose "$release" run --no-deps --rm -T app node --input-type=module -e '
+    import { betaOrigin, runtimeBindings } from "./deployment/ecs/edge.mjs";
+    try { runtimeBindings(process.env, betaOrigin); }
+    catch { process.exitCode = 1; }
+  ' </dev/null; then
+    echo "Candidate $release cannot load the existing runtime configuration; leaving incoming traffic on the active release" >&2
+    return 1
+  fi
 
   if valid_sha "$current"; then
     # The proxy is stopped during migration and verification so no user can write

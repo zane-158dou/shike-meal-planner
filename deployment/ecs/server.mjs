@@ -15,8 +15,9 @@ const chunks = (await readdir(dist, { recursive: true, withFileTypes: true }))
   .filter(entry => entry.isFile() && /\.[cm]?js$/.test(entry.name))
   .map(entry => resolve(entry.parentPath, entry.name))
   .filter(path => path !== main);
+const bindings = runtimeBindings(process.env, betaOrigin);
 const runtime = new Miniflare({
-  bindings: runtimeBindings(process.env, betaOrigin),
+  bindings,
   name: config.name,
   host: '127.0.0.1',
   port: 0,
@@ -43,6 +44,19 @@ try {
   process.exit(1);
 }
 const db = await runtime.getD1Database('DB');
+if (bindings.SHIKE_PAYMENT_MODE === 'production') {
+  try {
+    const sandbox = await db.prepare("SELECT 1 FROM payment_orders WHERE provider='alipay-vibe-sandbox' LIMIT 1").first();
+    if (sandbox) throw new Error('Sandbox payment data remains');
+    const probe = await runtime.dispatchFetch(betaOrigin + '/api/payments/orders', { redirect: 'manual' });
+    await probe.body?.cancel();
+    if (probe.status !== 401) throw new Error('Production payment keys were not accepted');
+  } catch {
+    console.error('Production payment startup check failed');
+    await runtime.dispose();
+    process.exit(1);
+  }
+}
 const release = process.env.SHIKE_RELEASE || 'unversioned';
 const port = Number(process.env.PORT || 8080);
 const health = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('auth_accounts', 'payment_orders', 'account_onboarding')");

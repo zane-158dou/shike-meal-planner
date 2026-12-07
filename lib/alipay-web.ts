@@ -86,9 +86,10 @@ export class AlipayWeb {
     if (this.config.origin.startsWith('https://')) {
       extra.notify_url = new URL('/api/payments/webhook', this.config.origin).href;
     }
-    const params = await this.signed('alipay.trade.page.pay', {
+    const wap = this.config.mode === 'production' && device === 'mobile';
+    const params = await this.signed(wap ? 'alipay.trade.wap.pay' : 'alipay.trade.page.pay', {
       out_trade_no: order.id, total_amount: (order.amountMinor / 100).toFixed(2),
-      subject: 'SHIKE 食刻 Plus 30天会员', product_code: 'FAST_INSTANT_TRADE_PAY',
+      subject: 'SHIKE 食刻 Plus 30天会员', product_code: wap ? 'QUICK_WAP_WAY' : 'FAST_INSTANT_TRADE_PAY',
       time_expire: chinaTime(order.expiresAt),
       ...(device === 'desktop' ? { qr_pay_mode: '2' } : {}),
     }, extra);
