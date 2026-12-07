@@ -10,8 +10,9 @@ export function isPaymentOriginAllowed(mode: 'sandbox' | 'production', siteUrl: 
     if (url.origin !== siteUrl) return false;
     const local = ['localhost', '127.0.0.1'].includes(url.hostname);
     if (mode === 'sandbox') {
-      return (local && url.protocol === 'http:') || (siteUrl === ecsBetaOrigin && ecsOrigin === ecsBetaOrigin);
+      return !ecsOrigin && local && url.protocol === 'http:';
     }
+    if (ecsOrigin) return siteUrl === ecsBetaOrigin && ecsOrigin === ecsBetaOrigin;
     return url.protocol === 'https:' && !local && url.hostname !== 'beta.meal-shike.website';
   } catch {
     return false;

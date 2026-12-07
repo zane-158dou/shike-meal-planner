@@ -26,11 +26,18 @@ test('the ECS edge fixes the public origin and rejects platform and proxy identi
   assert.throws(() => edgeRequest(origin, '/\\other.example/', 'GET', [], '203.0.113.7'));
 });
 
-test('only explicitly allowed runtime bindings reach the ECS Worker and payments cannot run in production', () => {
+test('production payment needs the exact configured ECS origin and an isolated key set', () => {
   assert.throws(() => runtimeBindings({ SHIKE_PAYMENT_MODE: 'production' }, origin));
-  const env = runtimeBindings({ SHIKE_PAYMENT_MODE: 'sandbox', AIPAY_SITE_ORIGIN: 'https://meal-shike.website',
+  assert.throws(() => runtimeBindings({ SHIKE_PAYMENT_MODE: 'sandbox' }, origin));
+  const production = { SHIKE_PAYMENT_MODE: 'production', AIPAY_SITE_ORIGIN: origin,
+    AIPAY_APP_ID: '2026000000000001', AIPAY_SELLER_ID: '2088000000000001',
+    AIPAY_PRIVATE_KEY: 'fixture', AIPAY_ALIPAY_PUBLIC_KEY: 'fixture' };
+  assert.equal(runtimeBindings(production, origin).SHIKE_PAYMENT_MODE, 'production');
+  assert.throws(() => runtimeBindings({ ...production, AIPAY_SITE_ORIGIN: 'https://meal-shike.website' }, origin));
+  assert.throws(() => runtimeBindings(production, 'https://evil.example'));
+  const env = runtimeBindings({ SHIKE_PAYMENT_MODE: 'disabled', AIPAY_SITE_ORIGIN: 'https://meal-shike.website',
     DEEPSEEK_API_KEY: 'fixture', GITHUB_TOKEN: 'excluded' }, origin);
-  assert.equal(env.SHIKE_PAYMENT_MODE, 'sandbox');
+  assert.equal(env.SHIKE_PAYMENT_MODE, 'disabled');
   assert.equal(env.AIPAY_SITE_ORIGIN, origin);
   assert.equal(env.SHIKE_ECS_BETA_ORIGIN, origin);
   assert.equal(env.DEEPSEEK_API_KEY, 'fixture');

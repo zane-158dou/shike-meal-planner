@@ -14,7 +14,11 @@ const bindingNames = [
 
 export function runtimeBindings(env, origin) {
   const mode = env.SHIKE_PAYMENT_MODE || 'disabled';
-  if (!['disabled', 'sandbox'].includes(mode)) throw new Error('Invalid ECS beta payment mode');
+  if (!['disabled', 'production'].includes(mode)) throw new Error('Invalid ECS payment mode');
+  if (mode === 'production' && (origin !== betaOrigin || env.AIPAY_SITE_ORIGIN !== origin ||
+    !['AIPAY_APP_ID', 'AIPAY_SELLER_ID', 'AIPAY_PRIVATE_KEY', 'AIPAY_ALIPAY_PUBLIC_KEY'].every(name => env[name]?.trim()))) {
+    throw new Error('Missing ECS production payment configuration');
+  }
   const configured = [...new Set([...bindingNames, ...Object.keys(env).filter(name => /^(AI_|WEEKLY_)[A-Z0-9_]+$/.test(name))])];
   const bindings = Object.fromEntries(configured
     .filter(name => typeof env[name] === 'string' && env[name].trim())

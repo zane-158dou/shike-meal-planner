@@ -35,7 +35,7 @@ test('sandbox PC and H5 retain the signed web product and the fixed Plus price',
 });
 
 test('production PC and H5 sign their respective Alipay products using the same order and callbacks', async () => {
-  const origin = 'https://meal-shike.website';
+  const origin = 'https://beta.meal-shike.website';
   const production = new AlipayWeb({
     mode: 'production', appId: client.appId, merchantId: client.merchantId, origin,
     privateKey: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
