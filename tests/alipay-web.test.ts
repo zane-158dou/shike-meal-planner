@@ -12,7 +12,7 @@ const client = new AlipayWeb({
   origin: 'http://127.0.0.1:3000',
 });
 
-test('PC and H5 use the signed Alipay web product and the fixed Plus price', async () => {
+test('sandbox PC and H5 retain the signed web product and the fixed Plus price', async () => {
   const order = { id: 'shike-test-order', productId: shikePlus.id, amountMinor: shikePlus.amountMinor, currency: shikePlus.currency, expiresAt: Date.now() + 900_000 };
   assert.equal(order.amountMinor, 799);
   assert.equal(shikePlus.periodMs, 30 * 86400_000);
@@ -30,6 +30,36 @@ test('PC and H5 use the signed Alipay web product and the fixed Plus price', asy
     const signature = checkout.searchParams.get('sign')!;
     checkout.searchParams.delete('sign');
     const payload = Array.from(checkout.searchParams).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => k + '=' + v).join('&');
+    assert.equal(verify('RSA-SHA256', Buffer.from(payload), publicKey, Buffer.from(signature, 'base64')), true);
+  }
+});
+
+test('production PC and H5 sign their respective Alipay products using the same order and callbacks', async () => {
+  const origin = 'https://meal-shike.website';
+  const production = new AlipayWeb({
+    mode: 'production', appId: client.appId, merchantId: client.merchantId, origin,
+    privateKey: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
+    publicKey: publicKey.export({ format: 'pem', type: 'spki' }).toString(),
+  });
+  const order = { id: 'shike-test-order', productId: shikePlus.id, amountMinor: 799, currency: 'CNY', expiresAt: Date.now() + 900_000 };
+  for (const [device, method, product] of [
+    ['desktop', 'alipay.trade.page.pay', 'FAST_INSTANT_TRADE_PAY'],
+    ['mobile', 'alipay.trade.wap.pay', 'QUICK_WAP_WAY'],
+  ] as const) {
+    const url = new URL((await production.createCheckout(order, device)).checkoutUrl);
+    assert.equal(url.origin + url.pathname, 'https://openapi.alipay.com/gateway.do');
+    assert.equal(url.searchParams.get('method'), method);
+    assert.equal(url.searchParams.get('return_url'), origin + '/payments/result?order=' + order.id);
+    assert.equal(url.searchParams.get('notify_url'), origin + '/api/payments/webhook');
+    const biz = JSON.parse(url.searchParams.get('biz_content')!);
+    assert.equal(biz.product_code, product);
+    assert.equal(biz.total_amount, '7.99');
+    assert.equal(biz.out_trade_no, order.id);
+    assert.equal(biz.qr_pay_mode, device === 'desktop' ? '2' : undefined);
+    const signature = url.searchParams.get('sign')!;
+    url.searchParams.delete('sign');
+    url.searchParams.sort();
+    const payload = Array.from(url.searchParams, ([key, value]) => key + '=' + value).join('&');
     assert.equal(verify('RSA-SHA256', Buffer.from(payload), publicKey, Buffer.from(signature, 'base64')), true);
   }
 });
