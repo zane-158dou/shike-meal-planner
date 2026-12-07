@@ -52,6 +52,15 @@ migrate() {
     d1 migrations apply DB --local --config deployment/ecs/d1.json --persist-to /var/lib/shike
 }
 
+prune_release_images() {
+  local current="$1" previous="$2" tag
+  docker image ls shike-beta --format '{{.Tag}}' | while read -r tag; do
+    if valid_sha "$tag" && [[ $tag != "$current" && $tag != "$previous" ]]; then
+      docker image rm "shike-beta:$tag" >/dev/null || true
+    fi
+  done
+}
+
 activate() {
   local release="$1" current recovery
   valid_sha "$release" || { echo 'Invalid release hash' >&2; return 1; }
@@ -76,6 +85,7 @@ activate() {
     # Retain three offline snapshots and the previous tagged image for recovery.
     find "$base/backups" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\0' |
       sort -z -nr | tail -z -n +4 | cut -z -d ' ' -f2- | xargs -0r rm -rf --
+    prune_release_images "$release" "$(read_state previous)" || true
     echo "Active beta release: $release"
     return 0
   fi

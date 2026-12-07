@@ -1,7 +1,9 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
-COPY . .
+COPY package.json package-lock.json .npmrc ./
+COPY scripts ./scripts
 RUN npm run install:ci
+COPY . .
 RUN npm run build
 
 FROM node:24-bookworm-slim

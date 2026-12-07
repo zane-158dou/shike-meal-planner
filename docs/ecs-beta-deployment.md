@@ -5,8 +5,8 @@
 ## 发布与回滚
 
 - GitHub Actions 构建容器并应用一套全新的迁移，再验证页面资源、访客会话、历史和会员接口的登录限制、跨域写入和会话 Cookie。通过后发布目标提交到 `shike-ecs-beta-release` 分支。ECS 的 systemd timer 读取这个分支并执行部署。工作流进入 `main` 之前可从 `codex/shike-ecs-beta` 触发。
-- ECS 构建新版本后暂停 beta 入站、保存独立数据库快照并应用迁移。新版本通过主页和健康探测后恢复入站。候选启动失败时恢复升级前快照和上一版应用。Docker 负责进程退出后的重启，systemd 负责健康检查连续失败后的重启。
-- 从默认分支手动运行 **Verify and deploy Shike ECS beta**，填写此前通过该工作流的完整版本 SHA，可回滚应用版本。主动回滚沿用现有 beta 数据，跨有破坏性迁移的版本回滚需先核对兼容性。
+- ECS 构建新版本后暂停 beta 入站、保存独立数据库快照并应用迁移。新版本通过主页和健康探测后恢复入站。候选启动失败时恢复升级前快照和上一版应用。Docker 负责进程退出后的重启，systemd 负责健康检查连续失败后的重启。ECS 保留当前及上一版镜像标签，并保留最近三次离线升级快照。
+- 从默认分支手动运行 **Verify and deploy Shike ECS beta**，填写此前通过该工作流的完整版本 SHA，可回滚应用版本。主动回滚沿用现有 beta 数据，跨有破坏性迁移的版本回滚需先核对兼容性。通过 Workbench 执行 `/opt/shike-beta/release.sh rollback` 可紧急切回上一版，并暂停重新应用当时的 GitHub 目标版本。新发布会解除暂停。
 - 使用 Workbench 登录后，可通过 `cat /opt/shike-beta/current /opt/shike-beta/previous` 查看版本。使用 `systemctl status shike-beta-release.timer` 和 `journalctl -u shike-beta-release.service` 检查发布过程。
 
 ## 服务端配置
