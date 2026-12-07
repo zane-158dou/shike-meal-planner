@@ -11,9 +11,9 @@ import { getDeveloperPoolPolicy } from '../lib/ai-pool-policy.ts';
 import type { optimizeWeek } from '../lib/weekly-optimizer';
 
 let sql:DatabaseSync,failWrite='',api:typeof import('../app/api/weekly-optimization/route') & typeof import('../lib/weekly-usage') & typeof import('../lib/account-data-store') & {membership:typeof import('../app/api/membership/route').GET;save:typeof import('../app/api/history/route').POST;history:typeof import('../app/api/history/route').GET};
-const binding={prepare(q:string){return {bind(...args:SQLInputValue[]){return {
+const binding={prepare(q:string){return {bind(...args:SQLInputValue[]){const stmt=sql.prepare(q);return {
   first:()=>sql.prepare(q).get(...args)??null,all:()=>({success:true,results:sql.prepare(q).all(...args)}),
-  run:()=>failWrite && q.startsWith(failWrite)?{success:false,meta:{changes:0}}:{success:true,meta:sql.prepare(q).run(...args)},
+  run:()=>failWrite && q.startsWith(failWrite)?{success:false,meta:{changes:0}}:stmt.columns().length?{success:true,results:stmt.all(...args),meta:{}}:{success:true,results:[],meta:stmt.run(...args)},
 };}};},batch(stmts:{run():unknown}[]){sql.exec('BEGIN');try{const r=stmts.map(s=>s.run());sql.exec('COMMIT');return r;}catch(e){sql.exec('ROLLBACK');throw e;}}};
 const g=globalThis as typeof globalThis & {weeklyTestDB?:typeof binding},db=binding as unknown as D1Database;
 const files=readdirSync('drizzle').filter(s=>/^\d{4}.*\.sql$/.test(s)).sort();

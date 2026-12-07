@@ -33,7 +33,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm run install:ci
-      - run: node --test tests/ecs-runtime.test.mjs tests/ecs-payment-origin.test.ts tests/alipay-web.test.ts
+      - run: node --test tests/ecs-runtime.test.mjs tests/ecs-payment-origin.test.ts tests/ecs-erasure.test.mjs tests/account-data.test.ts tests/alipay-web.test.ts
       - run: npm run typecheck
       - name: Build and smoke-test the ECS container
         run: |

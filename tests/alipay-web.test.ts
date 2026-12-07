@@ -60,3 +60,30 @@ test('requires authentic Alipay webhook fields and the configured seller identit
   await assert.rejects(verifyNotice(signed), /Duplicate/);
   await assert.rejects(verifyNotice(notice({ ...form, seller_id:'2088000000000002' })), /Unrecognized/);
 });
+
+test('only the idempotent Alipay query retries a temporary gateway failure', async t => {
+  const response = '{"code":"40004","sub_code":"ACQ.TRADE_NOT_EXIST"}';
+  const signature = sign('RSA-SHA256', Buffer.from(response), privateKey).toString('base64');
+  const envelope = '{"alipay_trade_query_response":' + response + ',"sign":"' + signature + '"}';
+  let attempts = 0;
+  const upstream = t.mock.method(globalThis, 'fetch', async () => {
+    attempts += 1;
+    return attempts === 1 ? new Response(null, {status: 503}) : new Response(envelope);
+  });
+  assert.equal((await client.lookupOrder('shike-test-order')).status, 'missing');
+  assert.equal(attempts, 2);
+
+  upstream.mock.mockImplementation(async () => {
+    attempts += 1;
+    return new Response(null, {status: 503});
+  });
+  await assert.rejects(client.close('shike-test-order'), {code:'ALIPAY_GATEWAY_UNAVAILABLE'});
+  assert.equal(attempts, 3);
+
+  upstream.mock.mockImplementation(async () => {
+    attempts += 1;
+    return new Response(envelope.replace('ACQ.TRADE_NOT_EXIST', 'ACQ.TRADE_HAS_CLOSE'));
+  });
+  await assert.rejects(client.lookupOrder('shike-test-order'), /signature/);
+  assert.equal(attempts, 4);
+});

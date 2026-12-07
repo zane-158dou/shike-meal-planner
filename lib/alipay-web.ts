@@ -1,4 +1,5 @@
 import type { PaymentAdapter, ProviderRecord } from './payments.ts';
+import { ApiError, boundedText } from './server-helpers.ts';
 
 const gateways = {
   sandbox: 'https://openapi-sandbox.dl.alipaydev.com/gateway.do',
@@ -95,13 +96,33 @@ export class AlipayWeb {
   }
 
   private async request(method: string, biz: Record<string, unknown>): Promise<GatewayResult> {
-    const response = await fetch(this.gateway, {
-      method: 'POST', body: await this.signed(method, biz),
-      signal: AbortSignal.timeout(10_000), redirect: 'manual',
-    });
-    if (!response.ok) throw new Error('Alipay gateway unavailable');
-    const raw = await response.text();
-    if (raw.length > 128_000) throw new Error('Alipay response too large');
+
+    const query = method === 'alipay.trade.query';
+    const body = await this.signed(method, biz);
+    let remainingRetries = query ? 1 : 0;
+    let raw: string;
+    while (true) {
+      const response = await fetch(this.gateway, {
+        method: 'POST', body, signal: AbortSignal.timeout(query ? 5_000 : 10_000), redirect: 'manual',
+      }).catch(() => null);
+      if (response?.ok) {
+        const payload = await boundedText(response, 128_000).catch((error: unknown) => {
+          if (error instanceof ApiError) throw error;
+          return null;
+        });
+        if (payload !== null) {
+          raw = payload;
+          break;
+        }
+      } else if (response) {
+        await response.body?.cancel().catch(() => {});
+        if (![502, 503, 504].includes(response.status)) remainingRetries = 0;
+      }
+      if (remainingRetries === 0) {
+        throw new ApiError('支付宝网关暂不可用，请稍后重试。', 502, 'ALIPAY_GATEWAY_UNAVAILABLE');
+      }
+      remainingRetries -= 1;
+    }
     // RSA2 covers the original JSON bytes of the response object, including its escapes and whitespace.
     const fields = JSON.parse(raw) as Record<string, unknown>;
     const name = method.replaceAll('.', '_') + '_response';
