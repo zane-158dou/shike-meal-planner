@@ -24,6 +24,8 @@ test('PC and H5 use the signed Alipay web product and the fixed Plus price', asy
     assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
     assert.equal(biz.total_amount, '7.99');
     assert.equal(biz.out_trade_no, order.id);
+    assert.equal(biz.qr_pay_mode, device === 'desktop' ? '2' : undefined);
+    assert.equal(checkout.searchParams.get('return_url'), 'http://127.0.0.1:3000/payments/result?order=shike-test-order');
     assert.equal(checkout.searchParams.get('notify_url'), null);
     const signature = checkout.searchParams.get('sign')!;
     checkout.searchParams.delete('sign');
@@ -59,6 +61,14 @@ test('requires authentic Alipay webhook fields and the configured seller identit
   signed.append('total_amount', '0.01');
   await assert.rejects(verifyNotice(signed), /Duplicate/);
   await assert.rejects(verifyNotice(notice({ ...form, seller_id:'2088000000000002' })), /Unrecognized/);
+  await assert.rejects(verifyNotice(notice({ ...form, app_id:'2026000000000009' })), /Unrecognized/);
+});
+
+test('a valid signed but unknown trade state remains unresolved', async t => {
+  const payload = '{"code":"10000","out_trade_no":"shike-test-order","trade_no":"2026000000123","total_amount":"7.99"}';
+  const signature = sign('RSA-SHA256', Buffer.from(payload), privateKey).toString('base64');
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({alipay_trade_query_response: JSON.parse(payload), sign: signature})));
+  assert.deepEqual(await client.lookupOrder('shike-test-order'), {status: 'unknown'});
 });
 
 test('only the idempotent Alipay query retries a temporary gateway failure', async t => {
@@ -86,4 +96,40 @@ test('only the idempotent Alipay query retries a temporary gateway failure', asy
   });
   await assert.rejects(client.lookupOrder('shike-test-order'), /signature/);
   assert.equal(attempts, 4);
+});
+
+test('close and full refund use the signed Alipay methods and confirm the exact refund separately', async t => {
+  const orderId = 'shike-test-order';
+  const tradeId = '2026000000123';
+  const requestId = orderId + '_full';
+  let refundStatus = '';
+  const upstream = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const form = init.body as URLSearchParams;
+    const method = form.get('method')!;
+    const biz = JSON.parse(form.get('biz_content')!);
+    assert.equal(biz.out_trade_no, orderId);
+    let result = { code: '10000' } as Record<string, unknown>;
+    switch (method) {
+      case 'alipay.trade.close': break;
+      case 'alipay.trade.refund':
+        assert.deepEqual(biz, { out_trade_no: orderId, trade_no: tradeId, out_request_no: requestId, refund_amount: '7.99' });
+        result.fund_change = 'N';
+        break;
+      case 'alipay.trade.fastpay.refund.query':
+        assert.deepEqual(biz, { out_trade_no: orderId, trade_no: tradeId, out_request_no: requestId });
+        result = { ...result, ...biz, refund_amount: '7.99', refund_status: refundStatus };
+        break;
+      default: assert.fail('Unexpected Alipay method');
+    }
+    const payload = JSON.stringify(result);
+    const signature = sign('RSA-SHA256', Buffer.from(payload), privateKey).toString('base64');
+    return new Response(`{"${method.replaceAll('.', '_')}_response":${payload},"sign":"${signature}"}`);
+  });
+  await client.close(orderId);
+  await client.refund(orderId, tradeId, 799);
+  assert.equal(await client.fullRefundConfirmed(orderId, tradeId, 799), false);
+  refundStatus = 'REFUND_SUCCESS';
+  assert.equal(await client.fullRefundConfirmed(orderId, tradeId, 799), true);
+  assert.equal(await client.fullRefundConfirmed(orderId, tradeId, 1), false);
+  assert.equal(upstream.mock.callCount(), 5);
 });

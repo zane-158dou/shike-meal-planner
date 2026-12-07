@@ -13,6 +13,7 @@ export interface ProviderRecord {
   // Adapter may normalize only fully captured / fully refunded transactions to these states.
   status: 'pending' | 'paid' | 'refunded' | 'closed'; paidAt: number | null;
 }
+export type ProviderLookup = ProviderRecord | { status: 'missing' } | { status: 'unknown' };
 export interface PaymentAdapter {
   readonly provider: string; readonly merchantId: string; readonly appId: string;
   // Idempotent checkout creation for a persisted server-priced order; never evidence of payment.
@@ -21,7 +22,7 @@ export interface PaymentAdapter {
   // throw on any failure. Signed payload is a reference only, never authority for status.
   verifyNotification(raw: Uint8Array, headers: Headers): Promise<Notice>;
   // Independently query authenticated provider API using local order reference, not callback data/URLs.
-  lookupOrder(localOrderId: string): Promise<ProviderRecord | { status: 'missing' }>;
+  lookupOrder(localOrderId: string): Promise<ProviderLookup>;
 }
 
 // Internal operator contract, not an Alipay wire format. No implementation is registered.
@@ -101,8 +102,8 @@ export async function settleNotification(db: D1Database, adapter: PaymentAdapter
 }
 
 export async function settleProviderOrder(db: D1Database, adapter: Pick<PaymentAdapter, 'provider' | 'appId' | 'merchantId'>,
-  catalog: readonly PaymentProduct[], o: Order, r: ProviderRecord | { status: 'missing' }, notice?: Notice) {
-  if (r.status === 'missing') return 'pending';
+  catalog: readonly PaymentProduct[], o: Order, r: ProviderLookup, notice?: Notice) {
+  if (r.status === 'missing' || r.status === 'unknown') return 'pending';
   const p = productFor(catalog, o.product_id);
   if (r.appId !== adapter.appId || r.merchantId !== adapter.merchantId || r.orderId !== o.id || !ref(r.transactionId) ||
       (notice && r.transactionId !== notice.transactionId) || (o.transaction_id !== null && o.transaction_id !== r.transactionId) ||
@@ -131,15 +132,26 @@ export async function settleProviderOrder(db: D1Database, adapter: Pick<PaymentA
       ON CONFLICT(account_id) DO UPDATE SET tier=excluded.tier,status='active',starts_at=excluded.starts_at,
       ends_at=excluded.ends_at,source_order_id=excluded.source_order_id,updated_at=excluded.updated_at
       WHERE ${canReplaceSubscription}`).bind(p.tier, now, now+p.periodMs, now, ...keys, paidAt, paidAt, now));
+    // A verified paid response can arrive after a concurrent query has already committed
+    // TRADE_CLOSED. That transaction was captured and refunded. It cannot grant access now.
     statements.push(db.prepare(`UPDATE payment_orders SET transaction_id=?, updated_at=?, status=CASE
+      WHEN status='cancelled' THEN 'refunded'
       WHEN EXISTS (SELECT 1 FROM subscriptions WHERE account_id=payment_orders.account_id AND source_order_id=payment_orders.id AND status='active')
-      THEN 'paid' WHEN ? IS NOT NULL AND expires_at<=? THEN 'expired' ELSE 'failed' END WHERE ${eligible} AND status='pending'`).bind(r.transactionId, now, paidAt, paidAt, ...keys));
+      THEN 'paid' WHEN ? IS NOT NULL AND expires_at<=? THEN 'expired' ELSE 'failed' END
+      WHERE ${eligible} AND (status='pending' OR (status='cancelled' AND transaction_id=? AND EXISTS (
+        SELECT 1 FROM payment_events e WHERE e.provider=payment_orders.provider AND e.order_id=payment_orders.id AND e.kind='closed'
+      )))`).bind(r.transactionId, now, paidAt, paidAt, ...keys, r.transactionId));
   } else {
     statements.push(db.prepare(`UPDATE subscriptions SET status='cancelled',updated_at=?
       WHERE account_id=? AND source_order_id=? AND status='active' AND EXISTS (SELECT 1 FROM payment_orders WHERE ${eligible} AND status='paid')`)
       .bind(now, o.account_id, o.id, ...keys));
-    statements.push(db.prepare(`UPDATE payment_orders SET transaction_id=?,updated_at=?,status='refunded'
-      WHERE ${eligible} AND status IN ('pending','failed','expired','paid')`).bind(r.transactionId, now, ...keys));
+    // TRADE_CLOSED can be an unpaid close or a full refund. Check the latest local
+    // capture status in the transaction, since another request might just have recorded it.
+    statements.push(db.prepare(`UPDATE payment_orders SET transaction_id=?,updated_at=?,status=CASE
+      WHEN ?='refunded' OR status='paid' OR (status IN ('failed','expired') AND transaction_id IS NOT NULL)
+      THEN 'refunded' ELSE 'cancelled' END
+      WHERE ${eligible} AND (status IN ('pending','failed','expired','paid') OR (status='cancelled' AND ?='refunded'))`)
+      .bind(r.transactionId, now, r.status, ...keys, r.status));
   }
   statements.push(db.prepare(`INSERT INTO payment_events(provider,event_id,order_id,kind,created_at)
     SELECT ?,?,id,?,? FROM payment_orders WHERE id=? AND provider=? AND transaction_id=?

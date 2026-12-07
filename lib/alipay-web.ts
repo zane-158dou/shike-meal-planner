@@ -1,4 +1,4 @@
-import type { PaymentAdapter, ProviderRecord } from './payments.ts';
+import type { PaymentAdapter, ProviderLookup } from './payments.ts';
 import { ApiError, boundedText } from './server-helpers.ts';
 
 const gateways = {
@@ -163,7 +163,7 @@ export class AlipayWeb {
     return { ...reference, kind, paidAt } as const;
   }
 
-  async lookupOrder(orderId: string): Promise<ProviderRecord | { status: 'missing' }> {
+  async lookupOrder(orderId: string): Promise<ProviderLookup> {
     const r = await this.request('alipay.trade.query', { out_trade_no: orderId });
     if (r.code !== '10000') {
       if (r.sub_code === 'ACQ.TRADE_NOT_EXIST') return { status: 'missing' } as const;
@@ -177,7 +177,7 @@ export class AlipayWeb {
       amountMinor: cents(r.total_amount), currency: 'CNY' };
     if (r.trade_status === 'WAIT_BUYER_PAY') return { ...base, status: 'pending', paidAt: null } as const;
     if (r.trade_status === 'TRADE_CLOSED') return { ...base, status: 'closed', paidAt: null } as const;
-    if (r.trade_status !== 'TRADE_SUCCESS' && r.trade_status !== 'TRADE_FINISHED') throw new Error('Unknown Alipay trade state');
+    if (r.trade_status !== 'TRADE_SUCCESS' && r.trade_status !== 'TRADE_FINISHED') return { status: 'unknown' };
     // The optional send_pay_date is seller credit time. A verified paid query need not include payment time.
     return { ...base, status: 'paid', paidAt: null } as const;
   }

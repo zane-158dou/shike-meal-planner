@@ -41,8 +41,13 @@ export async function alipayFor(request: Request) {
   return alipay;
 }
 
-export async function refreshAlipayOrder(db: D1Database, alipay: AlipayWeb, order: Order) {
-  if (!['pending', 'paid'].includes(order.status)) return order;
+export function hasCapturePendingReview(order: Order) {
+  return order.transaction_id !== null && (order.status === 'failed' || order.status === 'expired');
+}
+
+export async function refreshAlipayOrder(db: D1Database,
+  alipay: Pick<AlipayWeb, 'provider' | 'appId' | 'merchantId' | 'lookupOrder' | 'close'>, order: Order) {
+  if (order.status !== 'pending' && order.status !== 'paid' && !hasCapturePendingReview(order)) return order;
   let result = await alipay.lookupOrder(order.id);
   if (order.status === 'pending' && order.expires_at <= Date.now() &&
       (result.status === 'pending' || result.status === 'missing')) {

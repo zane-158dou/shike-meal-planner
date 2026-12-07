@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
-import { createPendingOrder, paymentCatalog, settleNotification, type ProviderRecord, type PaymentAdapter } from '../lib/payments.ts';
+import { createPendingOrder, paymentCatalog, reservePlusOrder, settleNotification, shikePlus, type Order, type ProviderRecord, type PaymentAdapter } from '../lib/payments.ts';
+import { refreshAlipayOrder } from '../lib/payment-service.ts';
 import { POST as orders } from '../app/api/payments/orders/route.ts';
 import { POST as webhook } from '../app/api/payments/webhook/route.ts';
 
@@ -103,9 +104,58 @@ test('a delayed signed lookup can grant once without using optional seller payou
   assert.equal(f.sub()!.status,'cancelled');
 });
 
+test('an unpaid Alipay close cancels the order without recording a refund or granting Plus', async t => {
+  const f = fixture(t);
+  const order = await f.create();
+  f.record.status = 'closed';
+  assert.equal(await f.settle(), 'recorded');
+  assert.equal(f.order().status, 'cancelled');
+  assert.equal(f.sub(), undefined);
+  assert.equal(f.sql.prepare('SELECT kind FROM payment_events').get()?.kind, 'closed');
+  assert.equal(await f.settle(), 'ignored');
+
+  f.notice.eventId = 'confirmed-refund';
+  f.record.status = 'refunded';
+  await f.settle();
+  assert.equal(f.order(order.id).status, 'refunded');
+});
+
+test('historical paid evidence after a verified close records a refund without issuing Plus', async t => {
+  const f = fixture(t);
+  await f.create();
+  f.record.status = 'closed';
+  await f.settle();
+  assert.equal(f.order().status, 'cancelled');
+
+  f.notice.eventId = 'delayed-paid';
+  f.record.status = 'paid';
+  await f.settle();
+  assert.equal(f.order().status, 'refunded');
+  assert.equal(f.sub(), undefined);
+});
+
+test('owner refresh clears a captured but unfulfilled order once Alipay confirms its refund', async t => {
+  const f = fixture(t);
+  const order = await reservePlusOrder(f.db, f.adapter.provider, 'a');
+  assert.ok(order);
+  f.sql.prepare("UPDATE payment_orders SET status='expired',transaction_id=? WHERE id=?").run('txn', order.id);
+  assert.equal(await reservePlusOrder(f.db, f.adapter.provider, 'a'), undefined);
+  const lookupOrder = async () => ({
+    ...f.record, orderId: order.id, transactionId: 'txn', productId: shikePlus.id,
+    amountMinor: shikePlus.amountMinor, status: 'closed' as const,
+  });
+  const alipay = { provider: f.adapter.provider, appId: f.adapter.appId, merchantId: f.adapter.merchantId, lookupOrder,
+    close: async () => assert.fail('Captured orders must not be closed again') };
+  const result = await refreshAlipayOrder(f.db, alipay, f.order(order.id) as Order);
+  assert.equal(result.status, 'refunded');
+  assert.equal(f.sub(), undefined);
+  const next = await reservePlusOrder(f.db, f.adapter.provider, 'a');
+  assert.ok(next);
+  assert.notEqual(next.id, order.id);
+});
+
 test('simultaneous checkout requests reuse a pending order and honor active membership', async t => {
   const f=fixture(t);
-  const {reservePlusOrder}=await import('../lib/payments.ts');
   const [first,second]=await Promise.all([reservePlusOrder(f.db,'alipay-vibe-sandbox','a'),reservePlusOrder(f.db,'alipay-vibe-sandbox','a')]);
   assert.ok(first);
   assert.equal(first.id,second?.id);
