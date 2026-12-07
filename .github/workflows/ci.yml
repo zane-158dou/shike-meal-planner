@@ -42,7 +42,7 @@ jobs:
         run: npx --no-install drizzle-kit check
       - name: Build production Worker
         run: npm run build
-      - name: Guest procurement browser smoke (temporary local D1 only)
+      - name: Onboarding and product browser smoke (temporary local D1 only)
         shell: bash
         env:
           WRANGLER_SEND_METRICS: 'false'
@@ -59,6 +59,14 @@ jobs:
             curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:18763/api/config > /dev/null
           }
           trap 'kill "$worker" 2>/dev/null || true' EXIT
+          start_worker
+          SHIKE_BROWSER_CHANNEL=chrome SHIKE_E2E_URL=http://127.0.0.1:18763 "$RUNNER_TEMP/my-e2e/bin/python" tests/onboarding-browser.py
+          kill "$worker"
+          wait "$worker" || true
+          # Exercise the rollback switch with the original, unchanged product suites.
+          NEXT_PUBLIC_SHIKE_ONBOARDING_WELCOME=0 NEXT_PUBLIC_SHIKE_ONBOARDING_TOURS=0 \
+            NEXT_PUBLIC_SHIKE_ONBOARDING_CHECKLIST=0 NEXT_PUBLIC_SHIKE_ONBOARDING_HELP=0 \
+            NEXT_PUBLIC_SHIKE_ONBOARDING_PLUS=0 npm run build
           start_worker
           SHIKE_BROWSER_CHANNEL=chrome SHIKE_E2E_URL=http://127.0.0.1:18763 "$RUNNER_TEMP/my-e2e/bin/python" tests/mobile-meal-flow-browser.py
           SHIKE_BROWSER_CHANNEL=chrome SHIKE_E2E_URL=http://127.0.0.1:18763 "$RUNNER_TEMP/my-e2e/bin/python" tests/i18n-browser.py

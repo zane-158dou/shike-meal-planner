@@ -5,6 +5,7 @@ import { constraintSchema, preferencesSchema, trainingSessionsSchema } from './f
 import { buildFitnessPlan, validateFitnessProfile } from './fitness';
 import type { DietaryProfile, NutritionSnapshot, ProfileData } from './profile-types';
 import { ApiError } from './server-helpers';
+import { tryOnboardingTask } from './onboarding-store';
 
 const terms = z.array(z.string().trim().min(1).max(40)).max(20);
 const dietarySchema = z.object({
@@ -124,7 +125,9 @@ export async function putProfile(id:string, raw:unknown, expected:string|null=nu
       const write=db.prepare(`INSERT INTO account_profiles(account_id,fitness_defaults,updated_at) SELECT ?,?,? ${guard}
         ON CONFLICT(account_id) DO UPDATE SET fitness_defaults=excluded.fitness_defaults,updated_at=${nextTime}`)
         .bind(id,JSON.stringify(patch.fitnessDefaults??{}),now,expected,expected,id);
-      return finish(db,id,[write],true);
+      const profile = await finish(db,id,[write],true);
+      if (patch.fitnessDefaults) await tryOnboardingTask(id, 'profile_completed');
+      return profile;
     }
     if ('mapMode' in patch) {
       if (!expected) throw new ApiError('需要档案版本。', 409, 'PROFILE_VERSION_CONFLICT');
@@ -157,6 +160,8 @@ export async function putProfile(id:string, raw:unknown, expected:string|null=nu
         SELECT ?,?,?,?,?,? WHERE changes()=1 AND ? IS NOT (SELECT input FROM nutrition_snapshots WHERE account_id=? ORDER BY seq DESC LIMIT 1)`)
         .bind(crypto.randomUUID(),id,now,'mifflin-shike-v1',input,JSON.stringify({...patch.result,confirmedCivilDate,confirmationZone:zone??undefined}),input,id));
     }
-    return finish(db,id,writes,expected!==null);
+    const profile = await finish(db,id,writes,expected!==null);
+    if (patch.dietary || patch.input) await tryOnboardingTask(id, 'profile_completed');
+    return profile;
   });
 }

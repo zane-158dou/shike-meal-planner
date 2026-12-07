@@ -9,7 +9,8 @@ import { constraintSchema, mealName, preferencesSchema } from './fitness-plannin
 import { fitWithSaved } from './profile-planning';
 import { allowed } from './profile-policy-server';
 import type { DietaryProfile } from './profile-types';
-import { calculateRecipe, macroMap, withinTolerance } from './nutrition-engine';
+import { calculateRecipe, macroKeys, macroMap, withinTolerance } from './nutrition-engine';
+import { tryOnboardingTask } from './onboarding-store';
 
 const invalid = (s='餐单数据无效。'):never => {throw new ApiError(s);};
 const conflict = ():never => {throw new ApiError('版本冲突，请刷新后重试。',409,'HISTORY_CONFLICT');};
@@ -94,6 +95,38 @@ async function version(db:D1Database,a:string,id:string,n?:number){
   const row=await db.prepare(`SELECT version,snapshot FROM meal_versions WHERE account_id=? AND plan_id=? ${n===undefined?'ORDER BY version DESC LIMIT 1':'AND version=?'}`).bind(a,id,...n===undefined?[]:[n]).first<{version:number;snapshot:string}>();
   return row?{version:row.version,entry:JSON.parse(row.snapshot) as Envelope}:null;
 }
+
+const calculatedValue = z.number().finite().nonnegative();
+const macroValues = z.object({kcal:calculatedValue, protein:calculatedValue, carbs:calculatedValue, fat:calculatedValue});
+const maybeValue = calculatedValue.nullable();
+const effectiveReport = z.object({
+  databaseVersion: text(100), status: text(40), coverage: z.number().finite().min(0).max(1),
+  target: macros, before: macroValues, after: macroValues,
+  perServing: z.object({kcal:maybeValue, protein:maybeValue, carbs:maybeValue, fat:maybeValue}),
+  ingredients: z.array(z.object({originalName: text(80), unit: text(20), quantity, originalQuantity: quantity})).min(1).max(50),
+  warnings: z.array(z.string()),
+});
+
+/** A report must apply to a recipe in this exact persisted version and contain calculated values. */
+export async function hasHistoryNutrition(accountId:string, planId:string, n:number) {
+  const db = await cloudDb();
+  const data = (await version(db,accountId,planId,n))?.entry?.data;
+  if (data?.mode !== 'fitness' || !Array.isArray(data.slots)) return false;
+  const reports = data.reports;
+  const plan = fitness.safeParse(data.fitnessPlan);
+  if (!plan.success || !reports || typeof reports !== 'object' || Array.isArray(reports)) return false;
+  return data.slots.some(slot => {
+    const recipe = slot?.recipe;
+    if (!recipe || typeof recipe.id !== 'string' || !Object.hasOwn(reports, recipe.id)) return false;
+    const target = plan.data.days.find(day => day.day === slot.day)?.meals.find(meal => meal.meal === slot.meal)?.target;
+    const report = effectiveReport.safeParse(reports[recipe.id]);
+    return report.success && !!target && macroKeys.every(key => target[key] === report.data.target[key]) &&
+      Object.values(report.data.perServing).some(value => value !== null) &&
+      Array.isArray(recipe.ingredients) && recipe.ingredients.length === report.data.ingredients.length &&
+      report.data.ingredients.every((item,i) => item.originalName === recipe.ingredients[i]?.name &&
+        item.unit === recipe.ingredients[i].unit && item.quantity === recipe.ingredients[i].quantity);
+  });
+}
 async function replay(db:D1Database,a:string,id:string,n:number,r:string){const old=await version(db,a,id,n);if(old&&old.entry.receipt!==r) conflict();return old?{id,version:n}:null;}
 async function commit(db:D1Database,a:string,id:string,expected:number,e:Envelope,policy?:Policy,weeklyAdmission=false){
   const now=new Date().toISOString(),n=expected+1;
@@ -104,7 +137,20 @@ async function commit(db:D1Database,a:string,id:string,expected:number,e:Envelop
   // changes() refers to the immediately preceding statement in this atomic D1 batch.
   const res=await db.batch([write,db.prepare('INSERT INTO meal_versions (account_id,plan_id,version,snapshot,created_at) SELECT ?,?,?,?,? WHERE changes()=1').bind(a,id,n,JSON.stringify(e),now)]);
   if(!res.every(x=>x.success)) throw new Error('history transaction failed');
-  if(res[0].meta.changes===1) return {id,version:n};
+  if(res[0].meta.changes===1) {
+    if (policy && e.data.shopping.some(item => item.quantity > 0) &&
+        e.data.provenance !== 'imported' && e.data.provenance !== 'copied') {
+      try {
+        // A later edit of a copied/imported plan must not grant the original-list milestone.
+        const first = expected ? await db.prepare(`SELECT json_extract(snapshot,'$.data.provenance') AS provenance
+          FROM meal_versions WHERE account_id=? AND plan_id=? AND version=1`).bind(a,id).first<{provenance:string|null}>() : null;
+        if (!expected || ['manual','billed','unverified'].includes(first?.provenance ?? '')) {
+          await tryOnboardingTask(a, 'first_shopping_list');
+        }
+      } catch { console.warn('Onboarding shopping milestone could not verify history provenance.'); }
+    }
+    return {id,version:n};
+  }
   if(weeklyAdmission)await requireWeeklyPlus(db,a);
   return (await replay(db,a,id,n,e.receipt))??conflict();
 }

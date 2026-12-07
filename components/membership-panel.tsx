@@ -44,7 +44,7 @@ function Quota({data,locale}:{data:Membership;locale:Locale}){
     {ai.developer?.limitReason&&<p role="status">{copy.limitReason[ai.developer.limitReason]}</p>}
   </div>;
 }
-export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{accountId:string;isCurrent:()=>boolean;onExpired:()=>void;compact?:boolean}) {
+export function MembershipPanel({accountId,isCurrent,onExpired,compact=false,hint}:{accountId:string;isCurrent:()=>boolean;onExpired:()=>void;compact?:boolean;hint?:(data:Membership)=>React.ReactNode}) {
   const {locale}=useI18n();
   const copy=membershipCopy[locale];
   const [state,setState] = useState<State>({kind:'loading'});
@@ -87,7 +87,7 @@ export function MembershipPanel({accountId,isCurrent,onExpired,compact=false}:{a
     void load();
     return ()=>{controller.abort();clearTimeout(timer);};
   },[accountId,attempt,plannerScope]);
-  if(compact)return state.kind==='ready'?<Quota data={state.data} locale={locale}/>:<p role="status">{state.kind==='loading'?copy.quotaLoading:<>{copy.quotaUnavailable}<button type="button" className="text-link" onClick={()=>retry(n=>n+1)}>{copy.quotaRetry}</button></>}</p>;
+  if(compact)return state.kind==='ready'?<><Quota data={state.data} locale={locale}/>{hint?.(state.data)}</>:<p role="status">{state.kind==='loading'?copy.quotaLoading:<>{copy.quotaUnavailable}<button type="button" className="text-link" onClick={()=>retry(n=>n+1)}>{copy.quotaRetry}</button></>}</p>;
   if(state.kind!=='ready')return <section className={s.card}><h3>{copy.title}</h3><p role="status">{state.kind==='loading'?copy.loading:copy.notices[state.notice]}</p>{state.kind==='notice'&&<button type="button" className="secondary" onClick={()=>{setState({kind:'loading'});retry(n=>n+1);}}>{copy.retry}</button>}</section>;
   const {tier:level,status,source,validUntil,quota,plans,isDeveloper,ai}=state.data;
   const developer=isDeveloper ? ai.developer : null;

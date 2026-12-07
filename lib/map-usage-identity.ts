@@ -16,7 +16,7 @@ export async function mapIdentity(request: Request) {
   const key = await crypto.subtle.importKey('raw',utf8.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
   const bytes = (scope: string, value: string) => utf8.encode(JSON.stringify(['map-usage-v1',scope,value]));
   const sign = async (scope: string, value: string) => hex(await crypto.subtle.sign('HMAC',key,bytes(scope,value)));
-  if (account) return { principal: await sign('account',account.id), network:null, setCookie:null };
+  if (account) return { principal: await sign('account',account.id), network:null, setCookie:null, accountId:account.id };
   const now = Math.floor(Date.now()/1000);
   const matches = cookies.filter(c => c.startsWith(guestCookie+'='));
   const parts = matches.length === 1 && /^([0-9a-f-]{36})\.(\d{10})\.([a-f0-9]{64})$/.exec(matches[0].slice(guestCookie.length+1));
@@ -31,5 +31,5 @@ export async function mapIdentity(request: Request) {
   }
   // Trust connecting-IP only on original Cloudflare ingress Requests. Other runtimes share a bucket.
   const ip = ('cf' in request && request.cf && request.headers.get('cf-connecting-ip')) || 'unknown';
-  return {principal:await sign('guest',id),network:await sign('network',String(ip)),setCookie};
+  return {principal:await sign('guest',id),network:await sign('network',String(ip)),setCookie,accountId:null};
 }

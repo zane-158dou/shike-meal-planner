@@ -1,4 +1,42 @@
 {
+  "onboarding": {
+    "step":"Step {step} of {total}","back":"Back","next":"Next","done":"Done","start":"Get Started","finishWelcome":"Start My Shike Journey","skipWelcome":"Skip Welcome","skipGoals":"Skip Goals","skipTour":"Skip This Tour","exitTour":"Exit Tours",
+    "intro":{
+      "welcome":{"title":"Eat Better, Starting Today","body":"Your AI-powered personal meal planning and grocery assistant."},
+      "fitness":{"title":"Understand Your Body","body":"Use your body data, exercise habits, and fitness goals to build a personal nutrition plan.","alt":"Shike fitness profile and nutrition controls"},
+      "planner":{"title":"Let AI Plan Your Meals","body":"Build a meal plan around your preferences, nutrition goals, and budget.","alt":"Shike meal planning workspace"},
+      "shopping":{"title":"From Recipe to Table","body":"Combine recipe ingredients into one grocery list and find nearby stores.","alt":"Shike grocery list and shopping navigation"}
+    },
+    "goalLabel":"Getting Started","goalTitle":"What Would You Like Shike to Help You With?","goalBody":"Choose one or more goals. This changes your guide, not your profile or plan settings.","primaryGoal":"Main Goal","saveGoal":"Save and Continue",
+    "goals":{"fitness":"Fitness and Weight Management","healthy":"Healthy Eating","budget":"Save on Food Expenses","daily":"Everyday Meal Planning","explore":"Explore Shike"},
+    "checklist":"Start Your Shike Journey","progress":"{done} of {total} tasks completed","allDone":"You’ve finished the applicable tasks in your guide.","continue":"Continue","skipTask":"Skip Task","continueJourney":"Continue Your Guide","expand":"Expand Checklist","collapse":"Collapse Checklist","dismissChecklist":"Dismiss Checklist",
+    "tasks":{"profile_completed":"Complete Your Dietary Profile","first_plan_generated":"Generate Your First AI Meal Plan","nutrition_viewed":"View Nutrition Analysis","first_shopping_list":"Create Your First Grocery List","first_store_search":"Find Nearby Stores","first_meal_logged":"Log Your First Meal"},
+    "status":{"not_started":"Not started","in_progress":"In progress","completed":"Completed","skipped":"Skipped","not_applicable":"Not applicable"},
+    "unavailable":{"profile_completed":"Optional for guests. Sign in to save a dietary profile.","first_plan_generated":"Optional until an AI service is configured.","first_store_search":"Optional when nearby search is unavailable for your selected provider or region.","first_meal_logged":"Optional for guests. Sign in to save meal logs."},
+    "tours":{
+      "fitness":{"title":"Your Fitness Profile","body":"Start with the details needed to calculate your targets, such as height, weight, age, and fitness goal."},
+      "training":{"title":"Training and Dietary Needs","body":"Continue through the profile to review activity, training frequency and intensity, and dietary restrictions. Only provide information required for the calculation."},
+      "fitnessSave":{"title":"Saving Your Profile","body":"Sign in and opt in to save your fitness inputs automatically. You can review or withdraw that setting later."},
+      "targets":{"title":"Your Nutrition Targets","body":"After validating your inputs, review energy and macro targets before you choose whether to generate a plan."},
+      "preferences":{"title":"Meal Planning Preferences","body":"Open preferences to choose the number of days, people, meal times, and foods to avoid. Your settings stay unchanged until you edit them."},
+      "budget":{"title":"Your Food Budget","body":"Open meal planning preferences and enter an optional budget. Leave it at zero if you don’t want a limit."},
+      "planner":{"title":"AI Meal Planning","body":"Start with a one-day plan if you want a quick first result. Adjust days and meal times in preferences; describe your needs in the prompt."},
+      "plannerAction":{"title":"Generate When You’re Ready","body":"Only your click on the AI button sends a request. You can also choose local recipes without using AI. Valid results appear in Today."},
+      "recipes":{"title":"Your Planned Recipes","body":"Open any meal to review servings, ingredients, and instructions. The grocery list follows the current plan."},
+      "nutrition":{"title":"Nutrition Analysis","body":"Review energy, protein, carbohydrates, and fat by meal and compare them with the targets in your fitness plan."},
+      "shopping":{"title":"Your Grocery List","body":"Similar ingredients are combined from your recipes. Add items with the amount you need, or mark items already on hand or purchased."},
+      "shoppingExport":{"title":"Take Your List Shopping","body":"Copy or download the list, or open the store finder. Signed-in users can revisit a saved plan and its list from history."},
+      "stores":{"title":"Nearby Stores and Navigation","body":"Choose a shopping location manually or explicitly request your current location. The provider can be selected automatically or changed to Amap or Google Maps where available."},
+      "storeSearch":{"title":"Search for a Store","body":"Run a search after choosing a location, then open directions from a real result. If live search is unavailable, try provider links or change the location or provider."},
+      "logging":{"title":"Daily Meal Logging","body":"Select a planned meal or enter one manually. Record what you actually ate and adjust the quantities before confirming."},
+      "loggingSave":{"title":"Save Actual Intake","body":"Save the confirmed entry. Where food data supports it, Shike recalculates actual nutrition and compares it with your daily targets."},
+      "insights":{"title":"Diet Insights","body":"Review logged intake, recent patterns, and differences from your targets. Advanced analysis depends on eligibility and enough real records."}
+    },
+    "missing":{"fitness":"Open the fitness planner after your account and settings finish loading.","targets":"Complete the required fitness inputs and choose to review your nutrition targets first.","preferences":"Open the regular meal planner to review its preferences.","budget":"Open advanced weekly optimization with eligible Plus access to view the weekly cost controls.","planner":"Open the meal planner. AI generation also requires a configured service.","recipes":"Create or open a meal plan to see its recipes.","nutrition":"Create or restore a fitness meal plan with nutrition reports, then open its nutrition section.","shopping":"Open your grocery list to review the ingredients.","stores":"Choose a region with a map provider or use the available local directory.","logging":"Sign in to save actual meal logs.","insights":"Sign in and save actual meal logs to build your insights."},
+    "help":"Help and Getting Started","restart":"Restart Onboarding","editGoal":"Change Your Main Goal","reopen":"Reopen Checklist","faqTitle":"Frequently Asked Questions","faq":"Replaying a guide does not change your plans, account, or usage allowance. The tour does not run AI or search maps for you.","syncFailed":"Your guide could not sync. You can still use Shike.",
+    "helpTours":{"fitness":"Set Up Your Fitness Profile","planner":"Create an AI Meal Plan","nutrition":"Understand Nutrition Analysis","shopping":"Manage Your Grocery List","stores":"Find Nearby Stores","logging":"Log Your Daily Meals","insights":"Explore Diet Insights"},
+    "plus":{"title":"Explore 7-Day Meal Planning","body":"Plan a week around your nutrition targets and food budget with advanced weekly optimization.","open":"Explore Plus Benefits","dismiss":"Dismiss Plus Hint"}
+  },
   "common": {"language":"Language","retry":"Try again","skip":"Skip to main content","home":"Shike home","brand":"SHIKE","cancel":"Cancel","save":"Save","close":"Close"},
   "navigation": {"primary":"Main Navigation","mobile":"Mobile Navigation","plan":"Today","planner":"Plan","shopping":"Shop","records":"Log","mine":"You","plannerTools":"Planning Tools","shoppingTools":"Shopping Tools","recordsTools":"Log and Insights","routine":"Meal Planning","fit":"Fitness Meals","recipes":"Recipe Library","list":"Shopping List","map":"Nearby Stores","dietLog":"Food Log","insights":"Nutrition Insights"},
   "authentication": {"expired":"Your session expired. Sign in again to continue."},

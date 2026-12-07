@@ -2,6 +2,7 @@ import { cloudAccount, cloudBody, cloudDb } from '@/lib/cloud-boundary';
 import { logDate, logMutation } from '@/lib/diet-log';
 import { listDietLogs, mutateDietLog } from '@/lib/diet-log-store';
 import { ApiError, errorResponse, jsonResponse } from '@/lib/server-helpers';
+import { tryOnboardingTask } from '@/lib/onboarding-store';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
   try{
@@ -23,6 +24,8 @@ export async function POST(request:Request){
     if(!Number.isInteger(offset)||offset < -840||offset > 720)throw new ApiError('时区偏移不正确。',400,'INVALID_DIET_LOG');
     const today=new Date(Date.now()-offset*60_000).toISOString().slice(0,10);
     if(input.data.action==='save'&&input.data.date>today)throw new ApiError('不能提前记录尚未发生的餐食。',400,'FUTURE_DIET_LOG');
-    return jsonResponse(await mutateDietLog(await cloudDb(),account.id,input.data));
+    const saved = await mutateDietLog(await cloudDb(),account.id,input.data);
+    if (saved.record?.payload.status === 'consumed') await tryOnboardingTask(account.id, 'first_meal_logged');
+    return jsonResponse(saved);
   }catch(e){return errorResponse(e);}
 }

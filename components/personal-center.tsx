@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, BookOpen, Gauge, Leaf, Pencil, ShieldCheck, Utensils } from 'lucide-react';
 import {MembershipPanel} from './membership-panel';
+import { onboardingMilestone } from './onboarding-client';
 import {MemoryControls} from './memory-controls';
 import {PrivacyControls} from './privacy-controls';
 import { sports, validateFitnessProfile, type FitnessProfile } from '../lib/fitness';
@@ -104,8 +105,9 @@ export function PersonalCenter({member,profile,isCurrent,onProfileChange,onExpir
   const {tr,date}=useProfileText();
   const [tab,setTab]=useState(0);const [editing,setEditing]=useState(false);const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');const [error,setError]=useState('');const active=useRef<AbortController|null>(null);
   useEffect(()=>()=>active.current?.abort(),[]);
+  const refreshOnboarding = () => onboardingMilestone(member.id,'profile_completed');
   async function request(patch?:Patch){if(active.current)return;const ctrl=new AbortController();active.current=ctrl;setBusy(true);setMessage('');setError('');try{
-    const res=await fetch('/api/profile',{method:patch?'PUT':'GET',credentials:'same-origin',cache:'no-store',headers:{'X-Shike-Expected-Account':member.id,...(patch?{'Content-Type':'application/json','X-Shike-Time-Zone':Intl.DateTimeFormat().resolvedOptions().timeZone,'X-Shike-Profile-Version':profile?.updatedAt??'empty'}:{})},...(patch?{body:JSON.stringify(patch)}:{}),signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(20000)])});if(!isCurrent()||ctrl.signal.aborted)return;if(res.status===401){onExpired();return;}const data=await res.json() as (ProfileData & {error?:unknown})|null;if(!isCurrent()||ctrl.signal.aborted)return;if(!res.ok)throw Error(typeof data?.error==='string'?data.error:'档案请求失败。');if(!data||!Array.isArray(data.history)||typeof data.nickname!=='string')throw Error('未收到有效档案。');onProfileChange(data);setMessage(patch?'档案已保存。':'档案已重新读取。');setEditing(false);
+    const res=await fetch('/api/profile',{method:patch?'PUT':'GET',credentials:'same-origin',cache:'no-store',headers:{'X-Shike-Expected-Account':member.id,...(patch?{'Content-Type':'application/json','X-Shike-Time-Zone':Intl.DateTimeFormat().resolvedOptions().timeZone,'X-Shike-Profile-Version':profile?.updatedAt??'empty'}:{})},...(patch?{body:JSON.stringify(patch)}:{}),signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(20000)])});if(!isCurrent()||ctrl.signal.aborted)return;if(res.status===401){onExpired();return;}const data=await res.json() as (ProfileData & {error?:unknown})|null;if(!isCurrent()||ctrl.signal.aborted)return;if(!res.ok)throw Error(typeof data?.error==='string'?data.error:'档案请求失败。');if(!data||!Array.isArray(data.history)||typeof data.nickname!=='string')throw Error('未收到有效档案。');onProfileChange(data);if(patch)refreshOnboarding();setMessage(patch?'档案已保存。':'档案已重新读取。');setEditing(false);
   }catch(e){if(!ctrl.signal.aborted&&isCurrent())setError(e instanceof Error&&!(e instanceof TypeError)&&e.name!=='TimeoutError'?e.message:'无法连接档案服务，请稍后重试。');}finally{if(!ctrl.signal.aborted){active.current=null;setBusy(false);}}}
   return <div className={s.stack}><header className={s.identity}><div className={s.emblem}><Leaf size={28} aria-hidden="true"/></div><div className={s.identityText}><span className={s.kicker}>{tr('SHIKE / 个人档案')}</span><h3>{profile?.nickname||tr('我的食刻档案')}</h3><p>{member.email}</p></div><span className={s.badge}><ShieldCheck size={15} aria-hidden="true"/>{tr('已登录')}{member.role==='admin'?` · ${tr('管理员')}`:''}</span></header>
     <div className={s.meta}><LanguageSwitcher /></div>

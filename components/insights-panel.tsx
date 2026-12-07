@@ -48,7 +48,7 @@ function Panel({account,onLogin,onNextCycle}:PanelProps){
   const today=()=>new Date().toLocaleDateString('sv-SE');
   const [n,setN]=useState(7),[end,setEnd]=useState(today),[retry,setRetry]=useState(0);
   const valid=!!end&&end<=today()&&Number.isInteger(n)&&n>=1&&n<=90;
-  return <section className={s.panel} aria-label={copy.title}><h1>{copy.title}</h1>{!account?<><p>{copy.signInHint}</p><button type="button" className="secondary" onClick={onLogin}>{copy.signIn}</button></>:<>
+  return <section className={s.panel} aria-label={copy.title}><h1 data-tour={account?'diet-insights':undefined}>{copy.title}</h1>{!account?<><p>{copy.signInHint}</p><button type="button" className="secondary" onClick={onLogin}>{copy.signIn}</button></>:<>
     <Weights key={account} account={account} onChange={()=>setRetry(i=>i+1)}/><div className={s.controls}>{[7,30,90].map(v=><button type="button" key={v} className="secondary" aria-pressed={v===n} onClick={()=>setN(v)}>{copy.dayCount(v)}</button>)}<label>{copy.customDays}<input type="number" min="1" max="90" value={n||''} onChange={e=>setN(Number(e.target.value))}/></label><label>{copy.endDate}<input type="date" value={end} max={today()} onChange={e=>setEnd(e.target.value)}/></label><button type="button" className="secondary" onClick={()=>setRetry(i=>i+1)}>{copy.refresh}</button></div>
     {(n===7||n===30)?<button type="button" className="secondary" disabled={!valid} onClick={()=>onNextCycle(n,end)}>{copy.nextCycle}</button>:<small>{copy.nextCycleLimit}</small>}
     {valid?<Load key={`${account}:${end}:${n}:${retry}`} account={account} n={n} end={end}/>:<p>{copy.invalidWindow}</p>}</>}</section>;

@@ -55,6 +55,13 @@ export const accountLocales = sqliteTable('account_locales', {
   locale: text('locale', { enum: ['en', 'zh-CN'] }).notNull(),
 }, t => [check('account_locale_supported', sql`${t.locale} IN ('en','zh-CN')`)]);
 
+export const accountOnboarding = sqliteTable('account_onboarding', {
+  accountId: text('account_id').notNull().primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  returning: integer('returning', { mode: 'boolean' }).notNull().default(false),
+  revision: integer('revision').notNull().default(0),
+  state: text('state'), // NULL represents the shared initial state (with returning-user defaults if applicable).
+}, t => [check('account_onboarding_returning', sql`${t.returning} IN (0,1)`)]);
+
 export const sessions = sqliteTable("auth_sessions", {
   tokenHash: text("token_hash").primaryKey(),
   accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),

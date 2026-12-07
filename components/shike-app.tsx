@@ -43,6 +43,8 @@ import { assetPath, fullSiteUrl, isWeaveFox } from '@/lib/site-runtime';
 import { workspaceDetails, workspaceMessages, workspaceText } from '@/locales/workspace-messages';
 import { recipeDisplay } from '@/lib/recipe-catalog-i18n';
 import { ingredientSearchAliases } from '@/lib/ingredient-i18n';
+import { onboardingMilestone, useOnboardingStore } from './onboarding-client';
+import { ContextualPlusHint, OnboardingUI } from './onboarding-ui';
 
 const VIEW_MODULE = {
   plan: "plan",
@@ -178,6 +180,7 @@ export default function ShikeApp() {
   const onMemberChange=useCallback((id:string|null)=>{
     if(identity.current===id)return;
     if(identity.current)setAccountRetry(null);
+    if(identity.current && id===null)try{sessionStorage.setItem('shike.onboarding.signed-out','1');}catch{}
     try{if(id)sessionStorage.setItem('shike.session-known','1');else sessionStorage.removeItem('shike.session-known');}catch{}
     setVersion(++epoch.current);
     setAccount(id);
@@ -210,6 +213,9 @@ export default function ShikeApp() {
 
 function Workspace({member,profile,current,actions,requireLogin,expire,onProfileChange,view,goTo,openAccount}:{member:string|null|undefined; profile:ProfileData|null;current:()=>boolean;actions:Ref<WorkspaceActions>;requireLogin:(label:string,input:Resume)=>void;expire:()=>void;onProfileChange:(data:ProfileData)=>void;view:View;goTo:(v:View)=>void;openAccount:()=>void}) {
   const { locale, t } = useI18n();
+  const [showPlus,setShowPlus]=useState(false);
+  const onboarding = useOnboardingStore(isWeaveFox ? undefined : member);
+  const shoppingMilestone = useRef(false);
   const copy = workspaceMessages[locale];
   const details = workspaceDetails[locale];
   const system = (message: string) => workspaceText(t(message), locale);
@@ -254,7 +260,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const [active,setActive]=useState<{track:Track;source:Source}|null>(null);
   const latestCurrent=useRef(current),journal=useRef<Journal|null>(null);
   useEffect(()=>{latestCurrent.current=current;},[current]);
-  useEffect(()=>{if(!member)return;let live=true;journal.current=new Journal(member,()=>live&&latestCurrent.current(),setSync);return()=>{live=false;journal.current=null}},[member]);
+  useEffect(()=>{if(!member)return;let live=true;journal.current=new Journal(member,()=>live&&latestCurrent.current(),status=>{setSync(status);if(status==='synced')onboardingMilestone(member,'first_shopping_list');});return()=>{live=false;journal.current=null}},[member]);
   const knownNutrition=profile?.current;
   function beginHistory(title:string,source:Source,id?:string){if(member&&current())setActive({track:newTrack(title,id),source})}
   useEffect(()=>{if(!active||!journal||!current()||!slots.length||!startDate)return;
@@ -394,7 +400,8 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   useEffect(()=>{
     if (!ready||member||(member===undefined&&!offlineGuest())||!current()) return;
     let failed = false;
-    try { localStorage.setItem(STORAGE,JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation})); }
+    try { localStorage.setItem(STORAGE,JSON.stringify({version:1,preferences,slots,checked,extras,customRecipes,startDate,planSource,explanation}));
+      if(shoppingMilestone.current&&(slots.length||extras.length)){shoppingMilestone.current=false;onboardingMilestone(member,'first_shopping_list');} }
     catch { failed = true; }
     const timer = window.setTimeout(() => setSaveFailed(failed), 0);
     return () => window.clearTimeout(timer);
@@ -426,7 +433,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     const controller=new AbortController(); searchFlight.current={key,controller};setSearching(true);
     const live=()=>current()&&searchFlight.current?.controller===controller;
     try{const places=await service.nearby(location,query,radius,AbortSignal.any([controller.signal,AbortSignal.timeout(25000)]));
-      if(live())setPlaceResult({scope,keyword:query,places:places.filter(p=>p?.provider===mapId&&p.id&&p.name&&validCoordinate(p.longitude,p.latitude)),error:''});
+      if(live()){const valid=places.filter(p=>p?.provider===mapId&&p.id&&p.name&&validCoordinate(p.longitude,p.latitude));setPlaceResult({scope,keyword:query,places:valid,error:''});if(valid.length)onboardingMilestone(member,'first_store_search');}
     }catch(e){if(live())setPlaceResult({scope,keyword:query,places:[],error:e instanceof TypeError||e instanceof DOMException?'暂时无法查询门店，可在外部地图继续搜索。':(e as Error).message});}
     finally{if(live()){searchFlight.current=null;setSearching(false);}}
   }
@@ -437,6 +444,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   function getPrefs(){return {...draft,avoid:avoidText.split(/[,，、;；\n]/).map(s=>s.trim()).filter(Boolean).slice(0,20)};}
   function updatePurchases(next: MealSlot[], people: number, message: string) {
     const planned = aggregateIngredients(next, people);
+    if(member===null&&planned.length)shoppingMilestone.current=true;
     const nextIngredients = [...planned, ...extras];
     const previousChecks = new Set(checkedRef.current);
     const { increased, removed } = reconcileShoppingChecks(sourceRows, nextIngredients, checkedRef.current);
@@ -491,7 +499,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       if(!current())return;if(response.status===401){expire();return;}
       const data:unknown=await response.json();if(!current())return;if(!response.ok||!isProfile(data))throw Error(errorText(data,'未能保存默认偏好。'));
       if(softPatch&&JSON.stringify([profile.fitness,profile.fitnessDefaults])===JSON.stringify([data.fitness,data.fitnessDefaults]))setFitSeed(old=>({...old,key:JSON.stringify([data.dietary,data.fitness,data.fitnessDefaults])}));
-      onProfileChange(data);setToast('默认偏好已保存，硬性限制未更改。');
+      onProfileChange(data);onboardingMilestone(member,'profile_completed');setToast('默认偏好已保存，硬性限制未更改。');
     }catch(e){if(current())setToast((e as Error).message||'未能保存默认偏好。');}finally{setSaving(false);}
   }
   function chooseLocal(p:Preferences,build:(pool:Recipe[],seed:number)=>MealSlot[]){
@@ -540,6 +548,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       setPlanSource(`AI 规划 · ${result.model}`);
       setExplanation(result.explanation);
       setAiUsage(result.usage ?? null);
+      onboardingMilestone(member,'first_plan_generated');
       showMenu();
     } catch (error) {
       if(!current())return;
@@ -560,7 +569,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     const saved=await historyRequest<{id:string;version:number}>(member,'',{action:'save',id:track.id,title:track.title,expectedVersion:0,snapshot});
     if(signal?.aborted||!current())return false;
     if(saved.id!==track.id||saved.version!==1)throw Error('未收到保存确认，原餐单未更改。');
-    track.version=1;track.last=JSON.stringify(snapshot);return true;
+    track.version=1;track.last=JSON.stringify(snapshot);onboardingMilestone(member,'first_shopping_list');return true;
   }
   async function applyWeekly(r:WeeklyResult,p:Preferences,f:FitnessProfile,id:string,signal:AbortSignal){
     if(!member||!current()||planning||p.people!==1||p.days!==7)throw Error('当前无法应用，请重试。');
@@ -604,6 +613,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       setPlanSource(result.source==='ai'?`AI 健身规划 · ${result.model}`:'本地健身规划');
       setExplanation(member?result.explanation??'':'');
       setAiUsage(result.usage??null);
+      if(result.source==='ai')onboardingMilestone(member,'first_plan_generated');
       showMenu();
     } catch (error) {
       if(!current())return;
@@ -702,6 +712,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     setExtras(previous => [...previous, {id: `custom-${crypto.randomUUID()}`, name: name.trim().slice(0,50),
       quantity, unit: unit.trim().slice(0,10) || "份", category: "蔬菜水果", recipes: ["手动添加"]}]);
     setResetSnapshot(null);
+    if(member===null)shoppingMilestone.current=true;
     setToast("食材已加入清单。");
     return true;
   }
@@ -826,6 +837,14 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
     <p className="map-location-note" id="map-location-note">{!service?copy.mapChoose:copy.mapSelected(mapLabel)+(!compatible?copy.mapCompatible:!service.nearby?copy.mapLiveUnavailable:'')} {copy.mapPrivacyHint}<a href={assetPath('/map-privacy.html')} target="_blank" rel="noopener noreferrer">{copy.mapPrivacy}</a></p></>;
   const moduleNav = MODULE_NAV[VIEW_MODULE[view]];
   const fitnessReady = configReady && ready && accountReady && member !== undefined;
+  const reportViewed = useCallback(() => {
+    if(!current())return;
+    if(member===null){onboardingMilestone(member,'nutrition_viewed');return;}
+    if(!member||sync!=='synced'||!active?.track.version)return;
+    void accountFetch('/api/onboarding/nutrition',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({planId:active.track.id,version:active.track.version}),signal:AbortSignal.timeout(8000)},member)
+      .then(response=>{if(response.ok&&current())onboardingMilestone(member,'nutrition_viewed');}).catch(()=>{});
+  },[active,current,member,sync]);
   return <div className={`app-shell view-${view}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
@@ -833,12 +852,13 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
           {moduleNav.pages.map(({id,label}) => <button type="button" key={id} onClick={() => goTo(id)}
             aria-current={view === id ? "page" : undefined}>{t(label)}</button>)}
         </nav>}
+        {!isWeaveFox&&<OnboardingUI store={onboarding} view={view} navigate={goTo} openPlus={()=>setShowPlus(true)} busy={!!(planning||settings||detail||locationOpen||historyOpen||sharing||preferencesOpen||saving||searching||locating)||!ready||(!!member&&!accountReady)} ai={hasAI} maps={!!service?.nearby} hasNutrition={!!fitnessApplied&&Object.values(reports).some(r=>r?.coverage>0)}/>}
         {member&&historyOpen&&<HistoryLibrary account={member} current={current} close={()=>setHistoryOpen(false)} restore={restoreHistory} regenerate={regenerateHistory} favoriteRecord={favoriteRecord} check={checkReuse} importList={importHistoryList} planned={plannedIngredients} extras={extras} updated={(id,expected,v,title,deleted)=>{if(active?.track.id!==id||active.track.version!==expected)return;if(deleted){setActive(null);setSync('idle')}else setActive({...active,track:{...active.track,version:v,title:title??active.track.title}})}}/>}
         {error&&!settings&&!detail&&!locationOpen&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{system(error)}</span><button onClick={()=>setError("")} aria-label={copy.dismissError}><X size={17}/></button></div>}
         {saveFailed&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{copy.saveDeviceFailed}</span><button className="subtle" onClick={exportBackup}>{copy.exportBackup}</button></div>}
         <div hidden={view !== "plan"}>
           {slots.length > 0 ? <section className="menu-section menu-first" aria-labelledby="menu-heading">
-            <div className="section-heading">
+            <div className="section-heading" data-tour="planned-recipes">
               <div>
                 <h1 id="menu-heading" ref={menuHeading} tabIndex={-1}>{t(fitnessApplied ? 'mealPlanner.fitnessMenu' : selectedDay === todayOffset ? 'mealPlanner.todayMenu' : 'mealPlanner.myMenu')}</h1>
                 <p>{t('plannerControls.summary',{people:preferences.people,days:preferences.days,meals:slots.length})}</p>
@@ -860,7 +880,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               <small>{system(planSource)}</small>
             </div>}
             {fitnessApplied ? <FitnessResults key={startDate} plan={fitnessApplied} slots={orderedSlots} reports={reports}
-              busy={!!planning} open={slot => openRecipe(slot.recipe, slot.id)} replace={slot => openRecipe(slot.recipe, slot.id, true)}/>
+              visible={view==='plan'} onNutritionViewed={reportViewed} busy={!!planning} open={slot => openRecipe(slot.recipe, slot.id)} replace={slot => openRecipe(slot.recipe, slot.id, true)}/>
               : <MenuCalendar start={startDate} days={menuDays} slots={orderedSlots} selected={selectedDay} todayOffset={todayOffset}
                   select={day => setDayChoice({start: startDate, day})} busy={!!planning}
                   open={slot => openRecipe(slot.recipe, slot.id)} replace={slot => openRecipe(slot.recipe, slot.id, true)}/>}
@@ -905,7 +925,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               if(r.status===401){expire();throw Error('AUTH_REQUIRED');}if(r.status===409)throw Error('PROFILE_VERSION_CONFLICT');
               const data:unknown=await r.json();if(!r.ok||!isProfile(data))throw Error('PROFILE_UNAVAILABLE');
               if(!current()||signal.aborted)throw Error('PROFILE_VERSION_CONFLICT');
-              setFitSeed(old=>({...old,key:JSON.stringify([data.dietary,data.fitness,data.fitnessDefaults])}));onProfileChange(data);
+              setFitSeed(old=>({...old,key:JSON.stringify([data.dietary,data.fitness,data.fitnessDefaults])}));onProfileChange(data);onboardingMilestone(member,'profile_completed');
             }}}
             weekly={{account:member,current,revision:menuRevision,apply:applyWeekly,validate:(r,p)=>completeMenu(r.slots,p)&&weeklyDataValid(r,p)}}
             key={JSON.stringify([fitSeed.version,member===undefined?'loading':member===null?'guest':'account:'+member])} dietary={profile?.dietary??null} initialFitness={profile?.fitness??null} onSaveDefaults={member&&profile?saveDefaults:undefined} saving={saving}
@@ -914,7 +934,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
           />
         </div>
         {view === "planner" && <section className="planner" aria-labelledby="ai-planner-title">
-            <div className="planner-heading">
+            <div className="planner-heading" data-tour="meal-planner">
               <span className="planner-icon"><Sparkles size={22} aria-hidden="true"/></span>
               <h1 id="ai-planner-title">{t('navigation.routine')}</h1>
             </div>
@@ -923,8 +943,8 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                 <label htmlFor="planner-input">{t('plannerControls.aiRequest')}</label>
                 <textarea id="planner-input" value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={2000} placeholder={t('plannerControls.aiExample')} rows={2}/>
               </div>
-              <div className="planner-controls">
-                <button className="preference-link" onClick={() => setPreferencesOpen(true)} aria-haspopup="dialog" disabled={!!planning}>
+              <div className="planner-controls" data-tour="planning-budget">
+                <button className="preference-link" data-tour="meal-preferences" onClick={() => setPreferencesOpen(true)} aria-haspopup="dialog" disabled={!!planning}>
                   <span className="preference-icon"><SlidersHorizontal size={19} aria-hidden="true"/></span>
                   <span className="preference-copy"><b>{t('mealPlanner.preferences')}</b><small>{t('plannerControls.summary',{people:draft.people,days:draft.days,meals:draft.meals.length})} · {draft.meals.map(meal=>t(`mealPlanner.${mealKeys[meal]}`)).join(locale==='en'?', ':'、')}</small></span>
                   <ChevronRight size={17} aria-hidden="true"/>
@@ -937,7 +957,9 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
                 </div>
               </div>
             </div>
-            {member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}/>}
+            {member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}
+              hint={data=><ContextualPlusHint store={onboarding} data={data} relevant={isAiPlan&&preferences.days===1&&!planning&&!preferencesOpen&&!settings}
+                open={()=>{setShowPlus(true);goTo('mine');}}/>}/>}
             {!isWeaveFox&&<p className="planner-note">{t(planning?'plannerControls.pending':'plannerControls.privacy')}</p>}
             {aiError&&<p className="inline-error" role="alert">{system(aiError)}</p>}
         </section>}
@@ -956,7 +978,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <button className="secondary" aria-haspopup="dialog" onClick={() => openSettings()}><Settings2 size={18} aria-hidden="true"/>{t('shellCopy.backups')}</button>
           </div>
           {historyTools}
-          {member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}/>}
+          {member && <MembershipPanel compact={!showPlus} accountId={member} isCurrent={current} onExpired={expire}/>}
         </>}
 
         {view === "shopping" && <ShoppingList slots={slots} items={ingredients} extraIds={extraIds} checked={checkedSet} review={reviewAmounts}
@@ -989,7 +1011,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <div className="map-main">
               <section className="map-panel" aria-label={t('shellCopy.mapSearch')}>
                 {isMalaysia&&<h2 id="my-live-search" tabIndex={-1}>{t('maps.live')}</h2>}
-                <div className="map-toolbar">
+                <div className="map-toolbar" data-tour="nearby-stores">
                   <button className="map-location" aria-haspopup="dialog" onClick={()=>{setLocationOpen(true);setError("");}}>
                     <span className="pin-box"><MapPin size={20}/></span>
                     <span><b>{location?.name||t('shellCopy.chooseLocation')}</b><small>{t(location?.source==='Preset'?'shellCopy.sampleLocation':'shellCopy.chooseLocationHelp')}</small></span>

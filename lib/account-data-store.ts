@@ -32,7 +32,8 @@ const tables=[
   ['payment_orders','id,product_id,amount_minor,currency,status,provider,created_at,updated_at,expires_at'],
   ['dietary_logs','id,log_date,meal,version,payload,result,updated_at'],['dietary_log_tombstones','id'],
   ['weekly_compute_usage','request_id,slot_count,started_at,lease_until,finished_at,status,report_digest'],
-  ['weight_records','date,value,unit,note,updated_at']
+  ['weight_records','date,value,unit,note,updated_at'],
+  ['account_onboarding','"returning",state']
 ] as const;
 export async function exportPage(db:D1Database,account:string,cursor:string|null){
   const parts=/^(\d{1,2}):(\d{1,16})$/.exec(cursor??'0:0');if(!parts)throw new ApiError('分页位置无效。');
@@ -40,7 +41,7 @@ export async function exportPage(db:D1Database,account:string,cursor:string|null
   const [table,fields,owner='account_id']=tables[i];
   // During a rolling 0010 -> 0011 deployment old accounts can still complete their export.
   // Skip only an explicitly absent table; an unavailable database is not an empty export.
-  if((table==='weekly_compute_usage'||table==='weight_records') && after===0){
+  if((table==='weekly_compute_usage'||table==='weight_records'||table==='account_onboarding') && after===0){
     const schema=await db.prepare("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name=? AND type='table') AS present").bind(table).first<{present:number}>();
     if(schema?.present===0)return {table,rows:[],next:i+1<tables.length?`${i+1}:0`:null};
     if(schema?.present!==1)throw new ApiError('导出暂不可用，请稍后重试。',503,'EXPORT_UNAVAILABLE');
@@ -56,7 +57,7 @@ export async function exportPage(db:D1Database,account:string,cursor:string|null
   if(!page.success)throw new ApiError('导出暂不可用，请稍后重试。',503,'EXPORT_UNAVAILABLE');
   const {results}=page;
   const next=results.length===2?`${i}:${results.at(-1)!._position}`:i+1<tables.length?`${i+1}:0`:null;
-  return {table,rows:results.map(r=>Object.fromEntries(Object.entries(r).filter(([k])=>k!=='_position').map(([k,v])=>[k,['snapshot','archive','payload','dietary','fitness_defaults','input','result'].includes(k)&&typeof v==='string'?JSON.parse(v):v]))),next};
+  return {table,rows:results.map(r=>Object.fromEntries(Object.entries(r).filter(([k])=>k!=='_position').map(([k,v])=>[k,['snapshot','archive','payload','dietary','fitness_defaults','input','result','state'].includes(k)&&typeof v==='string'?JSON.parse(v):v]))),next};
 }
 export async function authorizeErase(db:D1Database,account:{id:string;email:string},proof:{issuer:string;subject:string;email:string}){
   if(account.email.toLowerCase()!==proof.email.toLowerCase()||!await db.prepare('SELECT 1 FROM auth_accounts WHERE id=? AND issuer=? AND subject=? AND lower(email)=?').bind(account.id,proof.issuer,proof.subject,proof.email.toLowerCase()).first())throw new ApiError('身份验证不匹配。',403,'IDENTITY_MISMATCH');

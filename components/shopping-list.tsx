@@ -57,7 +57,7 @@ export function ShoppingList(props: Props) {
   }
 
   return <>
-    <header className="page-heading shopping-heading">
+    <header className="page-heading shopping-heading" data-tour="shopping-list">
       <div><h1>{msg.title}</h1><p>{props.subtitle}</p></div>
       <button className="secondary" aria-expanded={more} aria-controls="shopping-more" onClick={() => setMore(!more)}>
         <MoreHorizontal size={18} aria-hidden="true"/>{msg.more}
