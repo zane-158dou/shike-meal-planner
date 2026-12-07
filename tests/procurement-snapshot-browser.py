@@ -1,5 +1,5 @@
 """Built local Site + disposable D1. No live map, AI, or pricing services."""
-import json, os, pathlib, re
+import json, os, pathlib, re, time
 from datetime import datetime, timezone, timedelta
 from playwright.sync_api import sync_playwright, expect
 base,users=json.loads(os.environ['SHIKE_RELEASE_FIXTURE']); assert re.fullmatch(r'http://127\.0\.0\.1:\d+',base)
@@ -12,7 +12,14 @@ with sync_playwright() as pw:
         p=ctx.new_page();p.goto(base);p.set_default_timeout(20000)
         if i==1:
             for endpoint in [url,base+'/api/procurement/advanced']:
-                res=ctx.request.post(endpoint,headers={'Origin':base,'x-shike-expected-account':users[i][0]},data={'tier':'plus'});assert res.status==403,res.text()
+                # The isolated Wrangler watcher can reload immediately after startup.
+                # These requests only exercise the Free authorization guard.
+                for attempt in range(3):
+                    res=ctx.request.post(endpoint,headers={'Origin':base,'x-shike-expected-account':users[i][0]},data={'tier':'plus'})
+                    if res.status!=503 or not res.text().startswith('Your worker restarted mid-request') or attempt==2:
+                        break
+                    time.sleep(.3)
+                assert res.status==403,res.text()
             ctx.close();continue
         expect(p.get_by_role('button',name='计划历史与收藏',exact=True)).to_be_enabled()
         p.evaluate("location.hash='planner'")
