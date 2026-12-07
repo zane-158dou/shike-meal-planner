@@ -2,10 +2,12 @@ name: Deploy to WeaveFox
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      publish:
-        description: "正式发布到 WeaveFox"
+      publish_preview:
+        description: "发布到独立的 WeaveFox 静态预览项目"
         type: boolean
         default: false
 
@@ -13,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: weavefox-${{ github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'deploy' || github.run_id }}
+  group: weavefox-${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (inputs.publish_preview || (github.event_name == 'push' && vars.WEAVEFOX_AUTO_PREVIEW == 'true')) && 'preview' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -36,11 +38,21 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Verify release controls
+        run: node --test tests/weavefox-deployment.test.mjs
+
       - name: Type check
         run: npm run typecheck
 
       - name: Build for WeaveFox
-        run: npm run build:weavefox
+        env:
+          VITE_SHIKE_RELEASE_TEST_MARKER: shike-weavefox-ci-marker-2f37b8e1
+        run: |
+          npm run build:weavefox
+          if grep -rqF "$VITE_SHIKE_RELEASE_TEST_MARKER" dist/weavefox; then
+            echo "Unexpected environment value in the browser build" >&2
+            exit 1
+          fi
 
       - name: Validate WeaveFox archive
         shell: bash
@@ -63,10 +75,17 @@ jobs:
           "$RUNNER_TEMP/weavefox-e2e/bin/pip" install playwright==1.64.0
           "$RUNNER_TEMP/weavefox-e2e/bin/python" tests/weavefox-browser.py "$RUNNER_TEMP/weavefox.zip"
 
-      - name: Deploy to WeaveFox Pages
-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-        uses: weavefox/pages@8b2e2a4f89ae824dfbf85372e75dafc53fff16e3 # v1
+      - name: Validate the isolated Pages target
+        id: preview-target
+        if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && ((github.event_name == 'workflow_dispatch' && inputs.publish_preview) || (github.event_name == 'push' && vars.WEAVEFOX_AUTO_PREVIEW == 'true')) }}
+        env:
+          WEAVEFOX_PREVIEW_PUBLIC_ID: ${{ vars.WEAVEFOX_PREVIEW_PUBLIC_ID }}
+        run: node scripts/weavefox-release.mjs preview-id "$WEAVEFOX_PREVIEW_PUBLIC_ID"
+
+      - name: Deploy the isolated static preview
+        if: ${{ steps.preview-target.outcome == 'success' }}
+        uses: weavefox/pages@v1
         with:
           api-key: ${{ secrets.WEAVEFOX_API_KEY }}
-          public-id: kwrsenfkkh
+          public-id: ${{ vars.WEAVEFOX_PREVIEW_PUBLIC_ID }}
           dist-dir: dist/weavefox
