@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { MealSlot, Recipe } from '@/lib/meal-engine';
 import type { DietLog, LogPayload } from '@/lib/diet-log';
 import { request } from '@/lib/diet-log-client';
+import { useDietDay, type DietDayData } from './use-diet-day';
 import { summarizeDietDay } from '@/lib/diet-day-summary';
 import styles from './diet-log-panel.module.css';
 import { useI18n } from '@/components/i18n-provider';
@@ -125,15 +126,15 @@ function Editor({account,date,meal,record,recipe,slot,onChange,draftSnack}:Edito
     </fieldset></form>}{error&&<p role="alert" className="inline-error">{errorLabel(error,copy)}</p>}
   </article>;
 }
-function Day({account,date,slots}:{account:string;date:string;slots:MealSlot[]}){
+function Day({account,date,slots,shared}:{account:string;date:string;slots:MealSlot[];shared?:DietDayData}){
   const {locale}=useI18n(),copy=dietMessages[locale];
-  const [state,setState]=useState<{records:DietLog[];error?:LogError}|null>(null),[attempt,retry]=useState(0),[snack,setSnack]=useState<string>();
-  const reload=()=>{setState(null);setSnack(undefined);retry(n=>n+1);};
-  useEffect(()=>{const c=new AbortController();request(account,'/api/diet-logs?date='+encodeURIComponent(date),undefined,c.signal).then(data=>{if(!c.signal.aborted)setState({records:data.records});}).catch(e=>{if(!c.signal.aborted)setState({records:[],error:requestError(e)});});return()=>c.abort();},[account,date,attempt]);
+  const [snack,setSnack]=useState<string>();
+  const local=useDietDay(account,date,!shared);
+  const {state,update,reload:readAgain}=shared??local;
+  const reload=()=>{setSnack(undefined);readAgain();};
   if(!state)return <p role="status">{copy.loading}</p>;
-  if(state.error)return <div><p role="alert">{errorLabel(state.error,copy)}</p><button className="secondary" onClick={reload}>{copy.retryLoad}</button></div>;
+  if(state.error)return <div><p role="alert">{errorLabel(requestError(state.error),copy)}</p><button className="secondary" onClick={reload}>{copy.retryLoad}</button></div>;
   const counts=summarizeDietDay(state.records);
-  function update(meal:Meal,id:string|undefined,next:DietLog|null){setState(prev=>{if(!prev)return prev;const rest=prev.records.filter(r=>meal==='加餐'?r.id!==id:r.meal!==meal);return {...prev,records:next?[...rest,next]:rest};});}
   return <><section aria-label={copy.overview} className={styles.overview}><div className={styles.top}><h4>{copy.recordedIntake}</h4><button type="button" className="subtle" onClick={reload}>{copy.refresh}</button></div>
     <p>{copy.counts(counts.recorded,counts.consumed,counts.skipped,counts.unrecorded)}</p>
     <dl>{macros.map(k=><div key={k}><dt>{copy.macros[k]}</dt><dd>{counts.totals[k]===null?copy.unknown:rounded(counts.totals[k])+(k==='kcal'?' kcal':' g')}<small>{copy.macroCoverage(Math.round(counts.macroCoverage[k]*100))}</small></dd></div>)}</dl>
@@ -142,8 +143,9 @@ function Day({account,date,slots}:{account:string;date:string;slots:MealSlot[]})
     <h4>{copy.snacks}</h4><div className={styles.grid}>{state.records.filter(r=>r.meal==='加餐').map(r=><Editor key={r.id+':'+r.version} account={account} date={date} meal="加餐" record={r} onChange={n=>update('加餐',r.id,n)}/>)}{snack&&<Editor key={snack} account={account} date={date} meal="加餐" draftSnack={snack} onChange={n=>{if(n)update('加餐',snack,n);setSnack(undefined);}}/>}</div>
     {!snack&&<button type="button" className="secondary" onClick={()=>setSnack(crypto.randomUUID())}>{copy.addSnack}</button>}</>;
 }
-export function DietLogPanel({history,...props}:{history?:Omit<HistoryRef,'slot'>;account:string|null|undefined;startDate:string;slots:MealSlot[];onLogin:()=>void}){return <History.Provider value={history}><DietDayPanel {...props}/></History.Provider>;}
-function DietDayPanel({account,startDate,slots,onLogin}:{account:string|null|undefined;startDate:string;slots:MealSlot[];onLogin:()=>void}){
+type DietPanelProps={account:string|null|undefined;startDate:string;slots:MealSlot[];onLogin:()=>void;todayData?:DietDayData};
+export function DietLogPanel({history,...props}:DietPanelProps & {history?:Omit<HistoryRef,'slot'>}){return <History.Provider value={history}><DietDayPanel {...props}/></History.Provider>;}
+function DietDayPanel({account,startDate,slots,onLogin,todayData}:DietPanelProps){
   const {locale}=useI18n(),copy=dietMessages[locale];
   const [date,setDate]=useState(today);
   return <section className={styles.panel} aria-label={copy.title}>
@@ -151,7 +153,7 @@ function DietDayPanel({account,startDate,slots,onLogin}:{account:string|null|und
     <p className="fine-print">{copy.description}</p>
     {account ? <>
       <label className="field">{copy.recordDate}<input type="date" max={today()} value={date} onChange={e=>setDate(e.target.value)}/></label>
-      {date&&date<=today()?<Day key={account+':'+date} account={account} date={date} slots={slots.filter(s=>s.day===dayOf(startDate,date))}/>:<p>{copy.pastDate}</p>}
+      {date&&date<=today()?<Day key={account+':'+date} account={account} date={date} shared={todayData?.date===date?todayData:undefined} slots={slots.filter(s=>s.day===dayOf(startDate,date))}/>:<p>{copy.pastDate}</p>}
     </> : <>
       <p>{copy.privacy}</p>
       <button type="button" className="secondary" onClick={onLogin}>{copy.signIn}</button>

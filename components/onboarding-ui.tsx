@@ -145,13 +145,14 @@ function busyNow() {
     (focused instanceof HTMLElement && focused.matches('input, textarea, select, [contenteditable="true"]'));
 }
 
-export function OnboardingUI({ store, view, navigate, busy, ai, maps, hasNutrition, openPlus }: { store: OnboardingStore; view: string; navigate: (view: OnboardingView) => void;
+export function OnboardingUI({ store, view, navigate, busy, ai, maps, hasNutrition, openPlus, compactHome = false }: { store: OnboardingStore; view: string; compactHome?: boolean; navigate: (view: OnboardingView) => void;
   busy: boolean; ai: boolean; maps: boolean; hasNutrition: boolean; openPlus: () => void }) {
   const { t, ready: localeReady } = useI18n();
   const { state, ready, failed, returning } = useOnboardingSnapshot(store);
   const [active, setActive] = useState<State['cursor']>(null);
   const [transient, setTransient] = useState<'welcome' | 'goals' | 'edit' | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapseChoice, setCollapsed] = useState<boolean | null>(null);
+  const collapsed = collapseChoice ?? compactHome;
   const [suppressed, setSuppressed] = useState(false);
   const resumed = useRef(false);
   const lastModule = useRef<string | null>(null);
@@ -207,7 +208,7 @@ export function OnboardingUI({ store, view, navigate, busy, ai, maps, hasNutriti
   const finishNotice = () => { setNotice(true); setCollapsed(false); };
   return <>
     {failed && view === 'mine' && <p role="status">{t('onboarding.syncFailed')} <button type="button" className="subtle" onClick={store.retry}>{t('common.retry')}</button></p>}
-    {checklist && view === 'plan' && <section className={css.checklist} aria-label={t('onboarding.checklist')}>
+    {checklist && view === 'plan' && <section className={css.checklist} data-home-checklist={compactHome || undefined} aria-label={t('onboarding.checklist')}>
       <div className={css.toolbar}><h2>{t('onboarding.checklist')}</h2>
         <button type="button" className="icon-button" aria-expanded={!collapsed && (!summary.finished || notice)} aria-label={t(collapsed || (summary.finished && !notice) ? 'onboarding.expand' : 'onboarding.collapse')}
           onClick={() => summary.finished && !notice ? finishNotice() : setCollapsed(!collapsed)}>{collapsed || (summary.finished && !notice) ? <ChevronDown size={19}/> : <ChevronUp size={19}/>}</button>

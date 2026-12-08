@@ -1,4 +1,17 @@
 {
+  "home": {
+    "morning": "早上好", "noon": "中午好", "afternoon": "下午好", "evening": "晚上好",
+    "greetingLead": "{greeting}，", "mealsToday": "今天已安排 {count} 餐", "noMeals": "今天还没有安排餐食",
+    "nutrition": "今日营养", "source": "营养数据来源", "actual": "实际摄入", "planned": "计划摄入",
+    "energy": "热量", "protein": "蛋白质", "fat": "脂肪", "carbs": "碳水化合物",
+    "target": "目标 {amount} kcal", "noTarget": "暂无全天目标", "targetRatio": "{value}，目标 {goal}",
+    "guest": "登录后可记录并查看今日摄入。", "loading": "正在读取今日打卡…", "loadFailed": "今日打卡暂时无法读取。",
+    "empty": "记录今天的第一餐，即可查看摄入量。", "unknown": "已有打卡，营养用量待补充。", "partial": "部分数据缺失，仅显示已知小计。",
+    "logged": "已记录 {count} 笔饮食", "skipped": "今天仅记录了跳过的餐次。",
+    "unassessed": "今天的菜单尚无营养核算。", "noPlan": "安排今天的餐食后，可查看计划摄入。", "plannedHint": "按已规划餐食的每人份量核算。",
+    "records": "饮食打卡", "planMenu": "安排菜单", "editMenu": "调整排餐", "jumpMenu": "查看菜单",
+    "quick": "常用工具", "shopping": "采购清单", "map": "附近商超", "fit": "健身营养", "noList": "暂无待买食材"
+  },
   "onboarding": {
     "step":"第 {step} 步，共 {total} 步","back":"上一步","next":"下一步","done":"完成","start":"开始体验","finishWelcome":"开启我的食刻","skipWelcome":"跳过欢迎引导","skipGoals":"跳过目标选择","skipTour":"跳过当前引导","exitTour":"退出操作引导",
     "intro":{
