@@ -23,7 +23,7 @@
 }
 .page > :global(.workspace) > main { max-width: 1192px; }
 :global(.topbar):has(~ .page) :global(.language-switcher--compact select) {
-  width: auto; min-width: calc(4em + 30px); font-size: .85rem; padding-inline: 6px 3px;
+  font-size: .85rem;
 }
 .overview { display: grid; gap: 12px; margin-bottom: 18px; }
 .welcome, .nutrition, .quickLinks > button, .page [data-home-checklist] {

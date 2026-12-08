@@ -206,7 +206,7 @@ export default function ShikeApp() {
   },[member,reload,expire,onProfileChange]);
   useEffect(()=>{if(message){const t=setTimeout(()=>notify(''),4500);return()=>clearTimeout(t);}},[message]);
   const requireLogin=(label:string,input:Resume)=>{if(member){expire();return;}setAccountRetry({label,run:()=>actions.current?.resume(input)});setAccountKey(n=>n+1);};
-  return <><header className="topbar"><div className="topbar-inner">
+  return <><header className="topbar" data-ecs-beta={homeClock ? '' : undefined}><div className="topbar-inner">
     <a className="skip-link" href="#workspace" onClick={event=>{event.preventDefault();document.getElementById("workspace")?.focus();}}>{t('common.skip')}</a>
     <button className="brand" onClick={()=>navigate('plan')} aria-label={t('common.home')}><Image src="/favicon.svg" width={34} height={34} alt="" unoptimized/><span className="wordmark">{t('common.brand')}{locale==='zh-CN'&&<> <small>SHIKE</small></>}</span></button>
     <PrimaryNavigation view={view} navigate={navigate}/>
@@ -854,7 +854,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       body:JSON.stringify({planId:active.track.id,version:active.track.version}),signal:AbortSignal.timeout(8000)},member)
       .then(response=>{if(response.ok&&current())onboardingMilestone(member,'nutrition_viewed');}).catch(()=>{});
   },[active,current,member,sync]);
-  return <div className={`app-shell view-${view}${homeVisible ? ' ' + homeStyles.page : ''}`}>
+  return <div data-ecs-beta={homeEnabled ? '' : undefined} className={`app-shell view-${view}${homeVisible ? ' ' + homeStyles.page : ''}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
         {moduleNav && <nav className="module-nav" aria-label={t(moduleNav.label)}>

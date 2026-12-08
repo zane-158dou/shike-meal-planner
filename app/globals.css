@@ -148,6 +148,18 @@ fieldset { min-inline-size: 0; padding: 0; border: 0; }
 .language-switcher svg { flex: none; }
 .language-switcher select { min-height: var(--tap); max-width: 100%; color: inherit; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding-inline: 6px 2px; }
 .language-switcher--compact select { width: 5rem; }
+[data-ecs-beta] .language-switcher--compact { flex: none; }
+[data-ecs-beta] .language-switcher--compact select { width: max-content; max-width: none; padding-inline: .5em .25em; }
+.topbar[data-ecs-beta] .topbar-inner { flex-wrap: wrap; row-gap: 4px; }
+.topbar[data-ecs-beta] :is(.desktop-nav, .topbar-actions) { margin-inline-start: auto; }
+.topbar[data-ecs-beta] #shike-account-entry { white-space: nowrap; }
+@media (max-width: 767px) {
+  .topbar[data-ecs-beta] .topbar-inner { column-gap: 8px; }
+}
+@media (max-width: 420px), (min-width: 768px) and (max-width: 820px) {
+  .topbar[data-ecs-beta] .language-switcher--compact > svg { display: none; }
+  .topbar[data-ecs-beta] #shike-account-entry { padding-inline: 9px; gap: 5px; }
+}
 @media (max-width: 480px) { .topbar-actions { gap: 4px; } }
 .desktop-nav { display: none; }
 .workspace main {
