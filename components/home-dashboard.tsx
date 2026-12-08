@@ -123,9 +123,9 @@ export function HomeQuickLinks({ remaining, hasItems, navigate }: { remaining: n
   const { t } = useI18n();
   return <section className={styles.quickLinks} aria-label={t('home.quick')}>
     {([{ route: 'shopping', Icon: ShoppingBasket }, { route: 'map', Icon: MapPin }, { route: 'fit', Icon: Activity }] as const).map(({ route, Icon }) =>
-      <button key={route} type="button" onClick={() => navigate(route)}>
+      <button key={route} type="button" aria-labelledby={`home-link-${route}`} onClick={() => navigate(route)}>
         <span className={styles.quickIcon}><Icon size={19} aria-hidden="true"/></span>
-        <span>{t('home.' + route)}{route === 'shopping' && <small>{remaining ? t('plannerControls.remaining', {count: remaining}) : t(hasItems ? 'plannerControls.allReady' : 'home.noList')}</small>}</span>
+        <span><span id={`home-link-${route}`}>{t(route === 'shopping' && hasItems ? 'plannerControls.viewList' : 'home.' + route)}</span>{route === 'shopping' && <small>{remaining ? t('plannerControls.remaining', {count: remaining}) : t(hasItems ? 'plannerControls.allReady' : 'home.noList')}</small>}</span>
         <ChevronRight className={styles.quickArrow} size={16} aria-hidden="true"/>
       </button>)}
   </section>;

@@ -237,6 +237,7 @@ def user_journey(browser, base, device, initial_lang, lang, width, height):
         page.wait_for_function('([key, id]) => JSON.parse(localStorage.getItem(key))?.completedTasks?.includes(id)',
                                arg=[ONBOARDING, MILESTONE])
         assert 'first_plan_generated' not in local_json(page, ONBOARDING)['completedTasks']
+        button(checklist, lang, 'onboarding.expand').click()
         task = checklist.get_by_role('listitem').filter(has_text=message(lang, f'onboarding.tasks.{MILESTONE}'))
         expect(task.get_by_text(message(lang, 'onboarding.status.completed'), exact=True)).to_be_visible()
         button(page, lang, 'plannerControls.viewList').click()
