@@ -863,11 +863,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         </nav>}
         {homeVisible && ready && <HomeOverview now={homeClock} nickname={profile?.nickname} member={member}
           menu={homeNutrition(homeDate, startDate, orderedSlots, reports, fitnessApplied, (profile?.history ?? []).map(snapshot => snapshot.result))}
-          intake={todayIntake} navigate={goTo} jumpToMenu={() => {
-            if (!menuHeading.current) { goTo('planner'); return; }
-            menuHeading.current.focus({preventScroll:true});
-            menuHeading.current.scrollIntoView({block:'start'});
-          }}/>}
+          intake={todayIntake} navigate={goTo} jumpToMenu={() => slots.length ? showMenu() : goTo('planner')}/>}
         {!isWeaveFox&&<OnboardingUI store={onboarding} view={view} compactHome={homeEnabled} navigate={goTo} openPlus={()=>setShowPlus(true)} busy={!!(planning||settings||detail||locationOpen||historyOpen||sharing||preferencesOpen||saving||searching||locating)||!ready||(!!member&&!accountReady)} ai={hasAI} maps={!!service?.nearby} hasNutrition={!!fitnessApplied&&Object.values(reports).some(r=>r?.coverage>0)}/>}
         {member&&historyOpen&&<HistoryLibrary account={member} current={current} close={()=>setHistoryOpen(false)} restore={restoreHistory} regenerate={regenerateHistory} favoriteRecord={favoriteRecord} check={checkReuse} importList={importHistoryList} planned={plannedIngredients} extras={extras} updated={(id,expected,v,title,deleted)=>{if(active?.track.id!==id||active.track.version!==expected)return;if(deleted){setActive(null);setSync('idle')}else setActive({...active,track:{...active.track,version:v,title:title??active.track.title}})}}/>}
         {error&&!settings&&!detail&&!locationOpen&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{system(error)}</span><button onClick={()=>setError("")} aria-label={copy.dismissError}><X size={17}/></button></div>}
