@@ -1,4 +1,17 @@
 {
+  "home": {
+    "morning": "Good Morning", "noon": "Good Afternoon", "afternoon": "Good Afternoon", "evening": "Good Evening",
+    "greetingLead": "{greeting}, ", "mealsToday": "Meals planned today: {count}", "noMeals": "No meals planned for today",
+    "nutrition": "Today’s Nutrition", "source": "Nutrition data source", "actual": "Logged Intake", "planned": "Planned Intake",
+    "energy": "Energy", "protein": "Protein", "fat": "Fat", "carbs": "Carbs",
+    "target": "Goal {amount} kcal", "noTarget": "No daily goal", "targetRatio": "{value}, goal {goal}",
+    "guest": "Sign in to log meals and see your intake.", "loading": "Loading today’s log…", "loadFailed": "Today’s log is unavailable.",
+    "empty": "Log your first meal to see your intake.", "unknown": "Add portions to your log to see nutrient amounts.", "partial": "Some amounts are missing. Only known values are shown.",
+    "logged": "Meal log entries: {count}", "skipped": "Only skipped meals are logged today.",
+    "unassessed": "Today’s menu has no nutrition calculation yet.", "noPlan": "Plan a meal for today to see planned intake.", "plannedHint": "Calculated per person from the planned meals.",
+    "records": "Meal Log", "planMenu": "Plan Meals", "editMenu": "Edit Plan", "jumpMenu": "View Menu",
+    "quick": "Quick Tools", "shopping": "Grocery List", "map": "Nearby Stores", "fit": "Fitness Nutrition", "noList": "No groceries to buy"
+  },
   "onboarding": {
     "step":"Step {step} of {total}","back":"Back","next":"Next","done":"Done","start":"Get Started","finishWelcome":"Start My Shike Journey","skipWelcome":"Skip Welcome","skipGoals":"Skip Goals","skipTour":"Skip This Tour","exitTour":"Exit Tours",
     "intro":{

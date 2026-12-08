@@ -82,6 +82,10 @@ class MobileMealFlow(unittest.TestCase):
         expect(page.get_by_role("heading", name="今天的菜单")).to_be_visible()
         expect(page.get_by_role("group", name="菜单日期").get_by_role("button").nth(1)).to_have_attribute("aria-pressed", "true")
         title = page.locator(".menu-day .recipe-title").first
+        menu_link = page.locator('button[aria-controls="menu-heading"]')
+        self.assertTrue(self.visible_above_dock(page, menu_link))
+        menu_link.click()
+        expect(page.locator("#menu-heading")).to_be_focused()
         self.assertTrue(self.visible_above_dock(page, title))
         before = page.evaluate("key => JSON.parse(localStorage.getItem(key)).slots", KEY)
         title.click()

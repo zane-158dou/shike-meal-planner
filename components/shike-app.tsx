@@ -32,6 +32,10 @@ import { HistoryLibrary } from './history-library';
 import {MembershipPanel,refreshMembership} from './membership-panel';
 import { Journal, newTrack, historyRequest, shoppingImport, reuseSnapshot, type ReuseOptions, type Saved, type Favorite, type Source, type Track, type SyncState } from './history-client';
 import { MenuCalendar } from "./menu-calendar";
+import { HomeOverview, HomeQuickLinks, useBetaHomeClock } from "./home-dashboard";
+import { useDietDay } from "./use-diet-day";
+import { homeNutrition } from "@/lib/home-nutrition";
+import homeStyles from "./home-dashboard.module.css";
 import { MealDetail, type FirstMeal } from "./meal-detail";
 import { ShoppingList } from "./shopping-list";
 import { defaultMenuDay, localDay, menuDayOffset } from "@/lib/menu-calendar";
@@ -148,6 +152,7 @@ function softPrompt(s:DietaryProfile['soft']) {
 type WorkspaceActions = {resume:(input:Resume)=>void};
 export default function ShikeApp() {
   const { locale, t, setAccount } = useI18n();
+  const homeClock = useBetaHomeClock();
   const guest = isWeaveFox ? null : undefined;
   const [member,setMember]=useState<string|null|undefined>(guest), identity=useRef<string|null|undefined>(guest);
   const epoch=useRef(0),[version,setVersion]=useState(0);
@@ -201,17 +206,17 @@ export default function ShikeApp() {
   },[member,reload,expire,onProfileChange]);
   useEffect(()=>{if(message){const t=setTimeout(()=>notify(''),4500);return()=>clearTimeout(t);}},[message]);
   const requireLogin=(label:string,input:Resume)=>{if(member){expire();return;}setAccountRetry({label,run:()=>actions.current?.resume(input)});setAccountKey(n=>n+1);};
-  return <><header className="topbar"><div className="topbar-inner">
+  return <><header className="topbar" data-ecs-beta={homeClock ? '' : undefined}><div className="topbar-inner">
     <a className="skip-link" href="#workspace" onClick={event=>{event.preventDefault();document.getElementById("workspace")?.focus();}}>{t('common.skip')}</a>
     <button className="brand" onClick={()=>navigate('plan')} aria-label={t('common.home')}><Image src="/favicon.svg" width={34} height={34} alt="" unoptimized/><span className="wordmark">{t('common.brand')}{locale==='zh-CN'&&<> <small>SHIKE</small></>}</span></button>
     <PrimaryNavigation view={view} navigate={navigate}/>
     <div className="topbar-actions"><LanguageSwitcher compact/>{!isWeaveFox&&<AccountEntry trigger={accountTrigger} key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={()=>navigate('records')}/>}</div>
   </div></header><LocaleSyncNotice/>{message&&<div className="toast" role="status">{t(message)}</div>}{profileError&&<p role="alert">{t(profileError)}<button onClick={()=>setReload(n=>n+1)}>{t('common.retry')}</button></p>}
   {isWeaveFox&&<aside className="weavefox-banner" data-weavefox-banner><p>{t('weavefox.description')}</p><a className="secondary" href={fullSiteUrl()} target="_blank" rel="noopener noreferrer">{t('weavefox.openFull')} <ExternalLink size={16} aria-hidden="true"/></a></aside>}
-  <Workspace key={member?`account:${member}`:'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} goTo={navigate} openAccount={openAccount}/></>;
+  <Workspace key={member?`account:${member}`:'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} goTo={navigate} openAccount={openAccount} homeClock={homeClock}/></>;
 }
 
-function Workspace({member,profile,current,actions,requireLogin,expire,onProfileChange,view,goTo,openAccount}:{member:string|null|undefined; profile:ProfileData|null;current:()=>boolean;actions:Ref<WorkspaceActions>;requireLogin:(label:string,input:Resume)=>void;expire:()=>void;onProfileChange:(data:ProfileData)=>void;view:View;goTo:(v:View)=>void;openAccount:()=>void}) {
+function Workspace({member,profile,current,actions,requireLogin,expire,onProfileChange,view,goTo,openAccount,homeClock}:{member:string|null|undefined; profile:ProfileData|null;current:()=>boolean;actions:Ref<WorkspaceActions>;requireLogin:(label:string,input:Resume)=>void;expire:()=>void;onProfileChange:(data:ProfileData)=>void;view:View;goTo:(v:View)=>void;openAccount:()=>void;homeClock:Date|null}) {
   const { locale, t } = useI18n();
   const [showPlus,setShowPlus]=useState(false);
   const onboarding = useOnboardingStore(isWeaveFox ? undefined : member);
@@ -246,6 +251,10 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
   const [planSource,setPlanSource]=useState("本地菜谱规划");
   const [explanation,setExplanation]=useState("");
   const [ready,setReady]=useState(false);
+  const homeEnabled = homeClock !== null;
+  const homeVisible = homeEnabled && view === "plan";
+  const homeDate = homeClock ? localDay(homeClock) : "";
+  const todayIntake = useDietDay(member, homeDate, homeVisible || (homeEnabled && view === "records"), homeVisible);
   const [saveFailed,setSaveFailed]=useState(false);
   const [toast,setToast]=useState("");
   const [error,setError]=useState("");
@@ -845,14 +854,17 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
       body:JSON.stringify({planId:active.track.id,version:active.track.version}),signal:AbortSignal.timeout(8000)},member)
       .then(response=>{if(response.ok&&current())onboardingMilestone(member,'nutrition_viewed');}).catch(()=>{});
   },[active,current,member,sync]);
-  return <div className={`app-shell view-${view}`}>
+  return <div data-ecs-beta={homeEnabled ? '' : undefined} className={`app-shell view-${view}${homeVisible ? ' ' + homeStyles.page : ''}`}>
     <div className="workspace">
       <main id="workspace" tabIndex={-1}>
         {moduleNav && <nav className="module-nav" aria-label={t(moduleNav.label)}>
           {moduleNav.pages.map(({id,label}) => <button type="button" key={id} onClick={() => goTo(id)}
             aria-current={view === id ? "page" : undefined}>{t(label)}</button>)}
         </nav>}
-        {!isWeaveFox&&<OnboardingUI store={onboarding} view={view} navigate={goTo} openPlus={()=>setShowPlus(true)} busy={!!(planning||settings||detail||locationOpen||historyOpen||sharing||preferencesOpen||saving||searching||locating)||!ready||(!!member&&!accountReady)} ai={hasAI} maps={!!service?.nearby} hasNutrition={!!fitnessApplied&&Object.values(reports).some(r=>r?.coverage>0)}/>}
+        {homeVisible && ready && <HomeOverview now={homeClock} nickname={profile?.nickname} member={member}
+          menu={homeNutrition(homeDate, startDate, orderedSlots, reports, fitnessApplied, (profile?.history ?? []).map(snapshot => snapshot.result))}
+          intake={todayIntake} navigate={goTo} jumpToMenu={() => slots.length ? showMenu() : goTo('planner')}/>}
+        {!isWeaveFox&&<OnboardingUI store={onboarding} view={view} compactHome={homeEnabled} navigate={goTo} openPlus={()=>setShowPlus(true)} busy={!!(planning||settings||detail||locationOpen||historyOpen||sharing||preferencesOpen||saving||searching||locating)||!ready||(!!member&&!accountReady)} ai={hasAI} maps={!!service?.nearby} hasNutrition={!!fitnessApplied&&Object.values(reports).some(r=>r?.coverage>0)}/>}
         {member&&historyOpen&&<HistoryLibrary account={member} current={current} close={()=>setHistoryOpen(false)} restore={restoreHistory} regenerate={regenerateHistory} favoriteRecord={favoriteRecord} check={checkReuse} importList={importHistoryList} planned={plannedIngredients} extras={extras} updated={(id,expected,v,title,deleted)=>{if(active?.track.id!==id||active.track.version!==expected)return;if(deleted){setActive(null);setSync('idle')}else setActive({...active,track:{...active.track,version:v,title:title??active.track.title}})}}/>}
         {error&&!settings&&!detail&&!locationOpen&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{system(error)}</span><button onClick={()=>setError("")} aria-label={copy.dismissError}><X size={17}/></button></div>}
         {saveFailed&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{copy.saveDeviceFailed}</span><button className="subtle" onClick={exportBackup}>{copy.exportBackup}</button></div>}
@@ -884,10 +896,10 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
               : <MenuCalendar start={startDate} days={menuDays} slots={orderedSlots} selected={selectedDay} todayOffset={todayOffset}
                   select={day => setDayChoice({start: startDate, day})} busy={!!planning}
                   open={slot => openRecipe(slot.recipe, slot.id)} replace={slot => openRecipe(slot.recipe, slot.id, true)}/>}
-            <div className="menu-to-list">
+            {!homeEnabled && <div className="menu-to-list">
               <span><ShoppingBasket size={18} aria-hidden="true"/>{remaining ? t('plannerControls.remaining',{count:remaining}) : t('plannerControls.allReady')}</span>
               <button className="primary" onClick={() => goTo("shopping")}>{t('plannerControls.viewList')}</button>
-            </div>
+            </div>}
             {purchaseNotice && <p className="purchase-notice">{system(purchaseNotice)}</p>}
             {weeklyReport&&fitnessApplied&&<WeeklyResults result={{slots,weeklyReport,fitnessPlan:fitnessApplied,nutritionReports:reports}} title={t('plannerControls.optimizationReport')}/>}
             {(explanation||isAiPlan)&&<div className="plan-notes">
@@ -908,10 +920,10 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             <div className="plan-intro-copy"><h1 id="plan-title">{t('mealPlanner.intro')}</h1><p>{t('mealPlanner.introDetail')}</p></div>
             <div className="plan-intro-image"><Image src="/editorial-kitchen.webp" alt="" width={1050} height={788} unoptimized/></div>
           </section>}
-          <div className="module-actions">
+          {homeEnabled ? <HomeQuickLinks remaining={remaining} hasItems={ingredients.length > 0} navigate={goTo}/> : <div className="module-actions">
             <button className={slots.length ? "secondary" : "primary"} onClick={() => goTo("planner")}><CookingPot size={17} aria-hidden="true"/>{t(slots.length ? 'plannerControls.replan' : 'plannerControls.newMenu')}</button>
             <button className="secondary" onClick={() => goTo("records")}><ClipboardList size={17} aria-hidden="true"/>{t('plannerControls.log')}</button>
-          </div>
+          </div>}
         </div>
         {view === "plan" && historyTools}
         {view === "fit" && !fitnessReady && <p role="status">{t('plannerControls.loadingFitness')}</p>}
@@ -964,7 +976,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             {aiError&&<p className="inline-error" role="alert">{system(aiError)}</p>}
         </section>}
 
-        {view === "records" && <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} onLogin={openAccount}
+        {view === "records" && <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} onLogin={openAccount} todayData={homeEnabled ? todayIntake : undefined}
           history={sync==='synced'&&active?.track.version?{id:active.track.id,version:active.track.version}:undefined}/>}
         {view === "insights" && <InsightsPanel key={member??'guest'} account={member} onLogin={openAccount} onNextCycle={(days,end)=>{
           goTo("fit");
