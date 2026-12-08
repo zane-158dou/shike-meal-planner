@@ -79,7 +79,9 @@ export function HomeOverview({ now, nickname, member, menu, intake, navigate, ju
         ? <>{t('home.greetingLead', {greeting})}<bdi>{nickname.trim()}</bdi></>
         : greeting}</h2>
       <div className={styles.welcomeFoot}>
-        <span>{menu.meals ? t('home.mealsToday', { count: menu.meals }) : t('home.noMeals')}</span>
+        {menu.meals ? <button type="button" aria-controls="menu-heading" onClick={jumpToMenu}>
+          {t('home.mealsToday', { count: menu.meals })}<ChevronRight size={15} aria-hidden="true"/>
+        </button> : <span>{t('home.noMeals')}</span>}
         <button type="button" onClick={() => navigate('planner')}>{t(menu.meals ? 'home.editMenu' : 'home.planMenu')}<ArrowRight size={15} aria-hidden="true"/></button>
       </div>
     </section>
