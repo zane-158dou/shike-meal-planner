@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Compass, Heart, Leaf, ShoppingBasket, Utensils, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, ClipboardCheck, Compass, Heart, Leaf, ListChecks, MapPin, RotateCcw, ShoppingBasket, Sparkles, Target, Utensils, X, type LucideIcon } from 'lucide-react';
 import { goals, journeys, onboardingFlags as flags, orderedTasks, progress, tasks, taskStatus, taskTour, tours, welcomeCount, welcomeFinished,
   canSuggestPlus, type Goal, type GoalChoice, type OnboardingView, type State, type Task, type TourId } from '@/lib/onboarding';
 import { useOnboardingSnapshot, type OnboardingStore } from './onboarding-client';
@@ -145,7 +146,52 @@ function busyNow() {
     (focused instanceof HTMLElement && focused.matches('input, textarea, select, [contenteditable="true"]'));
 }
 
-export function OnboardingUI({ store, view, navigate, busy, ai, maps, hasNutrition, openPlus, compactHome = false }: { store: OnboardingStore; view: string; compactHome?: boolean; navigate: (view: OnboardingView) => void;
+const guideEntries = [
+  ['fitness', Heart], ['planner', Utensils], ['nutrition', Leaf], ['shopping', ShoppingBasket],
+  ['stores', MapPin], ['logging', ClipboardCheck], ['insights', BarChart3],
+] as const;
+
+function HelpAction({ label, icon: Icon, onClick, refined, kind }: {
+  label: string; icon: LucideIcon; onClick: () => void; refined: boolean; kind: 'tool' | 'guide';
+}) {
+  return <button type="button" className={refined ? css.helpRow : kind === 'tool' ? 'secondary' : 'subtle'} onClick={onClick}>
+    {refined && <Icon className={css.rowIcon} size={18} aria-hidden="true"/>}
+    <span>{label}</span>{refined && <ChevronRight className={css.rowEnd} size={16} aria-hidden="true"/>}
+  </button>;
+}
+
+function HelpCenter({ refined, restart, edit, reopen, plus, launch }: {
+  refined: boolean; restart: () => void; edit: () => void; reopen: () => void; plus?: () => void; launch: (id: TourId) => void;
+}) {
+  const { t } = useI18n();
+  const [showGuides, setShowGuides] = useState(false);
+  return <section className={refined ? css.helpCard : css.checklist} aria-label={t('onboarding.help')}>
+    <h2>{t('onboarding.help')}</h2>
+    <div className={refined ? css.helpTools : css.actions}>
+      {flags.welcome && <HelpAction refined={refined} kind="tool" icon={RotateCcw} label={t('onboarding.restart')} onClick={restart}/>}
+      <HelpAction refined={refined} kind="tool" icon={Target} label={t('onboarding.editGoal')} onClick={edit}/>
+      {flags.checklist && <HelpAction refined={refined} kind="tool" icon={ListChecks} label={t('onboarding.reopen')} onClick={reopen}/>}
+      {plus && <HelpAction refined={refined} kind="tool" icon={Sparkles} label={t('onboarding.plus.open')} onClick={plus}/>}
+    </div>
+    {flags.tours && <>
+      {refined && <button type="button" className={css.showGuides} aria-expanded={showGuides} aria-controls="shike-help-guides" onClick={() => setShowGuides(!showGuides)}>
+        <BookOpen className={css.rowIcon} size={18} aria-hidden="true"/><span>{t(showGuides ? 'onboarding.hideGuides' : 'onboarding.showGuides')}</span>
+        <ChevronDown className={css.rowEnd} size={16} aria-hidden="true"/>
+      </button>}
+      <ul id="shike-help-guides" className={refined ? css.guideList : css.helpList} data-expanded={showGuides}>
+        {guideEntries.map(([id, icon]) => <li key={id}><HelpAction refined={refined} kind="guide" icon={icon}
+          label={t(`onboarding.helpTours.${id}`)} onClick={() => launch(id)}/></li>)}
+      </ul>
+    </>}
+    <details className={refined ? css.faq : undefined}>
+      <summary>{refined && <CircleHelp className={css.rowIcon} size={18} aria-hidden="true"/>}<span>{t('onboarding.faqTitle')}</span>
+        {refined && <ChevronDown className={css.rowEnd} size={16} aria-hidden="true"/>}</summary>
+      <p>{t('onboarding.faq')}</p>
+    </details>
+  </section>;
+}
+
+export function OnboardingUI({ store, view, navigate, busy, ai, maps, hasNutrition, openPlus, compactHome = false, helpHost }: { store: OnboardingStore; view: string; compactHome?: boolean; helpHost?: HTMLDivElement | null; navigate: (view: OnboardingView) => void;
   busy: boolean; ai: boolean; maps: boolean; hasNutrition: boolean; openPlus: () => void }) {
   const { t, ready: localeReady } = useI18n();
   const { state, ready, failed, returning } = useOnboardingSnapshot(store);
@@ -206,35 +252,31 @@ export function OnboardingUI({ store, view, navigate, busy, ai, maps, hasNutriti
   const summary = progress(tasks.map(task => taskStatus(state, task, unavailable(task))));
   const checklist = ready && flags.checklist && !state.checklistDismissed && !transient && (welcomeFinished(state) || !flags.welcome);
   const finishNotice = () => { setNotice(true); setCollapsed(false); };
+  const expanded = !collapsed && (!summary.finished || notice);
+  const help = ready && flags.help && view === 'mine' && <HelpCenter refined={compactHome}
+    restart={() => { setActive(null); setSuppressed(false); store.dispatch({ op: 'restart' }); setTransient('welcome'); }}
+    edit={() => setTransient('edit')} reopen={() => { store.dispatch({ op: 'checklist', dismissed: false }); navigate('plan'); }}
+    plus={store.account || compactHome ? openPlus : undefined} launch={launch}/>;
   return <>
     {failed && view === 'mine' && <p role="status">{t('onboarding.syncFailed')} <button type="button" className="subtle" onClick={store.retry}>{t('common.retry')}</button></p>}
     {checklist && view === 'plan' && <section className={css.checklist} data-home-checklist={compactHome || undefined} aria-label={t('onboarding.checklist')}>
       <div className={css.toolbar}><h2>{t('onboarding.checklist')}</h2>
-        <button type="button" className="icon-button" aria-expanded={!collapsed && (!summary.finished || notice)} aria-label={t(collapsed || (summary.finished && !notice) ? 'onboarding.expand' : 'onboarding.collapse')}
-          onClick={() => summary.finished && !notice ? finishNotice() : setCollapsed(!collapsed)}>{collapsed || (summary.finished && !notice) ? <ChevronDown size={19}/> : <ChevronUp size={19}/>}</button>
+        <button type="button" className="icon-button" aria-expanded={expanded} aria-controls="shike-onboarding-tasks" aria-label={t(expanded ? 'onboarding.collapse' : 'onboarding.expand')}
+          onClick={() => summary.finished && !notice ? finishNotice() : setCollapsed(!collapsed)}>{expanded ? <ChevronUp size={19}/> : <ChevronDown size={19}/>}</button>
         <button type="button" className="icon-button" aria-label={t('onboarding.dismissChecklist')} onClick={() => store.dispatch({ op: 'checklist', dismissed: true })}><X size={18}/></button></div>
       <p role="status">{t(summary.finished ? 'onboarding.allDone' : 'onboarding.progress', { done: summary.done, total: summary.total })}</p>
       <progress value={summary.percent} max={100} aria-label={t('onboarding.checklist')}/>
-      {!collapsed && (!summary.finished || notice) && <><ul className={css.taskList}>{orderedTasks(state.goal?.primary).map(task => {
+      <ul id="shike-onboarding-tasks" className={css.taskList} hidden={!expanded}>{orderedTasks(state.goal?.primary).map(task => {
         const status = taskStatus(state, task, unavailable(task)), id = taskTour[task];
-        return <li key={task}><div>{status === 'completed' && <Check size={16} aria-hidden="true"/>}<strong>{t(`onboarding.tasks.${task}`)}</strong><small>{t(status === 'not_applicable' ? `onboarding.unavailable.${task}` : `onboarding.status.${status}`)}</small></div>
+        return <li key={task} data-status={status}><div className={css.taskCopy}><strong>{status === 'completed' && <Check size={16} aria-hidden="true"/>}{t(`onboarding.tasks.${task}`)}</strong><small>{t(status === 'not_applicable' ? `onboarding.unavailable.${task}` : `onboarding.status.${status}`)}</small></div>
           {status !== 'completed' && status !== 'not_applicable' && <div className={css.actions}><button type="button" className="secondary" onClick={() => {
             store.dispatch({ op: 'task', id: task, status: 'in_progress' }); if (flags.tours) launch(id); else navigate(tours[id].view);
           }}>{t('onboarding.continue')}</button>{status !== 'skipped' && <button type="button" className="subtle" onClick={() => store.dispatch({ op: 'task', id: task, status: 'skipped' })}>{t('onboarding.skipTask')}</button>}</div>}</li>;
-      })}</ul></>}
+      })}</ul>
     </section>}
     {ready && flags.tours && pending && view !== 'mine' && !transient && !active && !busy &&
       <button type="button" className="secondary" onClick={() => launch(pending)}>{t('onboarding.continueJourney')}</button>}
-    {ready && flags.help && view === 'mine' && <section className={css.checklist} aria-label={t('onboarding.help')}>
-      <h2>{t('onboarding.help')}</h2><div className={css.actions}>
-        {flags.welcome && <button type="button" className="secondary" onClick={() => { setActive(null); setSuppressed(false); store.dispatch({ op: 'restart' }); setTransient('welcome'); }}>{t('onboarding.restart')}</button>}
-        <button type="button" className="secondary" onClick={() => setTransient('edit')}>{t('onboarding.editGoal')}</button>
-        {flags.checklist && <button type="button" className="secondary" onClick={() => { store.dispatch({ op: 'checklist', dismissed: false }); navigate('plan'); }}>{t('onboarding.reopen')}</button>}
-        {store.account && <button type="button" className="secondary" onClick={openPlus}>{t('onboarding.plus.open')}</button>}
-      </div>{flags.tours && <ul className={css.helpList}>{(['fitness', 'planner', 'nutrition', 'shopping', 'stores', 'logging', 'insights'] as const).map(id =>
-        <li key={id}><button type="button" className="subtle" onClick={() => launch(id)}>{t(`onboarding.helpTours.${id}`)}</button></li>)}</ul>}
-      <details><summary>{t('onboarding.faqTitle')}</summary><p>{t('onboarding.faq')}</p></details>
-    </section>}
+    {compactHome ? helpHost && createPortal(help, helpHost) : help}
     {transient === 'welcome' && !welcomeFinished(state) && <Welcome store={{ ...store, dispatch(command) {
       store.dispatch(command); if (command.op === 'welcome-end') { setTransient(command.status === 'completed' && state.goalStatus === 'new' ? 'goals' : null); if (command.status === 'skipped') setSuppressed(true); }
     } }} state={state}/>}

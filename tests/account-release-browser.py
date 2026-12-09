@@ -190,7 +190,19 @@ with sync_playwright() as pl:
   first=save()['current'];setnum('weight',72);fp.locator('[name=confirmed]').check();second=save();assert first['id']!=second['current']['id'] and first in second['history'] and not api(q,1,'profile')['current'];snap(fp,'fitness')
  test('fitness recalculation preserves immutable original snapshot',fitness)
  def member(pg,i,tier,status,width):
-  pg=page(i,width);btn(pg,'账户').click();btn(pg,'会员与额度').click();summary=pg.get_by_role('region',name='会员与额度概览');expect(summary).to_be_visible();expect(pg.get_by_text('尚未开放付费购买')).to_be_visible();assert not pg.get_by_role('button',name=re.compile('购买|支付')).count();data=api(pg,i,'membership');assert (data['tier'],data['status'])==(tier,status),data;assert data['purchaseAvailable']==False;expect(summary.locator('strong')).to_have_text(str(data['quota']['remaining']));summary.scroll_into_view_if_needed();layout(pg);snap(pg,str(width)+'-membership');pg.context.close()
+  pg=page(i,width);btn(pg,'账户').click();btn(pg,'会员与额度').click()
+  summary=pg.get_by_role('region',name='会员与额度概览')
+  expect(summary).to_be_visible();expect(pg.get_by_text('尚未开放付费购买')).to_be_visible()
+  expect(summary.get_by_role('button',name='升级 Plus')).to_have_count(0)
+  data=api(pg,i,'membership')
+  assert (data['tier'],data['status'])==(tier,status),data
+  assert data['purchaseAvailable']==False
+  current=summary.get_by_role('article',name=tier.title(),exact=True)
+  for interval,label in [('daily','每日 AI 额度'),('monthly','每月 AI 额度')]:
+   bar=current.get_by_role('progressbar',name=label,exact=True)
+   expect(bar).to_have_attribute('value',str(data['ai'][interval]['remaining']))
+   expect(bar).to_have_attribute('max',str(data['ai'][interval]['limit']))
+  summary.scroll_into_view_if_needed();layout(pg);snap(pg,str(width)+'-membership');pg.context.close()
  test('active Plus desktop',lambda:member(p,0,'plus','active',1366))
  test('expired Plus effective Free mobile',lambda:member(q,1,'free','expired',320))
  test('Plus device B mobile',lambda:member(mobile,0,'plus','active',390))

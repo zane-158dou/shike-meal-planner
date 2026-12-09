@@ -6,8 +6,8 @@ import s from './membership-panel.module.css';
 
 type Notice = 'unavailable' | 'missingCheckout' | 'noOrders' | { failure: CheckoutFailure };
 
-export function MembershipCheckout({ accountId, canPurchase, priceMinor, isCurrent, locale }:
-  { accountId: string; canPurchase: boolean; priceMinor: number; isCurrent: () => boolean; locale: Locale }) {
+export function MembershipCheckout({ accountId, canPurchase, isCurrent, locale }:
+  { accountId: string; canPurchase: boolean; isCurrent: () => boolean; locale: Locale }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const copy = membershipCheckoutMessages[locale];
@@ -42,10 +42,9 @@ export function MembershipCheckout({ accountId, canPurchase, priceMinor, isCurre
 
   const message = typeof notice === 'string' ? copy[notice] : notice ? checkoutErrorText(locale, notice.failure) : '';
   return <div>
-    <h3>{copy.title}</h3>
-    <p>{copy.terms(priceMinor)}</p>
+    <p>{copy.paymentTerms}</p>
     <div className={s.paymentActions}>
-      {canPurchase && <button type="button" className="primary" disabled={busy} onClick={() => void interact(true)}>{copy.purchase}</button>}
+      {canPurchase && <button type="button" className="primary" disabled={busy} onClick={() => void interact(true)}>{copy.upgrade}</button>}
       <button type="button" className="secondary" disabled={busy} onClick={() => void interact(false)}>{copy.latestOrder}</button>
     </div>
     {message && <p role="status">{message}</p>}
