@@ -250,6 +250,11 @@ def user_journey(browser, base, device, initial_lang, lang, width, height):
         before_plan, before_guide = local_json(page, WORKSPACE), local_json(page, ONBOARDING)
 
         help_region = visit_help(page, lang)
+        guide_toggle = button(help_region, lang, 'onboarding.showGuides')
+        if guide_toggle.is_visible():
+            expect(button(help_region, lang, 'onboarding.helpTours.shopping')).to_be_hidden()
+            guide_toggle.click()
+            expect(help_region.get_by_role('listitem')).to_have_count(7)
         button(help_region, lang, 'onboarding.helpTours.shopping').click()
         dialog = title_is(page, lang, 'tours.shopping.title')
         expect(page).to_have_url(re.compile('#shopping$'))

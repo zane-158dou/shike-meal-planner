@@ -38,11 +38,64 @@
 .taskList small { display: block; color: var(--muted); }
 .taskList .actions { margin-top: 0; }
 .helpList { display: flex; flex-wrap: wrap; gap: 0 10px; margin-block: 8px; }
+
+.helpCard {
+  margin-block: 16px; padding: clamp(14px, 3vw, 22px); min-width: 0;
+  border: 1px solid var(--rule); border-radius: 16px; background: var(--surface); color: var(--ink);
+}
+.helpCard h2 { margin: 0 0 12px; font-size: 1.1rem; line-height: 1.4; }
+.helpTools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.helpRow, .showGuides, .faq summary {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px;
+  width: 100%; min-height: 44px; padding: 8px; border-radius: 8px;
+  font: 500 .875rem/1.45 var(--font-ui); color: var(--ink); text-align: start;
+}
+.helpRow span, .showGuides span, .faq summary span { min-width: 0; overflow-wrap: break-word; }
+.helpTools .helpRow { height: 100%; background: var(--canvas); }
+.helpTools .helpRow span { text-wrap: balance; }
+.rowIcon { color: var(--primary); }
+.rowEnd { color: var(--muted); }
+.guideList { list-style: none; padding: 0; margin: 10px 0 0; border-top: 1px solid var(--rule); }
+.guideList li + li { border-top: 1px solid var(--rule); }
+.showGuides { display: none; }
+.faq { border-top: 1px solid var(--rule); margin-top: 8px; }
+.faq summary { list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq svg { margin: 0; }
+.faq[open] .rowEnd, .showGuides[aria-expanded='true'] .rowEnd { transform: rotate(180deg); }
+.faq p { margin: 0; padding: 0 8px 9px 35px; color: var(--muted); font-size: .875rem; line-height: 1.6; }
+@media (hover: hover) {
+  .helpCard button:hover, .faq summary:hover { background: var(--sage); }
+}
+
+.checklist[data-home-checklist] { overflow-wrap: break-word; }
+.checklist[data-home-checklist] .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 2px; }
+.checklist[data-home-checklist] h2 { min-width: 0; line-height: 1.4; overflow-wrap: break-word; }
+.checklist[data-home-checklist] > p { font-variant-numeric: tabular-nums; }
+.checklist[data-home-checklist] .taskList { margin-top: 12px; border-top: 1px solid var(--rule); }
+.checklist[data-home-checklist] .taskList li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 0;
+}
+.checklist[data-home-checklist] .taskList li:last-child { padding-bottom: 0; border-bottom: 0; }
+.taskCopy { min-width: 0; }
+.checklist[data-home-checklist] .taskCopy strong { display: block; margin: 0; font-size: .92rem; line-height: 1.4; }
+.taskCopy strong svg { display: inline-block; margin-inline-end: 5px; color: var(--primary); vertical-align: -.15em; }
+.checklist[data-home-checklist] .taskCopy small { margin-top: 3px; line-height: 1.45; }
+.checklist[data-home-checklist] .taskList .actions { gap: 4px; }
+.checklist[data-home-checklist] .taskList button { padding-inline: 11px; font-size: .8125rem; }
 @media (max-width: 700px) {
   .intro { grid-template-columns: 1fr; gap: 5px; }
   .art { max-height: 30dvh; }
   .tip { left: 8px !important; right: 8px; width: auto; top: auto !important; bottom: max(8px, env(safe-area-inset-bottom)) !important; max-height: 45dvh; }
   .checklist .toolbar { gap: 0; }
+  .showGuides { display: grid; margin-top: 8px; }
+  .guideList { margin: 0; }
+  .guideList[data-expanded='false'] { display: none; }
+  .faq { margin-top: 0; }
+  .helpTools .helpRow { gap: 6px; }
+  .checklist[data-home-checklist] .taskList li { grid-template-columns: minmax(0, 1fr); }
+  .checklist[data-home-checklist] .taskList .actions { justify-content: flex-start; }
 }
+@media (max-width: 700px) { .helpTools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.75rem), 1fr)); } }
 @media (max-width: 370px) { .goalGrid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .welcome *, .tip *, .goals * { animation: none !important; transition: none !important; } }

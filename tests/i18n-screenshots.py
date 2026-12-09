@@ -44,7 +44,7 @@ def capture(context, base, locale, output):
     page.keyboard.press('Escape')
     expect(page.get_by_role('dialog')).to_have_count(0)
     page.goto(base + '/#mine')
-    page.locator('.view-mine .module-actions button').last.click()
+    page.get_by_role('button', name='设置与备份' if locale == 'zh-CN' else 'Settings and backups', exact=True).click()
     expect(page.get_by_role('dialog')).to_be_visible()
     save('settings-dialog')
     page.close()

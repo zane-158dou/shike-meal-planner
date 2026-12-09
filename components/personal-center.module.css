@@ -49,3 +49,16 @@
 @media(max-width:520px){ .identity { grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:16px; } .emblem { display:none; } .badge { align-self:start; } .block { padding:14px; } .targets,.grid { grid-template-columns:minmax(0,1fr); } .nav button { font-size:.82rem; gap:4px; } .metrics>div { padding:10px; } .metrics small { display:block; } .version { width:100%; } .version select { flex:1; } }
 @media(max-width:360px){ .nav svg { display:none; } }
 @media(prefers-reduced-motion:reduce){ .nav button,.days button { transition:none; } }
+
+.language :global(.language-switcher) {
+  display: grid;
+  grid-template-columns: auto max-content minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  align-items: center;
+}
+.language select { justify-self: end; width: auto; }
+.nav button { flex-wrap: wrap; line-height: 1.35; overflow-wrap: break-word; }
+@media (max-width: 520px) {
+  .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
+}

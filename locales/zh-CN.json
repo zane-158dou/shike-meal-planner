@@ -1,4 +1,5 @@
 {
+  "mine": {"health": "健康与饮食档案", "preferences": "账户与个性化设置", "fitness": "健身档案", "diet": "饮食档案", "member": "会员状态", "manage": "会员与额度", "account": "个人资料", "appearance": "外观"},
   "home": {
     "morning": "早上好", "noon": "中午好", "afternoon": "下午好", "evening": "晚上好",
     "greetingLead": "{greeting}，", "mealsToday": "今天已安排 {count} 餐", "noMeals": "今天还没有安排餐食",
@@ -48,6 +49,7 @@
     "missing":{"fitness":"请等账户和设置加载完成，再打开健身规划。","targets":"请先完成必要的健身输入，并主动选择查看营养目标。","preferences":"请打开日常规划以查看饮食偏好。","budget":"请使用具备相应 Plus 权益的账户打开七天高级优化，查看预算控件。","planner":"请打开日常规划。AI 生成还需要配置可用服务。","recipes":"先创建或打开饮食计划，即可查看食谱。","nutrition":"请先生成或恢复带营养报告的健身计划，再打开营养分析。","shopping":"请打开采购清单查看食材。","stores":"请选择支持地图服务的地区，或使用当地可用的门店目录。","logging":"登录后才能保存实际饮食记录。","insights":"请登录并保存实际饮食记录，以查看个人洞察。"},
     "help":"帮助与新手指南","restart":"重新体验新手引导","editGoal":"修改主要目标","reopen":"重新打开任务卡","faqTitle":"常见问题","faq":"重播不会修改你的计划、账户或使用额度。引导不会替你调用 AI 或搜索地图。","syncFailed":"暂时无法同步引导进度，其他功能仍可正常使用。",
     "helpTours":{"fitness":"如何设置健身档案","planner":"如何生成 AI 饮食计划","nutrition":"如何查看营养分析","shopping":"如何管理采购清单","stores":"如何查找附近商超","logging":"如何记录每日饮食","insights":"如何使用饮食洞察"},
+    "showGuides":"查看全部指南","hideGuides":"收起指南",
     "plus":{"title":"探索七天饮食规划","body":"通过七天高级优化，围绕营养目标与采购预算规划一整周饮食。","open":"了解 Plus 会员权益","dismiss":"关闭 Plus 提示"}
   },
   "common": {"language":"语言","retry":"重试","skip":"跳到主要内容","home":"食刻首页","brand":"食刻","cancel":"取消","save":"保存","close":"关闭"},

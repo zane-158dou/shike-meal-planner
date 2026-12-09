@@ -22,9 +22,6 @@
   --home-shadow: 0 3px 16px rgb(0 0 0 / 12%);
 }
 .page > :global(.workspace) > main { max-width: 1192px; }
-:global(.topbar):has(~ .page) :global(.language-switcher--compact select) {
-  font-size: .85rem;
-}
 .overview { display: grid; gap: 12px; margin-bottom: 18px; }
 .welcome, .nutrition, .quickLinks > button, .page [data-home-checklist] {
   min-width: 0; border: 1px solid var(--home-line); border-radius: 18px;
@@ -72,8 +69,8 @@
 .ring strong { color: var(--home-ink); font-size: clamp(1.05rem, 5vw, 1.65rem); line-height: 1.1; letter-spacing: -.035em; }
 .ring span, .goal { font-size: .75rem; line-height: 1.5; }
 .macros { display: grid; gap: 10px; margin: 0; }
-.macro { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px; font-size: .8rem; line-height: 1.35; }
-.macro dt { color: var(--home-ink); font-weight: 600; overflow-wrap: anywhere; }
+.macro { display: grid; grid-template-columns: minmax(min-content, 1fr) auto; align-items: baseline; gap: 4px; font-size: .8rem; line-height: 1.35; }
+.macro dt { color: var(--home-ink); font-weight: 600; overflow-wrap: normal; }
 .macro dd { margin: 0; color: var(--home-muted); font-variant-numeric: tabular-nums; }
 .macro b { color: var(--home-ink); }
 .track { grid-column: 1 / -1; height: 6px; overflow: hidden; background: var(--home-track); border-radius: 99px; }
@@ -135,17 +132,16 @@
 }
 @media (max-width: 767px) {
   .page > :global(.workspace) > main { padding-block-start: 14px; }
-  :global(.topbar):has(~ .page) :global(.topbar-inner) { flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; }
-  :global(.topbar):has(~ .page) :global(.brand) { gap: 6px; }
-  :global(.topbar):has(~ .page) :global(.topbar-actions) { flex: 0 0 auto; margin-inline-start: auto; }
-  :global(.topbar):has(~ .page) :global(#shike-account-entry) {
-    white-space: nowrap; overflow-wrap: normal; flex-shrink: 0; padding-inline: 9px; gap: 5px; font-size: .875rem;
-  }
-  :global(.topbar):has(~ .page) :global(.wordmark) { font-size: clamp(1.1rem, 5.4vw, 1.45rem); }
-  :global(.topbar):has(~ .page) :global(.wordmark small) { font-size: .73rem; letter-spacing: .085em; }
+  .welcome { padding: 16px 18px 12px; }
+  .welcome h2 { max-width: 90%; text-wrap: balance; }
+  .welcomeFoot { column-gap: 12px; }
+  .cardHead { gap: 4px 12px; }
+  .note { flex-wrap: wrap; column-gap: 12px; }
+  .note p { flex: 1 1 10rem; padding-block: 6px; }
+  .note button { margin-inline-start: auto; }
+  .quickLinks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr)); }
 }
 @media (max-width: 360px) {
-  :global(.topbar):has(~ .page) :global(.language-switcher--compact svg) { display: none; }
   .nutrition { padding-inline: 12px; }
   .metrics { grid-template-columns: minmax(75px, .7fr) minmax(0, 1.4fr); gap: 8px; }
   .page :global(.menu-recipe) { gap: 7px; }

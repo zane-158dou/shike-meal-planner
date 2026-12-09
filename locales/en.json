@@ -1,4 +1,5 @@
 {
+  "mine": {"health": "Health and Diet Profiles", "preferences": "Account and Preferences", "fitness": "Fitness Profile", "diet": "Diet Profile", "member": "Membership", "manage": "Membership and Quotas", "account": "Personal Profile", "appearance": "Appearance"},
   "home": {
     "morning": "Good Morning", "noon": "Good Afternoon", "afternoon": "Good Afternoon", "evening": "Good Evening",
     "greetingLead": "{greeting}, ", "mealsToday": "Meals planned today: {count}", "noMeals": "No meals planned for today",
@@ -48,6 +49,7 @@
     "missing":{"fitness":"Open the fitness planner after your account and settings finish loading.","targets":"Complete the required fitness inputs and choose to review your nutrition targets first.","preferences":"Open the regular meal planner to review its preferences.","budget":"Open advanced weekly optimization with eligible Plus access to view the weekly cost controls.","planner":"Open the meal planner. AI generation also requires a configured service.","recipes":"Create or open a meal plan to see its recipes.","nutrition":"Create or restore a fitness meal plan with nutrition reports, then open its nutrition section.","shopping":"Open your grocery list to review the ingredients.","stores":"Choose a region with a map provider or use the available local directory.","logging":"Sign in to save actual meal logs.","insights":"Sign in and save actual meal logs to build your insights."},
     "help":"Help and Getting Started","restart":"Restart Onboarding","editGoal":"Change Your Main Goal","reopen":"Reopen Checklist","faqTitle":"Frequently Asked Questions","faq":"Replaying a guide does not change your plans, account, or usage allowance. The tour does not run AI or search maps for you.","syncFailed":"Your guide could not sync. You can still use Shike.",
     "helpTours":{"fitness":"Set Up Your Fitness Profile","planner":"Create an AI Meal Plan","nutrition":"Understand Nutrition Analysis","shopping":"Manage Your Grocery List","stores":"Find Nearby Stores","logging":"Log Your Daily Meals","insights":"Explore Diet Insights"},
+    "showGuides":"View All Guides","hideGuides":"Hide Guides",
     "plus":{"title":"Explore 7-Day Meal Planning","body":"Plan a week around your nutrition targets and food budget with advanced weekly optimization.","open":"Explore Plus Benefits","dismiss":"Dismiss Plus Hint"}
   },
   "common": {"language":"Language","retry":"Try again","skip":"Skip to main content","home":"Shike home","brand":"SHIKE","cancel":"Cancel","save":"Save","close":"Close"},

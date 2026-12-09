@@ -17,7 +17,9 @@ import { readShareArchive, restoreShareArchive } from "@/lib/recipe-archive";
 import { RecipeShare } from "./recipe-share";
 import { FoodArt } from "./food-art";
 import { ShikeDialog } from "./shike-dialog";
-import { AccountEntry, type AccountRetry } from "./account-entry";
+import { AccountEntry, type AccountRetry, type AccountActions } from "./account-entry";
+import type { ProfileTab } from "./personal-center";
+import { MineOverview } from "./mine-overview";
 import { FitnessPanel } from "./fitness-panel";
 import { AppearanceSettings } from "./appearance-settings";
 import { WeeklyResults,weeklyDataValid,type WeeklyResult,type WeeklyReport } from './weekly-results';
@@ -162,7 +164,7 @@ export default function ShikeApp() {
   const [accountRetry,setAccountRetry]=useState<AccountRetry|null>(null), [accountKey,setAccountKey]=useState(0);
   const [message,notify]=useState(''), actions=useRef<WorkspaceActions>(null);
   const [view,setView]=useState<View>('plan');
-  const accountTrigger = useRef<HTMLButtonElement>(null);
+  const accountActions = useRef<AccountActions>(null);
   useEffect(() => {
     const update = () => setView(getView());
     update();
@@ -178,9 +180,9 @@ export default function ShikeApp() {
     setView(next);
     window.scrollTo({top:0});
   }, []);
-  const openAccount = () => {
+  const openAccount = (tab?: ProfileTab) => {
     if (isWeaveFox) { window.open(fullSiteUrl(view === 'records' || view === 'insights' ? view : 'mine'), '_blank', 'noopener,noreferrer'); return; }
-    accountTrigger.current?.click();
+    accountActions.current?.open(tab);
   };
   const onMemberChange=useCallback((id:string|null)=>{
     if(identity.current===id)return;
@@ -210,15 +212,16 @@ export default function ShikeApp() {
     <a className="skip-link" href="#workspace" onClick={event=>{event.preventDefault();document.getElementById("workspace")?.focus();}}>{t('common.skip')}</a>
     <button className="brand" onClick={()=>navigate('plan')} aria-label={t('common.home')}><Image src="/favicon.svg" width={34} height={34} alt="" unoptimized/><span className="wordmark">{t('common.brand')}{locale==='zh-CN'&&<> <small>SHIKE</small></>}</span></button>
     <PrimaryNavigation view={view} navigate={navigate}/>
-    <div className="topbar-actions"><LanguageSwitcher compact/>{!isWeaveFox&&<AccountEntry trigger={accountTrigger} key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={()=>navigate('records')}/>}</div>
+    <div className="topbar-actions"><LanguageSwitcher compact/>{!isWeaveFox&&<AccountEntry actions={accountActions} refined={!!homeClock} key={accountKey} retry={accountRetry} clearRetry={()=>setAccountRetry(null)} notify={notify} onMemberChange={onMemberChange} profile={profile} onProfileChange={onProfileChange} onDietLog={()=>navigate('records')}/>}</div>
   </div></header><LocaleSyncNotice/>{message&&<div className="toast" role="status">{t(message)}</div>}{profileError&&<p role="alert">{t(profileError)}<button onClick={()=>setReload(n=>n+1)}>{t('common.retry')}</button></p>}
   {isWeaveFox&&<aside className="weavefox-banner" data-weavefox-banner><p>{t('weavefox.description')}</p><a className="secondary" href={fullSiteUrl()} target="_blank" rel="noopener noreferrer">{t('weavefox.openFull')} <ExternalLink size={16} aria-hidden="true"/></a></aside>}
   <Workspace key={member?`account:${member}`:'guest'} member={member} profile={profile} current={current} actions={actions} requireLogin={requireLogin} expire={expire} onProfileChange={onProfileChange} view={view} goTo={navigate} openAccount={openAccount} homeClock={homeClock}/></>;
 }
 
-function Workspace({member,profile,current,actions,requireLogin,expire,onProfileChange,view,goTo,openAccount,homeClock}:{member:string|null|undefined; profile:ProfileData|null;current:()=>boolean;actions:Ref<WorkspaceActions>;requireLogin:(label:string,input:Resume)=>void;expire:()=>void;onProfileChange:(data:ProfileData)=>void;view:View;goTo:(v:View)=>void;openAccount:()=>void;homeClock:Date|null}) {
+function Workspace({member,profile,current,actions,requireLogin,expire,onProfileChange,view,goTo,openAccount,homeClock}:{member:string|null|undefined; profile:ProfileData|null;current:()=>boolean;actions:Ref<WorkspaceActions>;requireLogin:(label:string,input:Resume)=>void;expire:()=>void;onProfileChange:(data:ProfileData)=>void;view:View;goTo:(v:View)=>void;openAccount:(tab?:ProfileTab)=>void;homeClock:Date|null}) {
   const { locale, t } = useI18n();
   const [showPlus,setShowPlus]=useState(false);
+  const [helpHost, setHelpHost] = useState<HTMLDivElement | null>(null);
   const onboarding = useOnboardingStore(isWeaveFox ? undefined : member);
   const shoppingMilestone = useRef(false);
   const copy = workspaceMessages[locale];
@@ -864,7 +867,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         {homeVisible && ready && <HomeOverview now={homeClock} nickname={profile?.nickname} member={member}
           menu={homeNutrition(homeDate, startDate, orderedSlots, reports, fitnessApplied, (profile?.history ?? []).map(snapshot => snapshot.result))}
           intake={todayIntake} navigate={goTo} jumpToMenu={() => slots.length ? showMenu() : goTo('planner')}/>}
-        {!isWeaveFox&&<OnboardingUI store={onboarding} view={view} compactHome={homeEnabled} navigate={goTo} openPlus={()=>setShowPlus(true)} busy={!!(planning||settings||detail||locationOpen||historyOpen||sharing||preferencesOpen||saving||searching||locating)||!ready||(!!member&&!accountReady)} ai={hasAI} maps={!!service?.nearby} hasNutrition={!!fitnessApplied&&Object.values(reports).some(r=>r?.coverage>0)}/>}
+        {!isWeaveFox&&<OnboardingUI store={onboarding} view={view} compactHome={homeEnabled} helpHost={helpHost} navigate={goTo} openPlus={()=>homeEnabled ? openAccount('membership') : setShowPlus(true)} busy={!!(planning||settings||detail||locationOpen||historyOpen||sharing||preferencesOpen||saving||searching||locating)||!ready||(!!member&&!accountReady)} ai={hasAI} maps={!!service?.nearby} hasNutrition={!!fitnessApplied&&Object.values(reports).some(r=>r?.coverage>0)}/>}
         {member&&historyOpen&&<HistoryLibrary account={member} current={current} close={()=>setHistoryOpen(false)} restore={restoreHistory} regenerate={regenerateHistory} favoriteRecord={favoriteRecord} check={checkReuse} importList={importHistoryList} planned={plannedIngredients} extras={extras} updated={(id,expected,v,title,deleted)=>{if(active?.track.id!==id||active.track.version!==expected)return;if(deleted){setActive(null);setSync('idle')}else setActive({...active,track:{...active.track,version:v,title:title??active.track.title}})}}/>}
         {error&&!settings&&!detail&&!locationOpen&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{system(error)}</span><button onClick={()=>setError("")} aria-label={copy.dismissError}><X size={17}/></button></div>}
         {saveFailed&&<div className="error-banner" role="alert"><CircleHelp size={19}/><span>{copy.saveDeviceFailed}</span><button className="subtle" onClick={exportBackup}>{copy.exportBackup}</button></div>}
@@ -971,21 +974,27 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
             </div>
             {member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}
               hint={data=><ContextualPlusHint store={onboarding} data={data} relevant={isAiPlan&&preferences.days===1&&!planning&&!preferencesOpen&&!settings}
-                open={()=>{setShowPlus(true);goTo('mine');}}/>}/>}
+                open={()=>{goTo('mine');if(homeEnabled)openAccount('membership');else setShowPlus(true);}}/>}/>}
             {!isWeaveFox&&<p className="planner-note">{t(planning?'plannerControls.pending':'plannerControls.privacy')}</p>}
             {aiError&&<p className="inline-error" role="alert">{system(aiError)}</p>}
         </section>}
 
-        {view === "records" && <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} onLogin={openAccount} todayData={homeEnabled ? todayIntake : undefined}
+        {view === "records" && <DietLogPanel account={member} startDate={startDate} slots={orderedSlots} onLogin={()=>openAccount()} todayData={homeEnabled ? todayIntake : undefined}
           history={sync==='synced'&&active?.track.version?{id:active.track.id,version:active.track.version}:undefined}/>}
-        {view === "insights" && <InsightsPanel key={member??'guest'} account={member} onLogin={openAccount} onNextCycle={(days,end)=>{
+        {view === "insights" && <InsightsPanel key={member??'guest'} account={member} onLogin={()=>openAccount()} onNextCycle={(days,end)=>{
           goTo("fit");
           nextCycleRef.current?.(days,end);
         }}/>}
-        {view === "mine" && <>
+        {view === "mine" && homeEnabled && <MineOverview member={member} nickname={profile?.nickname}
+          openAccount={openAccount} openSettings={()=>openSettings()} openAppearance={()=>openSettings('appearance')}
+          favorites={()=>setSharing("favorites")} history={historyTools}
+          membership={member && <MembershipPanel compact accountId={member} isCurrent={current} onExpired={expire}
+            hint={data=><strong>{data.plans.find(plan=>plan.tier===data.tier)?.name}</strong>}/>}
+        />}
+        {view === "mine" && !homeEnabled && <>
           <section className="page-heading"><div><h1>{t('profile.title')}</h1><p>{t('profile.description')}</p></div></section>
           <div className="module-actions">
-            <button className="primary" aria-haspopup={isWeaveFox?undefined:'dialog'} onClick={openAccount}><CircleUserRound size={18} aria-hidden="true"/>{t(member ? 'shellCopy.account' : 'shellCopy.signIn')}</button>
+            <button className="primary" aria-haspopup={isWeaveFox?undefined:'dialog'} onClick={()=>openAccount()}><CircleUserRound size={18} aria-hidden="true"/>{t(member ? 'shellCopy.account' : 'shellCopy.signIn')}</button>
             {!member && <button className="secondary" onClick={() => setSharing("favorites")} aria-haspopup="dialog"><BookOpen size={17} aria-hidden="true"/>{t('shellCopy.localFavorites')}</button>}
             <button className="secondary" aria-haspopup="dialog" onClick={() => openSettings()}><Settings2 size={18} aria-hidden="true"/>{t('shellCopy.backups')}</button>
           </div>
@@ -1111,6 +1120,7 @@ function Workspace({member,profile,current,actions,requireLogin,expire,onProfile
         </>}
         {view === "shopping" && historyTools}
         {member && <GuestImportPrompt accountId={member}/>}
+        {homeEnabled && !isWeaveFox && view === 'mine' && <div ref={setHelpHost}/>}
         <footer className="page-footer">{view === 'recipes' && <a href={assetPath('/recipe-images/credits.html')}>{copy.recipeCredits}</a>}<span className="save-status">{member?copy.planInAccount:ready?(saveFailed?copy.saveFailed:copy.planLocal):copy.loading}</span><span>{locale==='en'?'SHIKE':'食刻 SHIKE'}</span></footer>
       </main>
     </div>
